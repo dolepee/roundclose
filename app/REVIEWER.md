@@ -8,6 +8,33 @@ The payout board links to `/review`. Use an assigned **public** Stellar Testnet 
 
 Start the loopback preview with `node app/server.cjs`. Reviewer desk opens practice by default. Turn on explicit private Testnet read access only with `ROUND_ENABLE_TESTNET_READS=1 node --use-env-proxy app/server.cjs` and the proof settings described in the root README. To try the experience without a proof, account, RPC request or transaction, open `/review/practice` and choose **Open the sample dispute**. Every practice state is explicitly labeled. The sample never generates a wallet request.
 
-Run the local tests with `node --test app/view.test.cjs app/reviewer.test.cjs`. For browser QA, put `playwright-core@1.56.1` and `@sparticuz/chromium@141.0.0` in an isolated tools directory *outside* this source tree, then point `ROUND_UI_TOOLS` at that directory and run `node app/reviewer-browser.cjs`. The browser test uses a local mock with outbound browser requests blocked. Browser tools are not application dependencies.
+Run the local tests with `node --test app/view.test.cjs app/reviewer.test.cjs app/reviewer-handoff.test.cjs`. The handoff tests use synthetic keys and transactions expired in 1970, never a real wallet. For browser QA, put `playwright-core@1.56.1` and `@sparticuz/chromium@141.0.0` in an isolated tools directory *outside* this source tree, then point `ROUND_UI_TOOLS` at that directory and run `node app/reviewer-browser.cjs`. The browser test uses a local mock with outbound browser requests blocked. Browser tools are not application dependencies.
 
 Not proven by browser-mock checks: end-to-end wallet-native signing through this new desk, product-integrated submission, Mainnet, or third-party users. The separate existing two-reviewer Testnet proof remains the evidence for ordinary wallet signatures and full settlement.
+
+### Check a wallet handoff before a separate submission
+
+The organizer's authorized Testnet submitter can verify a returned vote locally,
+without connecting a wallet or contacting Stellar. In a trusted conversation,
+get the **Round contract**, **Reviewer wallet**, named decision and **Vote
+fingerprint** from the original review page, separately from the signed bytes.
+Do not calculate the expected fingerprint from the bytes you are asked to send.
+
+The verifier accepts one signed envelope through private local input. Keep the
+envelope, recovery phrase and signing keys out of shell arguments and logs.
+If using a temporary file approved for the rehearsal, limit it to the submitter
+and remove it promptly. The web app does not accept signed envelopes.
+
+```sh
+node app/reviewer-handoff.cjs ROUND REVIEWER reject FINGERPRINT < PRIVATE_LOCAL_INPUT
+```
+
+Use lowercase `approve` or `reject` to match the reviewed decision. The
+offline check verifies the exact Testnet fingerprint, reviewer and signature,
+named call, one matching source-account authorization, capped fee and expiry.
+It prints only public facts. A match does **not** authorize submission, prove
+the round is still open, or confirm that the vote settled. Before a separately
+authorized test submit, recheck the official Testnet account sequence, the
+live round and this exact hash, and do not resend after an ambiguous response.
+If a wallet warning is unclear or the named decision cannot be checked in its
+confirmation, stop. This addition does not connect or submit from the wallet.
