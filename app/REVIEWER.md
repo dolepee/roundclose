@@ -1,0 +1,13 @@
+# Reviewer desk
+
+The payout board links to `/review`. Use an assigned **public** Stellar Testnet reviewer address. Opening the dispute is not authorization. The round’s immutable reviewer set, live ledger and vote masks determine whether a decision can be prepared.
+
+1. Select **Approve this award** or **Reject this award**, then **Review exact vote**. The reviewed action has one named method, one matching reviewer argument, an exact round, a Testnet fingerprint, a fee cap and a short time bound. Only a fresh Testnet simulation can produce the unsigned request.
+2. The preview does not take secrets, use a wallet automatically, sign or broadcast. The reviewer can take the unsigned request to an ordinary Stellar Testnet wallet, verify every displayed field and leave automatic submission off. An authorized Testnet submitter must independently verify the signed contents before submitting it. The standalone desk itself does not ingest signed envelopes.
+3. Check the exact prepared hash after submission. The receipt must match this round and reviewer and carry the expected Testnet signature. A successful vote, the threshold decision, and later token movement are separate displayed facts. Missing or inconsistent evidence does not count as approval, rejection or payment, and never triggers an automatic retry.
+
+Start the loopback preview with `node app/server.cjs`. Reviewer desk opens practice by default. Turn on explicit private Testnet read access only with `ROUND_ENABLE_TESTNET_READS=1 node --use-env-proxy app/server.cjs` and the proof settings described in the root README. To try the experience without a proof, account, RPC request or transaction, open `/review/practice` and choose **Open the sample dispute**. Every practice state is explicitly labeled. The sample never generates a wallet request.
+
+Run the local tests with `node --test app/view.test.cjs app/reviewer.test.cjs`. For browser QA, put `playwright-core@1.56.1` and `@sparticuz/chromium@141.0.0` in an isolated tools directory *outside* this source tree, then point `ROUND_UI_TOOLS` at that directory and run `node app/reviewer-browser.cjs`. The browser test uses a local mock with outbound browser requests blocked. Browser tools are not application dependencies.
+
+Not proven by browser-mock checks: end-to-end wallet-native signing through this new desk, product-integrated submission, Mainnet, or third-party users. The separate existing two-reviewer Testnet proof remains the evidence for ordinary wallet signatures and full settlement.

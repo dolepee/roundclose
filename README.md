@@ -33,8 +33,20 @@ The browser review proof uses `--prepare-wallet` for a fresh round with all fixe
 
 One dispute, three configured reviewers, 2 of 3, two to sixteen recipients per round. An existing recipient shortlist and a written policy are necessary. No production code/security audit, no live organizer or real-money grant, no user adoption claim, no public hosting. Test ledger and transaction history can reset or be pruned. Contract storage has an explicit lifetime beyond the payout cutoff; applications promising indefinite availability must offer restoration. The contract's receipt/accounting model does not reverse third-party token-issuer clawbacks or regulatory restrictions on issued assets.
 
-## Payout board preview
+## Local round workspace
 
-After running the testnet trial or copying a sanitized public-receipt JSON into `evidence/`, start `node --use-env-proxy app/server.cjs` and open `http://127.0.0.1:8721/`. By default it uses the issued proof named `issued-gate-01.json`. Set `ROUND_PROOF_FILE` to another local proof filename or `ROUND_KEY` to a different round key on that proof. This read-only route never requests wallet access, signs, or initiates a payment. It returns an explicit unavailable state rather than a fake result when main data cannot be read.
+Run `node app/server.cjs` and open `http://127.0.0.1:8721/`. The payout board,
+organizer worksheet, and reviewer practice share one navigation. The default board
+is a fictional practice round. The worksheet validates a separate draft; it does
+not create or attach a round. Reviewer practice records no votes and cannot access
+live preparation or receipts. Default startup makes no Stellar RPC calls.
 
-`node --test app/view.test.cjs` verifies protected rows and exact money labels, the distinction between claimable and paid redistribution, and user-facing text escaping. To cross-check any recorded run against public transaction receipts and token-transfer events, run `node --use-env-proxy verify.cjs evidence/<run>.json target/wasm32v1-none/release/roundclose_bounded.wasm`. This verifier only reads and proves actual account signatures, fixed amounts and protected recipients, no sponsor signature on round calls after funding, and exact balances by inflows minus outflows.
+For an intentional private Testnet read, supply a sanitized proof JSON in
+`evidence/` and start `ROUND_ENABLE_TESTNET_READS=1 node --use-env-proxy app/server.cjs`.
+The default filename is `issued-gate-01.json`; set `ROUND_PROOF_FILE` or `ROUND_KEY`
+to select another sanitized proof or round. This mode may read state and simulate
+an unsigned reviewer request, but does not connect a wallet, sign, submit or pay.
+Unavailable or inconsistent data is not shown as confirmed evidence.
+
+Use `node --test app/view.test.cjs app/operator.test.cjs app/reviewer.test.cjs app/integration.test.cjs`
+for local validation. See the role guides in `app/operator.md` and `app/REVIEWER.md`.
