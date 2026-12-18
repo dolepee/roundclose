@@ -4,7 +4,7 @@ const {render}=require('./view.cjs');
 const {practice}=require('./reviewer-practice.cjs');
 const base=[500000,500000,500000,498793,454800,449183,428566,406386,246461,185016,164525,149264,141469,131288,128684,115565].map(x=>BigInt(x)*100n);
 function fixture(){
- return {id:'TEST-ONLY',ledger:72,pool:500000000n,bonuses:[0n,0n,0n,120700n,2230665n,2203115n,2101994n,1993208n,1208821n,907451n,806948n,732097n,0n,643930n,631158n,566813n],asset:{issuer:'TEST-ISSUER'},
+ return {id:'TEST-ONLY',roundName:'A',ledger:72,pool:500000000n,bonuses:[0n,0n,0n,120700n,2230665n,2203115n,2101994n,1993208n,1208821n,907451n,806948n,732097n,0n,643930n,631158n,566813n],asset:{issuer:'TEST-ISSUER'},
   receipts:[],policy:{decision_end:80,claim_end:100,dispute:12,baseline:base,recipients:base.map((_,i)=>'TEST-RECIPIENT-'+i)},
   state:{funded:true,decision:['Pending'],approvals:0,rejections:0,total_refunded:0n,total_paid:485853100n,
    base_paid:61439,tranche_paid:0,closed:false}};
@@ -66,13 +66,13 @@ test('future addresses are display text not markup',()=>{
 });
 test('only well-formed successful proof receipt links and positive integer ledgers are displayed',()=>{
  const v=fixture();
- const valid={status:'SUCCESS',hash:'a'.repeat(64),ledger:6311892,label:'fund A'};
+ const valid={status:'SUCCESS',hash:'a'.repeat(64),ledger:71,label:'fund A'};
  v.receipts=[valid,{...valid,ledger:'unknown ledger',label:'Unverified fictional receipt'},
   {...valid,hash:'not-a-transaction',label:'Invalid hash'},{...valid,status:'FAILED',label:'Failed receipt'},
   {...valid,ledger:0,label:'Invalid ledger'}];
  const page=render(v);
  assert.match(page,new RegExp('transactions/'+valid.hash));
- assert.match(page,/>Round funded<\/a><span>6311892<\/span>/);
+ assert.match(page,/>Archived funding receipt<\/a><span>71<\/span>/);
  assert.doesNotMatch(page,/Unverified fictional receipt|unknown ledger|Invalid hash|Failed receipt|Invalid ledger/);
  assert.equal((page.match(/horizon-testnet\.stellar\.org\/transactions\//g)||[]).length,1);
 });

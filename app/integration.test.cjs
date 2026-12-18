@@ -76,3 +76,44 @@ test('normal product HTTP routes fail closed on unknown accounting and show fund
  r=await get('/review');assert.equal(r.status,502);assert.match(await r.text(),/No vote was prepared or sent/);
  assert.equal(prepared,0);
 });
+
+test('an archived funding link is suppressed until current funding and a current or earlier receipt ledger agree', async t=>{
+ const m=practice('start',true).model;
+ m.roundName='A';
+ const archived=(hash,ledger)=>({label:'fund A',status:'SUCCESS',hash:hash.repeat(64),ledger});
+ m.receipts=[archived('b',102),archived('a',100)];
+ Object.assign(m.state,{funded:false,base_paid:0,total_paid:0n});
+ const app=createApp({readModel:async()=>m});app.listen(0,'127.0.0.1');await once(app,'listening');
+ t.after(()=>new Promise(done=>app.close(done)));
+ const get=()=>fetch('http://127.0.0.1:'+app.address().port+'/');
+ let page=await(await get()).text();
+ assert.match(page,/Round awaiting funding/);assert.match(page,/>0 RCUSD in escrow</);
+ assert.doesNotMatch(page,/Archived funding receipt|horizon-testnet/);
+ Object.assign(m.state,{funded:true,base_paid:7,total_paid:250000000n});
+ page=await(await get()).text();assert.match(page,/Archived funding receipt/);
+ assert.match(page,new RegExp('transactions/'+'a'.repeat(64)));
+ assert.doesNotMatch(page,new RegExp('transactions/'+'b'.repeat(64)));
+ assert.match(page,/not an independent live receipt check/);
+ delete m.ledger;
+ const unavailable=await get();assert.equal(unavailable.status,502);
+ assert.doesNotMatch(await unavailable.text(),/horizon-testnet/);
+});
+test('fixed archived links require a matching currently paid grant slot on the selected round', async t=>{
+ const m=practice('start',true).model;m.roundName='A';
+ Object.assign(m.state,{base_paid:5,total_paid:170000000n});
+ m.receipts=[
+  {label:'A fixed payout 0',status:'SUCCESS',ledger:100,hash:'a'.repeat(64)},
+  {label:'A fixed payout 1',status:'SUCCESS',ledger:100,hash:'b'.repeat(64)},
+  {label:'A fixed payout 2',status:'SUCCESS',ledger:102,hash:'c'.repeat(64)},
+  {label:'A fixed payout 2',status:'SUCCESS',ledger:101,hash:'d'.repeat(64)},
+  {label:'B fixed payout 0',status:'SUCCESS',ledger:100,hash:'e'.repeat(64)},
+ ];
+ const app=createApp({readModel:async()=>m});app.listen(0,'127.0.0.1');await once(app,'listening');
+ t.after(()=>new Promise(done=>app.close(done)));
+ const page=await(await fetch('http://127.0.0.1:'+app.address().port+'/')).text();
+ assert.match(page,/Archived fixed payment · Recipient 01/);
+ assert.match(page,/Archived fixed payment · Recipient 03/);
+ assert.doesNotMatch(page,/Archived fixed payment · Recipient 02/);
+ for(const ok of ['a','d'])assert.match(page,new RegExp('transactions/'+ok.repeat(64)));
+ for(const bad of ['b','c','e'])assert.doesNotMatch(page,new RegExp('transactions/'+bad.repeat(64)));
+});

@@ -33,7 +33,7 @@ async function model({fresh=false}={}){
  if(!result || !rpc.Api.isSimulationSuccess(result))throw last||new Error('Public testnet read failed');
  const [policy,state,bonuses,pool]=scValToNative(result.result.retval);
  if(policy.asset!==proof.asset.sac)throw new Error('Issued-asset identity mismatch');
- const data={id:r.id,policy,state,bonuses,pool,asset:proof.asset,ledger:result.latestLedger,
+ const data={id:r.id,roundName:target,policy,state,bonuses,pool,asset:proof.asset,ledger:result.latestLedger,
   receipts:proof.transactions.filter(x=>x.status==='SUCCESS' && (x.label==='fund '+target || x.label.startsWith(target+' fixed payout '))).slice(0,4)};
  recent={at:Date.now(),data};return data;
 }
