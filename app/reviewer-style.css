@@ -47,6 +47,10 @@
 .review-exact dt { color:var(--muted); }
 .review-exact dd { margin:0; overflow-wrap:anywhere; }
 .review-exact h3,.review-receipt-result h3 { margin:0 0 5px; font-size:16px; }
+.review-handoff { border-top:1px solid #d8cdb8; padding-top:14px; }
+.review-handoff ol { margin:10px 0 0; padding-inline-start:1.35rem; }
+.review-handoff li { padding:0 0 7px 3px; font-size:14px; color:var(--muted); }
+.review-handoff li strong { color:var(--ink); }
 .review-export { margin:12px 0 4px; }
 .review-export summary { font-weight:720; color:var(--rust); cursor:pointer; min-height:44px; align-content:center; }
 .review-export label { display:block; margin:9px 0 6px; }

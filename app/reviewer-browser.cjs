@@ -59,10 +59,20 @@ async function main(){
    await click(button('Review exact vote'));
    await h('Review your vote').waitFor(); await h('Reject this award').waitFor(); await clean();
    await p.getByText('reject(Address)',{exact:true}).waitFor();
+   const handoff=p.getByRole('region',{name:'Review in your Testnet wallet'});
+   await handoff.getByText(/Keep automatic submission off/).waitFor();
+   await handoff.getByText(/or a warning is unclear, cancel/).waitFor();
+   await handoff.getByText(/match the exact fingerprint and reviewer signature/).waitFor();
+
    assert.equal(await p.getByLabel('Testnet transaction hash').inputValue(),hash);
    assert.equal(await p.getByLabel('Testnet transaction hash').getAttribute('readonly'),'');
    await p.getByText('Get the unsigned wallet request',{exact:true}).click();
    assert.equal(await p.getByLabel('Unsigned transaction').inputValue(),'Browser test – no signable transaction');
+   const external=handoff.getByRole('link',{name:/Open Albedo \(external wallet\)/});
+   assert.equal(await external.getAttribute('href'),'https://albedo.link/playground?section=tx');
+   assert.equal(await external.getAttribute('rel'),'noopener noreferrer');
+   await handoff.getByText('Show extended transaction info',{exact:true}).waitFor();
+
    if(process.env.ROUND_UI_SCREENSHOTS)await p.screenshot({path:path.join(process.env.ROUND_UI_SCREENSHOTS,'review-'+size[0]+'.png'),fullPage:true});
    await click(button('Check receipt'));
    await h('Rejection vote recorded').waitFor(); await h('Disputed award still held').waitFor(); await clean();
@@ -72,6 +82,9 @@ async function main(){
    await p.getByRole('radio',{name:/^Reject this award/}).check();
    await click(button('Review exact vote')); await h('Reject this award').waitFor();
    assert.equal(await p.getByText('Get the unsigned wallet request',{exact:true}).count(),0,'practice exports nothing');
+   assert.equal(await p.getByRole('region',{name:'Review in your Testnet wallet'}).count(),0,'practice has no live handoff');
+   assert.equal(await p.getByRole('link',{name:/Open Albedo/}).count(),0);
+
    await click(button('Preview the result of one vote'));
    await h('Disputed award still held').waitFor();
    await click(p.getByRole('link',{name:'Two rejects · transfer pending',exact:true}));
