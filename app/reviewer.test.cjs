@@ -43,6 +43,22 @@ test('approval remains unpaid until the disputed recipient actually collects',()
  f.model.state.total_paid+=30000000n;f.model.state.tranche_paid=8;
  assert.match(renderReview(f.model,{address:f.address}),/Disputed award paid/);
 });
+test('review desk distinguishes last legal claim ledger, ended claim window, and completed refund',()=>{
+ const f=fixture();const m=f.model;
+ Object.assign(m.state,{decision:['Approved'],approvals:3});
+ m.ledger=m.policy.claim_end;
+ assert.match(renderReview(m,{address:f.address}),/3 RCUSD still to be collected/);
+ m.ledger++;
+ let html=renderReview(m,{address:f.address});assert.match(html,/Claim window ended/);
+ assert.match(html,/3 RCUSD remains unclaimed/);
+ assert.doesNotMatch(html,/still to be collected|can collect|refunded to the sponsor/);
+ Object.assign(m.state,{closed:true,total_refunded:30000000n});
+ html=renderReview(m,{address:f.address});
+ assert.match(html,/0 RCUSD paid from the disputed award · 3 RCUSD refunded to the sponsor/);
+ assert.doesNotMatch(html,/still to be collected|can collect/);
+ Object.assign(m.state,{total_paid:280000000n,tranche_paid:8,total_refunded:0n});
+ assert.match(renderReview(m,{address:f.address}),/Disputed award paid/);
+});
 test('contract cutoff is inclusive and inconsistent or duplicate-review records fail closed',()=>{
  const f=fixture();f.model.ledger=120;assert.equal(reviewerCase(f.model,f.address).allowed,true);
  f.model.ledger=121;assert.equal(reviewerCase(f.model,f.address).allowed,false);

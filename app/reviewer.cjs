@@ -2,6 +2,7 @@
 
 const {StrKey}=require('@stellar/stellar-sdk');
 const {navigation}=require('./navigation.cjs');
+const {accounting}=require('./round-accounting.cjs');
 const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>{
  const units=BigInt(v); const fraction=(units%10000000n).toString().padStart(7,'0').replace(/0+$/,'');
@@ -29,21 +30,18 @@ function reviewerCase(model,address=''){
  if((decision==='Approved')!==(count(approve)===2)||(decision==='Rejected')!==(count(reject)===2)||
     (['Pending','Expired'].includes(decision)&&tranche!==0)||(decision==='Approved'&&Boolean(tranche&~(1<<index)))||
     (decision==='Rejected'&&bit(tranche,index))||bit(fixed,index)) throw Error('Review and payout records disagree');
- const baselines=p.baseline.map(BigInt), bonus=bonuses.map(BigInt);
- if([...baselines,...bonus].some(x=>x<0n)||bonus[index]!==0n) throw Error('Award amounts are invalid');
- const disputed=baselines[index];
- const fixedPaid=baselines.reduce((sum,v,i)=>sum+(bit(fixed,i)?v:0n),0n);
- const tranchePaid=decision==='Approved'&&bit(tranche,index)?disputed:decision==='Rejected'?bonus.reduce((sum,v,i)=>sum+(bit(tranche,i)?v:0n),0n):0n;
- if(tranchePaid>disputed||fixedPaid+tranchePaid!==BigInt(s.total_paid))throw Error('Payout totals do not reconcile');
+ const shape=accounting(model);
+ const baselines=shape.base, disputed=shape.held, tranchePaid=shape.paidTranche, trancheRefunded=shape.refundedTranche;
+ const fixedPaid=shape.paid-tranchePaid;
  const position=account(address)?p.reviewers.indexOf(address):-1;
  const assigned=position!==-1;
  const voted=assigned?(bit(approve,position)?'approve':bit(reject,position)?'reject':null):null;
  const reviewerOpen=Boolean(s.funded&&!s.closed&&decision==='Pending'&&readLedger<=end);
  const state=!s.funded?'unfunded': decision==='Expired'?'refunded':
  (decision==='Approved'||decision==='Rejected')&&tranchePaid===disputed?'settled':
- Boolean(s.closed)?'closed': decision==='Approved'?'approved':decision==='Rejected'?'rejected':
+ Boolean(s.closed)?'closed':!shape.claimable?'claim-window-ended':decision==='Approved'?'approved':decision==='Rejected'?'rejected':
  readLedger>end?'window-ended':'held';
- return {id,asset,ledger:readLedger,end,claimEnd,index,disputed,fixedPaid,tranchePaid,remaining:disputed-tranchePaid,decision,state,address,position,assigned,voted,
+ return {id,asset,ledger:readLedger,end,claimEnd,index,disputed,fixedPaid,tranchePaid,trancheRefunded,remaining:disputed-tranchePaid-trancheRefunded,claimable:shape.claimable,decision,state,address,position,assigned,voted,
   allowed:assigned&&reviewerOpen&&!voted,reviewerOpen,approvals:count(approve),rejections:count(reject),cleared:length-1,
   paidRows:baselines.filter((_,i)=>bit(fixed,i)).length, recipient:p.recipients[index]};
 }
@@ -53,6 +51,7 @@ function statusCopy(c){
  case 'unfunded': return ['Awaiting sponsor funding','No money is held yet. Review opens once the committed pool is funded.'];
  case 'held': return ['Disputed award still held','Two reviewers must agree. A single vote does not move any money.'];
  case 'window-ended': return ['Review window ended','No more votes can be cast. The disputed amount stays held until the fixed sponsor refund runs.'];
+ case 'claim-window-ended':return ['Claim window ended','No further claims are available. Unclaimed funds remain until the round is closed and returned to the sponsor.'];
  case 'approved':return ['Approved, payment not yet sent','The disputed recipient may collect the original award. The decision itself did not pay them.'];
  case 'rejected':return ['Rejected, redistribution in progress','Only the disputed amount can go to the cleared teams. Their fixed awards do not change.'];
  case 'settled':return c.decision==='Approved'?['Disputed award paid','The original recipient received the approved amount.']:['Disputed award redistributed','The cleared teams received the disputed amount as separate bonus payments.'];
@@ -77,10 +76,13 @@ function renderReview(model,{address='',sample=false,phase='start',ballotProof=n
  const route=sample?'/review/practice':'/review';
  const heading=ballotProof?'Review your vote':c.assigned?'Review one disputed award':'Open your assigned dispute';
  const lead=ballotProof?'Check what you intend to authorize. This page never signs or sends a vote.':
-  'Decide only the disputed award. The other teams can collect their fixed grants without waiting.';
+  c.claimable?'Decide only the disputed award. The other teams can collect their fixed grants without waiting.':
+  'Review the disputed award and its recorded status below.';
  const alert=error?'<div class="review-alert" role="alert" id="review-error">'+h(error)+'</div>':'';
  const pText=sample?'Practice scenario · no real transactions':'Reviewer desk · Testnet';
- const marker=c.state==='held'||c.state==='window-ended'?money(c.disputed)+' RCUSD still held':c.state==='approved'||c.state==='rejected'?money(c.remaining)+' RCUSD still to be collected':c.state==='settled'?money(c.tranchePaid)+' RCUSD paid from the disputed award':'';
+ const marker=c.state==='held'||c.state==='window-ended'?money(c.disputed)+' RCUSD still held':c.state==='approved'||c.state==='rejected'?money(c.remaining)+' RCUSD still to be collected':c.state==='settled'?money(c.tranchePaid)+' RCUSD paid from the disputed award':
+ c.state==='claim-window-ended'?money(c.remaining)+' RCUSD remains unclaimed from the disputed award':
+ c.state==='closed'?money(c.tranchePaid)+' RCUSD paid from the disputed award · '+money(c.trancheRefunded)+' RCUSD refunded to the sponsor':'';
  const status='<aside class="review-summary" aria-label="Current award status"><p class="review-kicker">CURRENT AWARD STATUS</p><h2>'+h(statusTitle)+'</h2><p>'+h(statusDesc)+'</p>'+(marker?'<p class="review-amount-marker">'+h(marker)+'</p>':'')+'<dl class="review-tally"><div><dt>Approve</dt><dd>'+c.approvals+'</dd></div><div><dt>Reject</dt><dd>'+c.rejections+'</dd></div></dl><p class="review-ledger">'+(sample?'Example ledger ':'Read at ledger ')+num(c.ledger)+' · Voting through '+num(c.end)+'</p></aside>';
  const caseInfo='<section class="review-case" aria-labelledby="case-label"><p class="review-kicker" id="case-label">ONE DISPUTED AWARD</p><p class="review-amount">'+money(c.disputed)+' <span>RCUSD</span></p><p>Recipient '+String(c.index+1).padStart(2,'0')+' · '+c.cleared+' cleared teams keep their fixed awards.</p><p class="review-protected">'+c.paidRows+' of '+c.cleared+' cleared payments recorded · '+money(c.fixedPaid)+' RCUSD in fixed payments</p></section>';
  const select=c.assigned?'':sample?'<form method="get" action="'+route+'"><button class="review-button" type="submit" name="case" value="assigned">Open the sample dispute</button></form>':

@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {rpc,Networks,TransactionBuilder,Contract,Asset,scValToNative}=require('@stellar/stellar-sdk');
-const {render}=require('./view.cjs');
+const {render,renderUnavailable}=require('./view.cjs');
 const {createOperatorHandler}=require('./operator-server.cjs');
 const {renderReview,renderReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
@@ -68,7 +68,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   if(req.method==='GET'&&u.pathname==='/style.css'){res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});return res.end(css);}
   if(u.pathname==='/'&&req.method==='GET'){
    if(localOnly)return html(200,render(practice('reject-held').model,{example:true}));
-   try{return html(200,render(await readModel()));}catch{return html(502,renderReviewUnavailable());}
+   try{return html(200,render(await readModel()));}catch{return html(502,renderUnavailable());}
   }
   if(u.pathname==='/review/practice'&&req.method==='GET'){
    const p=practice(u.searchParams.get('phase'),u.searchParams.get('case')==='assigned');
