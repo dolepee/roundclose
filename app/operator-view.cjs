@@ -1,5 +1,5 @@
 'use strict';
-const { tokens } = require('./operator-model.cjs');
+const { tokens, plannerInput, DRAFT_LIMIT } = require('./operator-model.cjs');
 const { navigation } = require('./navigation.cjs');
 
 const escape = v => String(v).replace(/[&<>"']/g, c => ({
@@ -29,7 +29,8 @@ function input(key, value, errors) {
     (messages.length ? '<span class="field-error" id="' + key + '-errors">' +
       messages.map(x => escape(x.message)).join(' ') + '</span>' : '') + '</label>';
 }
-function renderPreview(p) {
+function renderPreview(p, data) {
+  const input = plannerInput(data);
   const line = (label, value, note) => '<div><dt>' + label + '</dt><dd>' + tokens(value) +
     '<small>' + note + '</small></dd></div>';
   const rows = p.grants.map(g => {
@@ -51,9 +52,23 @@ function renderPreview(p) {
     '<p><strong>If rejected:</strong> capped bonuses shown above would become claimable by cleared recipients. With no decision, the organizer’s address is the fixed refund destination after expiry.</p></div>' +
     '<details><summary>Inspect draft policy JSON</summary><label for="policy">Copy only if you need to inspect the proposed immutable terms. The JSON is not a transaction.</label>' +
     '<textarea id="policy" readonly rows="10" spellcheck="false">' + escape(JSON.stringify(p.policy, null, 2)) +
-    '</textarea></details></section>';
+    '</textarea></details><details><summary>Copy saved draft JSON</summary><label for="planner-input">' +
+    (input.provenance === 'fictional-example' ? 'Fictional example. It cannot be funded.' :
+      'User-entered draft, not verified Testnet data. This JSON includes recipient labels. Keep it private.') +
+    '</label><p class="op-note">Save a private copy of this JSON. Use Reopen saved draft to resume later.</p>' +
+    '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
+    escape(JSON.stringify(input, null, 2)) + '</textarea></details></section>';
 }
-function renderOrganizer({ data, errors = [], preview = null, mode = '', integrated = false }) {
+function renderReopen(draftError) {
+  return '<details class="op-reopen"' + (draftError ? ' open' : '') + '><summary>Reopen saved draft</summary>' +
+    '<p id="reopen-help">Paste the JSON copied from this worksheet. Only draft terms are restored. Nothing is saved or sent to Stellar.</p>' +
+    (draftError ? '<p class="op-note" id="reopen-error" role="alert">' + escape(draftError) + '</p>' : '') +
+    '<form method="post" action="/organizer/reopen#draft-result" class="op-form">' +
+    '<label for="savedDraft">Saved draft JSON</label><textarea id="savedDraft" name="savedDraft" rows="5" required' +
+    ' maxlength="' + DRAFT_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
+    (draftError ? ' reopen-error" aria-invalid="true' : '') + '"></textarea><button type="submit">Reopen draft</button></form></details>';
+}
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -64,10 +79,12 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', integra
    '<div class="op-notice"><p>This is a planning worksheet for a seven-decimal test token. It checks the terms you enter, not the current ledger, balances, trustlines or wallet ownership.</p>' +
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
    (mode === 'example' ? '<p class="op-note" role="status">Fictional data loaded. These addresses are examples only. Preview the draft to see how the funding would split.</p>' : '') +
+   '<div id="draft-result">' + renderReopen(draftError) +
+   (mode === 'reopened' ? '<p class="op-note" role="status">Draft reopened. These are proposed allocations, not payments or a live round.</p>' : '') +
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview) : '') +
+   (preview ? renderPreview(preview, data) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" class="op-form" novalidate>' +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +

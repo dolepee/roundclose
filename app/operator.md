@@ -14,3 +14,15 @@ seven-decimal test token contract. It does not inspect trustlines, token decimal
 account ownership, network TTL, or balances. The planning ledger comes from the
 form, not from a network. The contract and a separate Testnet check remain
 authoritative before any live policy creation, funding, or payment claim.
+
+
+## Resume a draft later
+
+After a valid preview, open **Copy saved draft JSON** and keep a private copy.
+It includes the original grant labels and public addresses. On a later visit,
+choose **Reopen saved draft**, paste that draft JSON, and click **Reopen draft**.
+The worksheet checks the terms again and does not save them to the app.
+
+This restores draft allocations only, not a deployed round, funding, or
+payout evidence. The sample stays fictional. Do not paste wallet requests,
+credentials, or the separate policy inspection JSON.

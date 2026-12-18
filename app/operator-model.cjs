@@ -7,6 +7,8 @@ const U64 = (1n << 64n) - 1n;
 const U32 = 4_294_967_295;
 const SCALE = 10_000_000n;
 const SCHEMA = 'name,address,amount,lane';
+const DRAFT_SCHEMA = 'roundclose/organizer-draft/v1';
+const DRAFT_LIMIT = 32_768;
 const own = Object.hasOwn;
 const digest = value => createHash('sha256').update(value).digest();
 const fixtureAccount = label => StrKey.encodeEd25519PublicKey(digest('roundclose-fictional:' + label));
@@ -160,4 +162,35 @@ function inspectDraft(values) {
   } };
 }
 
-module.exports = { blank, sample, inspectDraft, tokens, units };
+const fixtureAddresses = new Set([
+  sample.sponsor, sample.reviewer1, sample.reviewer2, sample.reviewer3,
+  ...sample.csv.split('\n').slice(1).map(row => row.split(',')[1]),
+]);
+function draftProvenance(policy) {
+  return policy.asset === sample.asset ||
+    [policy.sponsor, ...policy.reviewers, ...policy.recipients].some(a => fixtureAddresses.has(a))
+    ? 'fictional-example' : 'entered-draft';
+}
+function plannerInput(data) {
+  const checked = inspectDraft(data);
+  if (!checked.preview) return null;
+  return { schema: DRAFT_SCHEMA, provenance: draftProvenance(checked.preview.policy), fields: checked.data };
+}
+const hasExactKeys = (obj, expected) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
+  Object.keys(obj).length === expected.length && expected.every(k => own(obj, k));
+function reopenDraft(raw) {
+  const invalid = { data: blank(), draftError: 'Paste the saved draft JSON from the worksheet, not policy JSON or a wallet request.' };
+  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > DRAFT_LIMIT) return invalid;
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return invalid; }
+  if (!hasExactKeys(parsed, ['schema', 'provenance', 'fields']) ||
+      parsed.schema !== DRAFT_SCHEMA || !['fictional-example', 'entered-draft'].includes(parsed.provenance) ||
+      !hasExactKeys(parsed.fields, keys) || keys.some(k => typeof parsed.fields[k] !== 'string')) return invalid;
+  const result = inspectDraft(parsed.fields);
+  if (!result.preview) return result;
+  // Never use pasted provenance as proof or let it turn a sample into an entered draft.
+  if (draftProvenance(result.preview.policy) !== parsed.provenance)
+    return { data: blank(), draftError: 'The saved draft label does not match its addresses. Return to the worksheet and copy it again.' };
+  return { ...result, mode: 'reopened' };
+}
+module.exports = { blank, sample, inspectDraft, draftProvenance, plannerInput, reopenDraft, DRAFT_LIMIT, tokens, units };

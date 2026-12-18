@@ -59,11 +59,29 @@ async function run(){
    assert.equal(preview.status(),200,(await page.getByRole('alert').allTextContents()).join(' ')||'sample preview status');
    await heading('River District Repair Fund').waitFor(); await fit();
    await page.getByText('No payment evidence in a draft.').waitFor();
+   const planner=page.locator('#planner-input');
+   assert.equal(await planner.getAttribute('readonly'),'');
+   const planned=JSON.parse(await planner.inputValue());
+   assert.equal(planned.schema,'roundclose/organizer-draft/v1');
+   assert.equal(planned.provenance,'fictional-example');
+   assert.match(planned.fields.csv,/Weekend Fix Club/);
+   await goto('Organizer worksheet');
+   await page.getByText('Reopen saved draft',{exact:true}).click();
+   await page.getByRole('textbox',{name:'Saved draft JSON',exact:true}).fill(JSON.stringify(planned));
+   const [reopened]=await Promise.all([page.waitForResponse(r=>r.url()===base+'/organizer/reopen'),
+    page.getByRole('button',{name:'Reopen draft',exact:true}).click()]);
+   assert.equal(reopened.status(),200);
+   await heading('River District Repair Fund').waitFor(); await fit();
+   await page.getByText(/Draft reopened. These are proposed allocations/).waitFor();
+   assert.deepEqual(JSON.parse(await planner.inputValue()),planned);
+   assert.equal(await page.locator('#savedDraft').inputValue(),'');
+
    const csv=page.getByRole('textbox',{name:'Paste CSV rows'});
    await csv.fill((await csv.inputValue()).replace(',hold',',paid'));
    await page.getByRole('button',{name:'Preview draft'}).click();
    await heading('Fix these items before previewing').waitFor();
-   assert.equal(await csv.getAttribute('aria-invalid'),'true'); await fit();
+   assert.equal(await csv.getAttribute('aria-invalid'),'true');
+   assert.equal(await page.locator('#planner-input').count(),0); await fit();
    await goto('Reviewer desk');
    await heading('Open your assigned dispute').waitFor(); await fit();
    await page.getByRole('button',{name:'Open the sample dispute'}).click();
@@ -94,7 +112,7 @@ async function run(){
    await heading('Claim window ended').waitFor();await fit();
    assert.equal(await page.getByText('3 RCUSD still to be collected',{exact:true}).count(),0);
    assert.deepEqual(outbound,[]);assert.deepEqual(errors,[]);
-   summary.push({viewport:width+'x'+height,organizerImport:true,invalidDraftBlocked:true,reviewerPractice:true,roundTripNavigation:true,unfundedZeroEscrow:true,refundAccounting:true,endedClaimWindow:true,overflow:false});
+   summary.push({viewport:width+'x'+height,organizerImport:true,organizerReopen:true,invalidDraftBlocked:true,reviewerPractice:true,roundTripNavigation:true,unfundedZeroEscrow:true,refundAccounting:true,endedClaimWindow:true,overflow:false});
    await context.close();
   }
   assert.deepEqual([reads,attemptedLive],[0,0]);

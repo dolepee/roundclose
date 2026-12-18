@@ -4,9 +4,10 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const { StrKey } = require('@stellar/stellar-sdk');
-const { inspectDraft, sample, units, tokens } = require('./operator-model.cjs');
+const { inspectDraft, plannerInput, sample, units, tokens } = require('./operator-model.cjs');
 const { renderOrganizer } = require('./operator-view.cjs');
 const { createOperatorServer } = require('./operator-server.cjs');
+const { createApp } = require('./server.cjs');
 
 const fixture = (amount, held = 2) => [
   'name,address,amount,lane',
@@ -90,4 +91,63 @@ test('real local route supports cold open, sample, changed draft, refusal, and n
   assert.doesNotMatch(await reload.text(), /River District Repair Fund/);
   const unknown = await post({ ...sample, paid: '3200' });
   assert.equal(unknown.status, 400);
+});
+
+
+test('reopen restores only validated draft terms and never puts a draft on the board', async t => {
+  let live = 0;
+  const app = createApp({ localOnly: true, readModel: async () => { live++; throw Error('unexpected live read'); } });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => new Promise(resolve => app.close(resolve)));
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const addresses = [72, 73, 74, 75, 76, 77, 78, 79].map(n => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n)));
+  const entered = { title: 'North Workshop', asset: StrKey.encodeContract(Buffer.alloc(32, 95)),
+    sponsor: addresses[0], cap: '3', now: '101', decision: '120', claim: '140',
+    reviewer1: addresses[1], reviewer2: addresses[2], reviewer3: addresses[3],
+    csv: ['name,address,amount,lane', `"Shop, North",${addresses[4]},2,clear`,
+      `Fittings,${addresses[5]},1.0000001,hold`, `Shop West,${addresses[6]},2,clear`].join('\r\n') };
+  const post = (body, headers = {}) => fetch(origin + '/organizer/reopen', {
+    method: 'POST', headers, body: new URLSearchParams(body),
+  });
+  const copy = plannerInput(entered);
+  assert.equal(copy.provenance, 'entered-draft');
+  const exact = await post({ savedDraft: JSON.stringify(copy) }, { Origin: origin, 'Sec-Fetch-Site': 'same-origin' });
+  assert.equal(exact.status, 200);
+  assert.equal(exact.headers.get('cache-control'), 'no-store');
+  const resumed = await exact.text();
+  assert.match(resumed, /Draft reopened/);
+  assert.match(resumed, /5\.0000001/);
+  assert.match(resumed, /Shop, North[\s\S]*?\+0\.5000001[\s\S]*?Fittings[\s\S]*?Shop West/);
+  assert.match(resumed, /No payment evidence in a draft/);
+  assert.match(resumed, /Copy saved draft JSON/);
+  assert.doesNotMatch(await (await fetch(origin + '/')).text(), /North Workshop/);
+  assert.doesNotMatch(await (await fetch(origin + '/organizer')).text(), /North Workshop/);
+  assert.equal(live, 0);
+
+  const fictional = plannerInput(sample);
+  const restoredSample = await post({ savedDraft: JSON.stringify(fictional) });
+  assert.equal(restoredSample.status, 200);
+  assert.match(await restoredSample.text(), /Fictional example. It cannot be funded/);
+  for (const invalid of [undefined, 'Not a draft', 'x'.repeat(32_769), JSON.stringify(inspectDraft(sample).preview.policy),
+    JSON.stringify({ ...fictional, provenance: 'entered-draft' }), JSON.stringify({ ...copy, schema: 'roundclose/organizer-draft/v2' }),
+    JSON.stringify({ ...copy, paid: '50' }), JSON.stringify({ ...copy, fields: { ...copy.fields, reviewer3: 77 } })]) {
+    const r = await post(invalid === undefined ? {} : { savedDraft: invalid });
+    assert.equal(r.status, 400);
+    const result = await r.text();
+    assert.match(result, /role="alert"/);
+    assert.doesNotMatch(result, /Inspect draft policy JSON|After you validate this draft/);
+    if (invalid === 'Not a draft') assert.doesNotMatch(result, /Not a draft/);
+  }
+  const invalidTerms = await post({ savedDraft: JSON.stringify({ ...copy, fields: { ...copy.fields, cap: '2' } }) });
+  assert.equal(invalidTerms.status, 422);
+  const repair = await invalidTerms.text();
+  assert.match(repair, /lack room under the cap/);
+  assert.match(repair, /North Workshop/);
+  assert.doesNotMatch(repair, /Draft reopened|Inspect draft policy JSON/);
+  const foreign = await post({ savedDraft: JSON.stringify(copy) }, { Origin: 'http://other.invalid', 'Sec-Fetch-Site': 'cross-site' });
+  assert.equal(foreign.status, 403);
+  const repeated = await post([['savedDraft','a'],['savedDraft','b']]);
+  assert.equal(repeated.status, 400);
+  assert.equal((await fetch(origin + '/organizer/reopen')).status, 404);
 });

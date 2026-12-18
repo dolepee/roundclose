@@ -43,3 +43,8 @@
 .op-lanes>div+div{padding-left:0;border-left:none;border-top:1px solid var(--rim)}
 .op-rows li{grid-template-columns:1fr 1fr}.op-rows li>div{grid-column:1/-1}
 .op-rows li>.is-held,.op-rows li>.is-queued{grid-column:1/-1}}
+
+.op-reopen{max-width:56rem;margin:0 0 1.2rem}
+.op-reopen summary{font-weight:700;cursor:pointer}
+.op-reopen .op-form{margin-top:.75rem}
+.op-reopen button{margin-top:.65rem}
