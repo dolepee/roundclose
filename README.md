@@ -50,3 +50,9 @@ Unavailable or inconsistent data is not shown as confirmed evidence.
 
 Use `node --test app/view.test.cjs app/operator.test.cjs app/reviewer.test.cjs app/integration.test.cjs`
 for local validation. See the role guides in `app/operator.md` and `app/REVIEWER.md`.
+
+### Custom organizer handoff
+See [Custom organizer handoff on Stellar Testnet](app/ORGANIZER-TESTNET-PLAN.md)
+for local opt-in planning, independently checked deployment and funding
+receipts, and how to verify a funded custom board. The implementation does
+not sign or submit transactions. The sample board is not custom-round proof.
