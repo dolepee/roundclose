@@ -29,7 +29,22 @@ function input(key, value, errors) {
     (messages.length ? '<span class="field-error" id="' + key + '-errors">' +
       messages.map(x => escape(x.message)).join(' ') + '</span>' : '') + '</label>';
 }
-function renderPreview(p, data) {
+function renderChain(input, result, chainError) {
+  const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false"'+(required?' required':'')+'>';
+  return '<section id="testnet-handoff" class="op-notice" aria-labelledby="testnet-heading"><h3 id="testnet-heading">Testnet organizer handoff</h3>'+
+   '<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile. This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment.</p>'+
+   (chainError ? '<p class="op-note" role="alert">'+escape(chainError)+'</p>' : '')+
+   (result ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent. Keep its salt and the same draft for the next phase.</p>'+
+    (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
+    '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>' : '')+
+   '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
+   '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
+   '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase"><option value="deploy">1. Check unsigned deployment</option><option value="fund">2. Verify deployment and check unsigned funding</option><option value="attach">3. Verify both receipts and open funded board</option></select>'+
+   f('assetIssuer','Testnet RCUSD issuer public G address',56,true)+f('saltHex','Exact deploy salt, 64 lowercase hexadecimal characters',64,true)+
+   f('deployHash','Confirmed deploy hash (required for steps 2 and 3)',64)+f('fundHash','Confirmed fund hash (required for step 3)',64)+
+   '<button type="submit">Check selected phase</button></form></section>';
+}
+function renderPreview(p, data, options) {
   const input = plannerInput(data);
   const line = (label, value, note) => '<div><dt>' + label + '</dt><dd>' + tokens(value) +
     '<small>' + note + '</small></dd></div>';
@@ -57,7 +72,8 @@ function renderPreview(p, data) {
       'User-entered draft, not verified Testnet data. This JSON includes recipient labels. Keep it private.') +
     '</label><p class="op-note">Save a private copy of this JSON. Use Reopen saved draft to resume later.</p>' +
     '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
-    escape(JSON.stringify(input, null, 2)) + '</textarea></details></section>';
+    escape(JSON.stringify(input, null, 2)) + '</textarea></details>' +
+    (options.chainEnabled && input.provenance === 'entered-draft' ? renderChain(input, options.chainResult, options.chainError) : '') + '</section>';
 }
 function renderReopen(draftError) {
   return '<details class="op-reopen"' + (draftError ? ' open' : '') + '><summary>Reopen saved draft</summary>' +
@@ -68,7 +84,7 @@ function renderReopen(draftError) {
     ' maxlength="' + DRAFT_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
     (draftError ? ' reopen-error" aria-invalid="true' : '') + '"></textarea><button type="submit">Reopen draft</button></form></details>';
 }
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, chainResult, chainError }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -84,7 +100,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview, data) : '') + '</div>' +
+   (preview ? renderPreview(preview, data, {chainEnabled,chainResult,chainError}) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" class="op-form" novalidate>' +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +
@@ -95,7 +111,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    'Use <code>name,address,amount,lane</code> as the header. Use <code>hold</code> for one row and <code>clear</code> for the rest. Lane order is preserved for rounding ties.</p>' +
    '<textarea name="csv" id="csv" rows="8" maxlength="8192" required aria-describedby="csv-help" spellcheck="false"' +
    (importErrors ? ' aria-invalid="true"' : '') + '>' + escape(data.csv) + '</textarea></fieldset>' +
-   '<button type="submit">Preview draft</button><p class="op-note">The worksheet does not connect to an existing round. Nothing is saved or broadcast.</p></form></main>' +
+   '<button type="submit">Preview draft</button><p class="op-note">Previewing a draft does not connect to an existing round. Nothing is saved or broadcast.</p></form></main>' +
    '<footer>RoundClose <span>Grant operations / draft planning</span></footer></body></html>';
 }
 module.exports = { renderOrganizer };

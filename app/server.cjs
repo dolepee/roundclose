@@ -2,6 +2,9 @@
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {rpc,Networks,TransactionBuilder,Contract,Asset,scValToNative}=require('@stellar/stellar-sdk');
 const {render,renderUnavailable}=require('./view.cjs');
+const {organizerRound}=require('./organizer-round.cjs');
+const {createOfficialOrganizerReader}=require('./organizer-round-reader.cjs');
+const {deployFeeCapFromSetting}=require('./organizer-readiness.cjs');
 const {createOperatorHandler}=require('./operator-server.cjs');
 const {renderReview,renderReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
@@ -55,8 +58,8 @@ async function form(req){
  return fields;
 }
 
-function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false}={}){
- const organizer=createOperatorHandler({integrated:true});
+function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain}={}){
+ const organizer=createOperatorHandler({integrated:true,executeChain:organizerChain});
  return http.createServer(async(req,res)=>{
   const html=(status,body)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(body);};
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -64,7 +67,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const u=new URL(req.url,'http://localhost');
-  if(['/organizer','/organizer/preview','/organizer/reopen','/operator.css'].includes(u.pathname))return organizer(req,res);
+  if(['/organizer','/organizer/preview','/organizer/reopen','/organizer/chain','/operator.css'].includes(u.pathname))return organizer(req,res);
   if(req.method==='GET'&&u.pathname==='/style.css'){res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});return res.end(css);}
   if(u.pathname==='/'&&req.method==='GET'){
    if(localOnly)return html(200,render(practice('reject-held').model,{example:true}));
@@ -120,5 +123,12 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
  });
 }
 
-if(require.main===module)createApp({localOnly:process.env.ROUND_ENABLE_TESTNET_READS!=='1'}).listen(port,'127.0.0.1',()=>console.log('RoundClose local preview: http://127.0.0.1:'+port));
+if(require.main===module){
+ const live=process.env.ROUND_ENABLE_TESTNET_READS==='1';
+ const handoff=live&&process.env.ROUND_ENABLE_ORGANIZER_HANDOFF==='1';
+ const deployFeeCap=handoff?deployFeeCapFromSetting(process.env.ROUND_TESTNET_DEPLOY_MAX_FEE_XLM):undefined;
+ const organizerChain=handoff?
+  draft=>organizerRound(draft,createOfficialOrganizerReader(draft.assetIssuer,{deployFeeCap})):undefined;
+ createApp({localOnly:!live,organizerChain}).listen(port,'127.0.0.1',()=>console.log('RoundClose local preview: http://127.0.0.1:'+port));
+}
 module.exports={createApp};
