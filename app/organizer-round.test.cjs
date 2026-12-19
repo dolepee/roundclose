@@ -69,8 +69,7 @@ test('custom worksheet enters exact CSV, plans unsigned deploy and fund, then at
  const submit={...options,phase:'attach',deployHash:receipt1.hash,fundHash:receipt2.hash};
  const attached=await organizerRound(submit,{readReceipt:reader,readFundedRound:async()=>structuredClone(evidence)});
  assert.equal(attached.id,deploy.round);
- assert.equal(attached.receipts.length,1);
- assert.equal(attached.receipts[0].hash,receipt2.hash);
+ assert.deepEqual(attached.receipts.map(x=>[x.label,x.hash]),[['deploy Custom',receipt1.hash],['fund Custom',receipt2.hash]]);
  // No arbitrary incoming proof URLs or paid labels are copied.
  assert.equal(JSON.stringify(attached,(_,v)=>typeof v==='bigint'?String(v):v).includes('Fictional, river group'),false);
  for(const [forged,pattern] of [
@@ -124,4 +123,180 @@ test('integrated organizer keeps handoff opt-in and refuses a draft-only or unve
  assert.match(fail,/exact Testnet evidence could not be verified/);
  assert.doesNotMatch(fail,/Verified funding receipt|was paid/);
  assert.equal(calls,2);
+});
+
+
+test('normal organizer flow preserves public inputs, distinguishes checked receipts, and returns from the custom board without another read',async t=>{
+ const {createApp}=require('./server.cjs'),{plannerInput}=require('./operator-model.cjs');
+ const input=plannerInput(fields);
+ const opts={input,assetIssuer:issuer,saltHex};
+ const amountFee={estimateStroops:'766713',capStroops:'1000000',estimateXlm:'0.0766713',capXlm:'0.1'};
+ const built=await organizerRound({...opts,phase:'deploy'},{readSnapshot:async p=>snapshots(p)});
+ const deployReceipt=envelope(op(built)),fundReceipt=envelope(new Contract(built.round).call('fund'),{sequence:'11',ledger:111});
+ const fundPreview={id:built.round,wasmHash:TESTED_WASM,policy,pool,state:zero,
+  deployReceipt:{...deployReceipt,contract:built.round,source:sponsor}};
+ const round={
+  id:built.round,network:Networks.TESTNET,ledger:112,wasmHash:TESTED_WASM,policy,pool,
+  state:{funded:true,closed:false,decision:['Pending'],approvals:0,rejections:0,base_paid:0,tranche_paid:0,total_paid:0n,total_refunded:0n},
+  asset:{sac:asset,issuer,code:'RCUSD'},bonuses:inspectDraft(fields).preview.grants.map(x=>x.bonus),
+ };
+ let chainCalls=0, external=0;
+ const app=createApp({localOnly:true,readModel:()=>{external++;throw Error('unexpected real read');},
+  prepare:()=>{external++;throw Error('unexpected wallet');},receipt:()=>{external++;throw Error('unexpected real receipt');},
+  organizerChain:o=>{
+   chainCalls++;
+   return organizerRound(o,{
+    readSnapshot:async p=>snapshots(p,{round:fundPreview,feePolicy:amountFee}),
+    readReceipt:async h=>h===deployReceipt.hash?deployReceipt:h===fundReceipt.hash?fundReceipt:undefined,
+    readFundedRound:async()=>round,
+   });
+  }});
+ await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));
+ t.after(()=>app.close());
+ const base='http://127.0.0.1:'+app.address().port;
+ const get=path=>fetch(base+path);
+ const post=(path,data,headers)=>fetch(base+path,{method:'POST',headers,body:new URLSearchParams(data)});
+ const decode=s=>s.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+ const box=(html,id)=>decode(html.match(new RegExp('<textarea id="'+id+'"[^>]*>([^]*?)</textarea>'))[1]);
+ const form=(phase,extras={})=>({savedDraft:JSON.stringify(input),phase,assetIssuer:issuer,saltHex,...extras});
+ const home=await get('/');assert.match(await home.text(),/href="\/organizer">Organizer worksheet/);
+ const entry=await get('/organizer');
+ const entryHtml=await entry.text();assert.match(entryHtml,/Optional Testnet checks: prerequisites and how to stop/);
+ assert.match(entryHtml,/href="\/organizer\/guide"/);
+ const guide=await get('/organizer/guide');assert.equal(guide.status,200);
+ assert.match(guide.headers.get('content-type'),/^text\/plain/);
+ const details=await guide.text();assert.match(details,/preissued/);assert.match(details,/does not integrate or certify an organizer wallet/);
+ const draft=await post('/organizer/preview',fields);
+ assert.equal(draft.status,200);assert.match(await draft.text(),/No payment evidence in a draft/);
+ assert.equal(chainCalls,0);
+
+ const first=await post('/organizer/chain',form('deploy'));assert.equal(first.status,200);
+ const firstPage=await first.text(), firstCopy=JSON.parse(box(firstPage,'organizer-handoff'));
+ assert.match(firstPage,/Exact deploy salt:/);assert.match(firstPage,new RegExp('value="'+saltHex+'"'));
+ assert.match(firstPage,/<option value="deploy" selected>/);assert.match(firstPage,/paste its transaction hash and select step 2/);
+ assert.deepEqual(firstCopy.handoff,{phase:'deploy',assetIssuer:issuer,saltHex,deployHash:'',fundHash:''});
+ assert.equal(firstCopy.draft.fields.csv,fields.csv);
+ assert.equal(chainCalls,1);
+
+ const unknown='ab'.repeat(32);
+ const refusal=await post('/organizer/chain',form('fund',{deployHash:unknown}));
+ assert.equal(refusal.status,422);const refusalHtml=await refusal.text();
+ assert.match(refusalHtml,/<option value="fund" selected>/);
+ assert.match(refusalHtml,new RegExp('value="'+unknown+'"'));
+ assert.doesNotMatch(refusalHtml,/Checked deployment receipt:|Funding has only been simulated/);
+
+ const second=await post('/organizer/chain',form('fund',{deployHash:deployReceipt.hash}));
+ assert.equal(second.status,200);const fundPage=await second.text();
+ assert.match(fundPage,/<option value="fund" selected>/);
+ assert.match(fundPage,/Checked deployment receipt:/);
+ assert.match(fundPage,new RegExp('transactions/'+deployReceipt.hash));
+ assert.match(fundPage,/Funding has only been simulated/);
+ assert.doesNotMatch(fundPage,/Independently checked funding receipt/);
+ const saved=box(fundPage,'organizer-handoff');
+ const resumed=await post('/organizer/reopen',{savedDraft:saved});
+ assert.equal(resumed.status,200);const resumedPage=await resumed.text();
+ assert.match(resumedPage,/Prior checks were not restored and nothing was sent to Testnet/);
+ assert.match(resumedPage,/<option value="fund" selected>/);
+ assert.doesNotMatch(resumedPage,/Checked deployment receipt:|Unsigned fund operation checked/);
+ assert.equal(chainCalls,3,'reopening does not check or broadcast anything');
+
+ const third=await post('/organizer/chain',form('attach',{deployHash:deployReceipt.hash,fundHash:fundReceipt.hash}));
+ assert.equal(third.status,200);const board=await third.text();
+ assert.match(board,/>Default payout board<\/a>/);
+ assert.match(board,/one-time checked snapshot/);
+ assert.match(board,/Independently checked deployment receipt/);
+ assert.match(board,/Independently checked funding receipt/);
+ assert.match(board,new RegExp('transactions/'+deployReceipt.hash));
+ assert.match(board,new RegExp('transactions/'+fundReceipt.hash));
+ assert.match(board,/0 RCUSD paid/);
+ assert.match(board,/Return to this organizer handoff/);
+ const attachedCopy=box(board,'attached-handoff');
+ assert.deepEqual(JSON.parse(attachedCopy).handoff,{phase:'attach',assetIssuer:issuer,saltHex,deployHash:deployReceipt.hash,fundHash:fundReceipt.hash});
+ const reopenBoard=await post('/organizer/reopen',{savedDraft:attachedCopy});
+ assert.equal(reopenBoard.status,200);
+ const boardReopened=await reopenBoard.text();
+ assert.match(boardReopened,/<option value="attach" selected>/);
+ assert.doesNotMatch(boardReopened,/Independently checked funding receipt|Checked deployment receipt:/);
+ const defaultBoard=await get('/');assert.match(await defaultBoard.text(),/Fictional practice board/);
+ assert.equal(chainCalls,4);
+ assert.equal(external,0);
+});
+test('organizer handoff never reflects secret-shaped inputs, trusts saved receipts or activates the default-off mode',async t=>{
+ const {createApp}=require('./server.cjs'),{plannerInput}=require('./operator-model.cjs');
+ const {saveHandoff}=require('./organizer-resume.cjs');
+ const input=plannerInput(fields);
+ const secret='S'+'A'.repeat(55);
+ const publicState={phase:'fund',assetIssuer:issuer,saltHex,deployHash:'ab'.repeat(32),fundHash:''};
+ const saved=saveHandoff(input,publicState);
+ assert.ok(saved);assert.equal(saveHandoff(plannerInput({...fields,title:secret}),publicState),null);
+ let calls=0;
+ const off=createApp({localOnly:true});
+ const on=createApp({localOnly:true,organizerChain:o=>{
+  calls++;
+  // The raw bad field still reaches the unchanged validator and is refused,
+  // but it is never reflected by the rendered form or resume packet.
+  return organizerRound(o,{readReceipt:async()=>undefined});
+ }});
+ const start=async s=>{
+  await new Promise(r=>s.listen(0,'127.0.0.1',r));t.after(()=>s.close());
+  return 'http://127.0.0.1:'+s.address().port;
+ };
+ const [a,b]=await Promise.all([start(off),start(on)]);
+ const post=(base,path,data)=>fetch(base+path,{method:'POST',body:new URLSearchParams(data)});
+ const pause=await post(a,'/organizer/reopen',{savedDraft:saved});
+ assert.equal(pause.status,200);const pausePage=await pause.text();
+ assert.match(pausePage,/Organizer handoff reopened/);
+ assert.doesNotMatch(pausePage,/id="handoffPhase"/);
+ assert.match(pausePage,/id="organizer-handoff"/);
+ assert.equal((await post(a,'/organizer/chain',{savedDraft:JSON.stringify(input),...publicState})).status,403);
+ const bad=await post(b,'/organizer/chain',{savedDraft:JSON.stringify(input),...publicState,saltHex:secret});
+ assert.equal(bad.status,422);const badPage=await bad.text();
+ assert.doesNotMatch(badPage,new RegExp(secret));
+ assert.match(badPage,/<option value="fund" selected>/);
+ assert.doesNotMatch(badPage,/Checked deployment receipt:/);
+ for(const edit of [o=>{o.handoff.saltHex=secret;},o=>{o.handoff.signedEnvelope=secret;},o=>{o.draft.fields.csv=sample.csv;}]){
+  const malformed=JSON.parse(saved);edit(malformed);
+  const r=await post(b,'/organizer/reopen',{savedDraft:JSON.stringify(malformed)});
+  assert.equal(r.status,400);assert.doesNotMatch(await r.text(),new RegExp(secret));
+ }
+ const encoded=JSON.parse(saved);encoded.draft.fields.title='SECRET_MARKER';
+ const escaped=JSON.stringify(encoded).replace('SECRET_MARKER','\\u0053'+'A'.repeat(55));
+ assert.equal(JSON.parse(escaped).draft.fields.title,secret);
+ const encodedRefused=await post(b,'/organizer/reopen',{savedDraft:escaped});
+ assert.equal(encodedRefused.status,400);assert.doesNotMatch(await encodedRefused.text(),new RegExp(secret));
+ assert.equal(calls,1,'malformed saved state never reaches the chain executor');
+});
+
+
+test('public draft validation on preview, legacy reopening, and phase submission never renders credential-shaped draft fields',async t=>{
+ const {createApp}=require('./server.cjs'),{plannerInput}=require('./operator-model.cjs');
+ const marker='S'+'B'.repeat(55);
+ let chainCalls=0;
+ const app=createApp({localOnly:true,organizerChain:async()=>{chainCalls++;throw Error('not needed');}});
+ await new Promise(r=>app.listen(0,'127.0.0.1',r));
+ t.after(()=>app.close());
+ const post=(path,data)=>fetch('http://127.0.0.1:'+app.address().port+path,{method:'POST',body:new URLSearchParams(data)});
+ for(const edited of [{...fields,title:marker},{...fields,csv:fields.csv.replace('Park repair',marker)}]){
+  const original=plannerInput(fields);
+  assert.equal(plannerInput(edited),null);
+  assert.equal(inspectDraft(edited).preview,null);
+  const preview=await post('/organizer/preview',edited);
+  assert.equal(preview.status,422);
+  const previewHtml=await preview.text();
+  assert.match(previewHtml,/A possible credential was not kept/);
+  assert.doesNotMatch(previewHtml,new RegExp(marker));
+
+  original.fields=edited;
+  const savedDraft=JSON.stringify(original);
+  const legacy=await post('/organizer/reopen',{savedDraft});
+  assert.equal(legacy.status,422);
+  const legacyHtml=await legacy.text();
+  assert.match(legacyHtml,/A possible credential was not kept/);
+  assert.doesNotMatch(legacyHtml,new RegExp(marker));
+
+  const chain=await post('/organizer/chain',{savedDraft,phase:'fund',assetIssuer:issuer,saltHex,deployHash:'ab'.repeat(32)});
+  assert.equal(chain.status,400);
+  assert.doesNotMatch(await chain.text(),new RegExp(marker));
+ }
+ assert.equal(chainCalls,0);
 });

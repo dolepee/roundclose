@@ -1,6 +1,7 @@
 'use strict';
-const { tokens, plannerInput, DRAFT_LIMIT } = require('./operator-model.cjs');
+const { tokens, plannerInput } = require('./operator-model.cjs');
 const { navigation } = require('./navigation.cjs');
+const {HANDOFF_LIMIT,publicHandoff,saveHandoff,hash}=require('./organizer-resume.cjs');
 
 const escape = v => String(v).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -29,20 +30,32 @@ function input(key, value, errors) {
     (messages.length ? '<span class="field-error" id="' + key + '-errors">' +
       messages.map(x => escape(x.message)).join(' ') + '</span>' : '') + '</label>';
 }
-function renderChain(input, result, chainError) {
-  const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false"'+(required?' required':'')+'>';
+function renderResumeCopy(resume){
+  return resume?'<details open><summary>Save this organizer handoff</summary><label for="organizer-handoff">Copy the handoff JSON and keep it private. Reopen it from this worksheet whenever you return. The saved hashes are references, not proof; checks will run again only if you submit a Testnet phase.</label><textarea id="organizer-handoff" readonly rows="6" spellcheck="false">'+escape(resume)+'</textarea></details>':'';
+}
+function renderChain(input, result, chainError, remembered) {
+  const state=publicHandoff(remembered), resume=saveHandoff(input,state);
+  const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false" value="'+escape(state[id])+'"'+(required?' required':'')+'>';
+  const step=(key,label)=>'<option value="'+key+'"'+(state.phase===key?' selected':'')+'>'+label+'</option>';
+  const checkedDeploy=result?.phase==='fund'&&hash(result.deployHash)?result.deployHash:'';
   return '<section id="testnet-handoff" class="op-notice" aria-labelledby="testnet-heading"><h3 id="testnet-heading">Testnet organizer handoff</h3>'+
-   '<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile. This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment.</p>'+
+   '<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile. This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment. <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
    (chainError ? '<p class="op-note" role="alert">'+escape(chainError)+'</p>' : '')+
-   (result ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent. Keep its salt and the same draft for the next phase.</p>'+
+   (result ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent.</p>'+
+    (state.saltHex?'<p>Exact deploy salt: <code>'+escape(state.saltHex)+'</code>. Keep this and the same draft throughout.</p>':'')+
+    (checkedDeploy?'<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>':'')+
+    '<p class="op-note">'+(result.phase==='deploy'?'After a separate confirmed deployment, paste its transaction hash and select step 2.':'After a separate confirmed funding transaction, paste its hash and select step 3 to verify both receipts.')+'</p>'+
     (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
     '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>' : '')+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
-   '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase"><option value="deploy">1. Check unsigned deployment</option><option value="fund">2. Verify deployment and check unsigned funding</option><option value="attach">3. Verify both receipts and open funded board</option></select>'+
+   '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase">'+
+   step('deploy','1. Check unsigned deployment')+step('fund','2. Verify deployment and check unsigned funding')+step('attach','3. Verify both receipts and open funded board')+'</select>'+
    f('assetIssuer','Testnet RCUSD issuer public G address',56,true)+f('saltHex','Exact deploy salt, 64 lowercase hexadecimal characters',64,true)+
-   f('deployHash','Confirmed deploy hash (required for steps 2 and 3)',64)+f('fundHash','Confirmed fund hash (required for step 3)',64)+
-   '<button type="submit">Check selected phase</button></form></section>';
+   f('deployHash','Deployment transaction hash (required for steps 2 and 3)',64)+f('fundHash','Funding transaction hash (required for step 3)',64)+
+   '<button type="submit">Check selected phase</button></form>'+
+   renderResumeCopy(resume)+
+   '</section>';
 }
 function renderPreview(p, data, options) {
   const input = plannerInput(data);
@@ -73,18 +86,20 @@ function renderPreview(p, data, options) {
     '</label><p class="op-note">Save a private copy of this JSON. Use Reopen saved draft to resume later.</p>' +
     '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
     escape(JSON.stringify(input, null, 2)) + '</textarea></details>' +
-    (options.chainEnabled && input.provenance === 'entered-draft' ? renderChain(input, options.chainResult, options.chainError) : '') + '</section>';
+    (input.provenance !== 'entered-draft' ? '' : options.chainEnabled
+      ? renderChain(input, options.chainResult, options.chainError, options.handoff)
+      : renderResumeCopy(saveHandoff(input,options.handoff))) + '</section>';
 }
 function renderReopen(draftError) {
-  return '<details class="op-reopen"' + (draftError ? ' open' : '') + '><summary>Reopen saved draft</summary>' +
-    '<p id="reopen-help">Paste the JSON copied from this worksheet. Only draft terms are restored. Nothing is saved or sent to Stellar.</p>' +
+  return '<details class="op-reopen"' + (draftError ? ' open' : '') + '><summary>Reopen saved draft or organizer handoff</summary>' +
+    '<p id="reopen-help">Paste saved draft or organizer handoff JSON. This restores the draft and any public handoff fields, not previous verification. Nothing is stored or sent to Stellar.</p>' +
     (draftError ? '<p class="op-note" id="reopen-error" role="alert">' + escape(draftError) + '</p>' : '') +
     '<form method="post" action="/organizer/reopen#draft-result" class="op-form">' +
-    '<label for="savedDraft">Saved draft JSON</label><textarea id="savedDraft" name="savedDraft" rows="5" required' +
-    ' maxlength="' + DRAFT_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
+    '<label for="savedDraft">Saved draft or organizer handoff JSON</label><textarea id="savedDraft" name="savedDraft" rows="5" required' +
+    ' maxlength="' + HANDOFF_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
     (draftError ? ' reopen-error" aria-invalid="true' : '') + '"></textarea><button type="submit">Reopen draft</button></form></details>';
 }
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, chainResult, chainError }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, handoff, chainResult, chainError }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -94,13 +109,20 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<main id="main"><h1>Prepare a grant round</h1><p class="lead">Import an award list, mark the one grant that needs review, and see what can move without waiting for that decision.</p>' +
    '<div class="op-notice"><p>This is a planning worksheet for a seven-decimal test token. It checks the terms you enter, not the current ledger, balances, trustlines or wallet ownership.</p>' +
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
+   '<details id="testnet-setup" class="op-notice"><summary>Optional Testnet checks: prerequisites and how to stop</summary>'+
+   '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+
+   '<p>For live checks, arrange a preissued <strong>test-only RCUSD</strong> token and the exact issuer. The organizer needs an authorized trustline with the full draft total and spendable test XLM for fees. Every recipient needs an authorized RCUSD trustline with room for its largest possible award. Three separate reviewer accounts need test XLM. A Testnet XLM faucet does not supply RCUSD.</p>'+
+   '<p>Generate one 32-byte deploy salt before the first check and keep it with the draft. An unsigned operation is not a wallet transaction. Use the documented Stellar SDK handoff to build and inspect a fresh single-operation Testnet envelope in your own supported tools. There is no signer in this app. If your tool cannot show the exact action, source, and fees, stop.</p>'+
+   '<p>The Payout board link always opens the default board. Only the last step opens a checked custom board; save the organizer handoff to reopen and verify it later.</p>'+
+   '<a href="/organizer/guide">Read the full Testnet handoff guide (plain text)</a></details>' +
    (mode === 'example' ? '<p class="op-note" role="status">Fictional data loaded. These addresses are examples only. Preview the draft to see how the funding would split.</p>' : '') +
    '<div id="draft-result">' + renderReopen(draftError) +
    (mode === 'reopened' ? '<p class="op-note" role="status">Draft reopened. These are proposed allocations, not payments or a live round.</p>' : '') +
+   (mode === 'handoff-reopened' ? '<p class="op-note" role="status">Organizer handoff reopened. Public fields were restored. Prior checks were not restored and nothing was sent to Testnet.</p>' : '') +
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview, data, {chainEnabled,chainResult,chainError}) : '') + '</div>' +
+   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError}) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" class="op-form" novalidate>' +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +

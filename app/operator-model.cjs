@@ -23,6 +23,12 @@ const sample = {
   ].map(([name, amount, lane]) => [name, fixtureAccount(name), amount, lane].join(','))].join('\n'),
 };
 const keys = Object.keys(sample);
+// These fields are draft text or public addresses, never credentials. Check known
+// values after form or JSON decoding, before they can be rendered or exported.
+const credentialLike=/S[A-Z2-7]{55}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+function draftCredentialFields(values){
+  return keys.filter(k=>typeof values?.[k]==='string'&&credentialLike.test(values[k]));
+}
 const blank = () => Object.fromEntries(keys.map(k => [k, k === 'csv' ? SCHEMA + '\n' : '']));
 
 function units(value) {
@@ -92,6 +98,15 @@ function inspectDraft(values) {
   const data = blank(), errors = [];
   for (const k of keys) if (own(values, k)) data[k] = String(values[k]).trim();
   const problem = (field, message) => errors.push({ field, message });
+  const unsafe=draftCredentialFields(data);
+  if(unsafe.length){
+    const empty=blank();
+    for(const k of unsafe){
+      data[k]=empty[k];
+      problem(k,'Use only public addresses and draft text. A possible credential was not kept.');
+    }
+    return {data,errors,preview:null};
+  }
   if (data.title.length < 2 || data.title.length > 80) problem('title', 'Enter a round name of 2 to 80 characters.');
   if (!StrKey.isValidContract(data.asset)) problem('asset', 'Use a checksum-valid Stellar C contract address for the seven-decimal test token.');
   if (!StrKey.isValidEd25519PublicKey(data.sponsor)) problem('sponsor', 'Use a checksum-valid Stellar G address for the organizer.');
@@ -193,4 +208,4 @@ function reopenDraft(raw) {
     return { data: blank(), draftError: 'The saved draft label does not match its addresses. Return to the worksheet and copy it again.' };
   return { ...result, mode: 'reopened' };
 }
-module.exports = { blank, sample, inspectDraft, draftProvenance, plannerInput, reopenDraft, DRAFT_LIMIT, tokens, units };
+module.exports = { blank, sample, inspectDraft, draftCredentialFields, draftProvenance, plannerInput, reopenDraft, DRAFT_LIMIT, tokens, units };

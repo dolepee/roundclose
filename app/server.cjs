@@ -67,7 +67,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const u=new URL(req.url,'http://localhost');
-  if(['/organizer','/organizer/preview','/organizer/reopen','/organizer/chain','/operator.css'].includes(u.pathname))return organizer(req,res);
+  if(['/organizer','/organizer/guide','/organizer/preview','/organizer/reopen','/organizer/chain','/operator.css'].includes(u.pathname))return organizer(req,res);
   if(req.method==='GET'&&u.pathname==='/style.css'){res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});return res.end(css);}
   if(u.pathname==='/'&&req.method==='GET'){
    if(localOnly)return html(200,render(practice('reject-held').model,{example:true}));

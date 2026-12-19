@@ -66,8 +66,8 @@ async function run(){
    assert.equal(planned.provenance,'fictional-example');
    assert.match(planned.fields.csv,/Weekend Fix Club/);
    await goto('Organizer worksheet');
-   await page.getByText('Reopen saved draft',{exact:true}).click();
-   await page.getByRole('textbox',{name:'Saved draft JSON',exact:true}).fill(JSON.stringify(planned));
+   await page.locator('.op-reopen > summary').click();
+   await page.locator('#savedDraft').fill(JSON.stringify(planned));
    const [reopened]=await Promise.all([page.waitForResponse(r=>r.url()===base+'/organizer/reopen'),
     page.getByRole('button',{name:'Reopen draft',exact:true}).click()]);
    assert.equal(reopened.status(),200);

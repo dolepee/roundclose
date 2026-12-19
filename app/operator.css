@@ -52,3 +52,4 @@
 .op-chain-form label{margin-top:.75rem}
 .op-chain-form select{width:100%;max-width:100%;font:inherit;padding:.65rem .75rem;color:var(--ink);background:#fcfaf3;border:1px solid #9a8b73;border-radius:8px;margin-top:.25rem}
 .op-chain-form button{margin-top:1rem}
+#testnet-handoff code{overflow-wrap:anywhere}
