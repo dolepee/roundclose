@@ -1,59 +1,108 @@
 # Custom organizer handoff on Stellar Testnet
-The worksheet validates and previews an entered grant list without a wallet.
-Fictional example drafts are never valid for live planning. Local preview
-still does not contact Stellar by default.
 
-The opt-in handoff is loopback only. Run the integrated server with
-`ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_ORGANIZER_HANDOFF=1 node app/server.cjs`.
-Use the organizer worksheet with public addresses, a canonical Testnet RCUSD
-asset contract for the specified issuer, and a single held row. Keep the
-saved draft JSON private; labels are not on-chain terms. Before the first
-attempt generate one fresh salt, for example
-`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
-Save that salt alongside the exact draft and do not generate a replacement
-because RPC is slow or an earlier receipt is not yet visible.
+## Use the worksheet without a wallet
 
-1. **Check deploy.** Reads the current pinned WASM, canonical issued asset,
-   chain storage horizon and fee/asset readiness. Checks the exact constructor
-   operation by unsigned simulation. A missing live entry by itself proves
-   nothing about the archive. The operation fails closed unless the current
-   Testnet simulation agrees and needs no restoration. This emits a
-   deployment operation, not a signed transaction or even an envelope.
-2. **Check fund.** Provide the original deployment transaction hash. It must
-   be a confirmed successful, single-operation sponsor transaction that creates
-   the exact derived contract with the exact pinned code and policy. The
-   independently read instance must still be unfunded and untouched. Only then
-   prepare the separate parameterless `fund` operation.
-3. **Attach receipts.** Provide both successful hashes and the same saved
-   draft and salt. The funding envelope must call only the expected contract
-   and exact action under the same sponsor. Current pinned code, asset,
-   immutable policy, calculated allocations, funded state and receipt timing
-   must reconcile. The board is a snapshot, not a proof that anyone was paid.
+Start with **Organizer worksheet** and **Preview draft**. This checks the
+text you entered, not wallet ownership, token balances or a live round. Save
+the draft JSON privately if you want to reopen it. The fictional example
+cannot become a real Testnet plan. No wallet or Testnet request is needed.
 
-Only official Testnet reads and unsigned simulations are used. A fresh single
-ledger view is required across the evidence reads. The funding check combines
-its code, asset, account, and trustline evidence in one official request and
-checks the ledger header and both unsigned simulations against that same head.
-It retries only proven forward drift, at most four read-only attempts for the
-same draft, salt and deploy receipt. Restoration, mismatched evidence, a denied
-simulation or an over-budget fee still fail closed. No operation is broadcast. Current budgets require at least 0.1 spendable test XLM for each
-participant. The organizer must also be able to cover the projected base fee
-plus resource fee and still keep at least 0.1 test XLM after reserves and
-liabilities. Deployment and funding each default to a 0.1 test XLM fee cap.
-Only for an explicitly approved Testnet dry run, the operator can start the
-local server with `ROUND_TESTNET_DEPLOY_MAX_FEE_XLM=4` (no more than 5).
-This raises only the deployment simulation cap; the funding cap stays at 0.1.
-The worksheet cannot change a cap. Neither a simulation nor this setting
-authorizes any fee, storage renewal, sequence, signature or transaction. The planner refuses fee bump and multi-operation receipts to keep
-the handoff narrow. Use no real funds, mainnet wallets or recipient contact data.
+The optional handoff is off by default and is loopback only. To enable it
+for a prepared Testnet fixture, run the integrated server with
+ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_ORGANIZER_HANDOFF=1 node app/server.cjs.
+Open the local Organizer worksheet. You can skip the handoff and use the
+draft-only controls at any time. To turn it off, stop the server and restart
+it without both flags. Reopening a handoff only restores local form fields.
 
-## Controlled next gate (not completed)
-Local fixtures use synthesized receipts and SDK-encoded operations; they are
-not transaction evidence. Before making a live claim, read the official RPC
-against a newly prepared test-only organizer and a different synthetic grant
-list. Recheck the one-operation simulation immediately before separately
-authorized wallet review. Confirm deploy independently, reconfirm code,
-state and fees, fund in a second separately authorized Testnet transaction,
-then reconcile both receipts. Stop on any non-confirmation or identity
-mismatch. Don't try mainnet, assume missing receipts permit retry, or use
-fixture archive evidence as a substitute for a current Testnet read.
+## Get the Testnet prerequisites first
+
+- Arrange a **preissued, test-only RCUSD** from an approved disposable issuer
+  and bring both its public G issuer address and its canonical Stellar Asset
+  Contract C address on Testnet. This app does not issue the token or set up
+  its asset contract. A Stellar Testnet faucet provides only test XLM, not
+  this issuer's RCUSD. RCUSD is not USDC and has no real value.
+- Use a dedicated Testnet organizer account. It needs an authorized RCUSD
+  trustline holding at least the full planned total, and enough spendable test
+  XLM for reserves and fees. Each recipient needs an authorized trustline for
+  this exact issuer with room for its largest possible award. The organizer,
+  recipients and reviewers must be distinct, with active Testnet accounts.
+  Reviewers need spendable test XLM. Ask the fixture/operator who set up the
+  asset if you do not already have these prerequisites. Do not switch
+  assets, use a personal or Mainnet wallet, or paste secret keys into this app.
+- Generate one public 32-byte deployment salt for a new draft, for example
+  with node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))".
+  Keep that same salt with the draft. Do not replace it if the network is
+  slow or an earlier transaction's ledger status is unclear.
+
+## Work through the three phases
+
+1. **Check unsigned deploy.** Enter the issuer and salt. The app checks
+   pinned code, token, account and fee conditions and simulates the exact
+   constructor. Nothing is signed or sent. Copy the organizer handoff before
+   leaving. The exported operation is not a full transaction. Only a
+   separately confirmed deployment provides the receipt hash for step 2.
+2. **Verify deploy and check unsigned fund.** Keep the same draft, issuer and
+   salt, add the confirmed original deployment transaction hash, and choose
+   step 2. The receipt must match the exact single-operation deployment; the
+   instance must still be unfunded and untouched. The app displays the
+   checked deployment receipt and simulates the separate fund operation.
+   No credits move here.
+3. **Check both receipts and attach.** Only if a separate funding transaction
+   has been confirmed, add that transaction hash and choose step 3. The board
+   opens only after both receipts, code, token, original policy and current
+   funded state agree. It shows the checked deployment and funding receipts.
+   They do not prove any payout to recipients.
+
+The checks return the selected phase and valid public fields. Copy the
+organizer handoff JSON if you may leave. It includes the draft, issuer, salt
+and entered receipt references, not verification or signing material; keep
+it private because it includes draft labels. Pasting it under **Reopen saved
+draft or organizer handoff** does not call Stellar. Run the selected phase
+again to recheck. The custom board is a one-time checked view, not a stored
+round. **Default payout board** goes elsewhere. Use **Return to this
+organizer handoff** while you are on the checked custom board, or paste its
+saved JSON in the worksheet and reverify both receipts later.
+
+## What your external wallet tool needs
+
+RoundClose emits a single unsigned operation in operationXdr, not an
+importable wallet transaction, a signed envelope or an approval. Do not
+paste operationXdr in a wallet's transfer field. The verified preparatory
+path uses the pinned Stellar JavaScript SDK:
+
+1. Import the exact operation with xdr.Operation.fromXDR(operationXdr,
+   'base64'). Build a fresh envelope with the exact organizer account and
+   its current sequence, Networks.TESTNET, short expiry, and only that
+   operation. Do not recreate different arguments, add a fee bump, add
+   another action, or use a different wallet.
+2. Simulate the unsigned envelope through the official Testnet RPC and
+   assemble it using the SDK's rpc.assembleTransaction. Stop if the network
+   or plan is stale, any authorization or restoration is unexpected, or the
+   total fee exceeds the approved fixed cap. Confirm the prepared envelope
+   against the checked round, action, original arguments and source; for
+   funding confirm the planned amount and asset as well.
+3. If you are separately authorized to sign, take that full unsigned
+   transaction envelope to a wallet tool that supports inspecting and
+   accepting Stellar Testnet Soroban XDR. Stellar documents the Lab wallet
+   extension path at
+   https://developers.stellar.org/docs/build/guides/freighter/sign-soroban-xdrs .
+   RoundClose does not integrate or certify an organizer wallet. If your
+   wallet cannot display the exact operation and fees or does not support
+   the envelope, stop. Keep the keys in the wallet. Signing and submission
+   are separate external steps, not part of any RoundClose form check.
+
+The worksheet never authorizes actual fees. A phase only
+estimates the base and resource fee. The organizer needs that fee plus at
+least 0.1 spendable test XLM after reserves and liabilities. Participants
+also need at least 0.1 spendable test XLM. Deployment and funding each default
+to a 0.1 test XLM fee cap; a local operator can raise only the deployment
+simulation cap through ROUND_TESTNET_DEPLOY_MAX_FEE_XLM (maximum 5 test XLM)
+for explicitly approved dry runs. Funding remains capped at 0.1 test XLM.
+
+Only official Testnet reads and unsigned simulations are used. Funding checks
+one fresh combined ledger snapshot with both simulations and retries only
+verified forward drift. Restoration, mismatched evidence, denied simulation
+and over-budget fees fail closed. Do not infer that an unseen transaction
+failed or repeat it automatically. The app never connects to a wallet,
+stores a signing key or broadcasts. A live custom funded workflow remains a
+separate acceptance gate.

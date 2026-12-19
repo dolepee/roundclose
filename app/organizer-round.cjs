@@ -79,6 +79,6 @@ async function organizerRound({phase,input,assetIssuer,saltHex,deployHash,fundHa
  // Outside evidence cannot add arbitrary receipt links or attach paid labels.
  return {id:d.round,roundName:'Custom',policy:evidence.policy,state:evidence.state,
   bonuses:evidence.bonuses,pool:evidence.pool,asset:evidence.asset,ledger:evidence.ledger,
-  receipts:[{label:'fund Custom',status:'SUCCESS',...fund}]};
+  receipts:[{label:'deploy Custom',status:'SUCCESS',...deploy},{label:'fund Custom',status:'SUCCESS',...fund}]};
 }
 module.exports={organizerRound,checkReceipt};

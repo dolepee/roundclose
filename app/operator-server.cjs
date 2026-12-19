@@ -3,8 +3,9 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { blank, sample, inspectDraft, reopenDraft, DRAFT_LIMIT } = require('./operator-model.cjs');
+const { blank, sample, inspectDraft, reopenDraft, plannerInput, DRAFT_LIMIT } = require('./operator-model.cjs');
 const { OrganizerGateError }=require('./organizer-gate-error.cjs');
+const {HANDOFF_LIMIT,publicHandoff,saveHandoff,reopenOrganizer}=require('./organizer-resume.cjs');
 const { accounting } = require('./round-accounting.cjs');
 const { render } = require('./view.cjs');
 const { renderOrganizer } = require('./operator-view.cjs');
@@ -53,6 +54,13 @@ function createOperatorHandler({ integrated = false, executeChain } = {}) {
     }
     if (req.method === 'GET' && ['/style.css', '/operator.css'].includes(route))
       return send(res, 200, 'text/css; charset=utf-8', fs.readFileSync(path.join(__dirname, route.slice(1))));
+    if (req.method === 'GET' && route === '/organizer/guide') {
+      try {
+        return send(res,200,'text/plain; charset=utf-8',fs.readFileSync(path.join(__dirname,'ORGANIZER-TESTNET-PLAN.md')));
+      } catch {
+        return send(res,404,'text/plain; charset=utf-8','The guide is not available in this local copy. Return to the organizer worksheet for setup help.');
+      }
+    }
     if (req.method === 'GET' && route === '/organizer') {
       const mode = url.searchParams.get('example') === '1' ? 'example' : '';
       return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated });
@@ -73,25 +81,28 @@ function createOperatorHandler({ integrated = false, executeChain } = {}) {
           if(!model.preview||model.draftError)throw Error();
         }catch{return send(res,400,'text/plain; charset=utf-8','Start from a valid local worksheet draft. Nothing was sent.');}
         const {phase,assetIssuer,saltHex}=fields, deployHash=fields.deployHash||undefined, fundHash=fields.fundHash||undefined;
+        const input=plannerInput(model.data),handoff=publicHandoff(fields);
         try{
           const result=await executeChain({phase,assetIssuer,saltHex,deployHash,fundHash,input:JSON.parse(fields.savedDraft)});
           if(phase==='attach'){
             accounting(result);
-            return send(res,200,'text/html; charset=utf-8',render(result,{verifiedAttachment:true}));
+            return send(res,200,'text/html; charset=utf-8',render(result,{
+              verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,
+            }));
           }
-          return organizerPage(res,200,{...model,integrated,chainEnabled,chainResult:result});
+          return organizerPage(res,200,{...model,integrated,chainEnabled,handoff,chainResult:result});
         }catch(e){
-          // Do not emit RPC responses, request details, or secrets back into the page.
+          // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';
-          return organizerPage(res,422,{...model,integrated,chainEnabled,chainError:reason});
+          return organizerPage(res,422,{...model,integrated,chainEnabled,handoff,chainError:reason});
         }
       }
       if (route === '/organizer/reopen') {
         let model;
         try {
           // URL encoding can use three ASCII bytes per original byte.
-          const values = await readForm(req, reopenNames, DRAFT_LIMIT * 3 + 20);
-          model = reopenDraft(values.savedDraft);
+          const values = await readForm(req, reopenNames, HANDOFF_LIMIT * 3 + 20);
+          model = reopenOrganizer(values.savedDraft);
         } catch {
           model = { data: blank(), draftError: 'The saved draft could not be read. Paste it again in the local form.' };
         }
