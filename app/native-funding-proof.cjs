@@ -93,4 +93,4 @@ function verifyNativeFunding({draft,saltHex,deploy,fund,snapshot}={}){
   fundedStroops:totals.total.toString(),remainingCommittedStroops:totals.remaining.toString()};
 }
 
-module.exports={verifyNativeFunding};
+module.exports={verifyNativeFunding,checkNativeFundingEvent};
