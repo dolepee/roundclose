@@ -8,11 +8,16 @@ const { OrganizerGateError }=require('./organizer-gate-error.cjs');
 const {HANDOFF_LIMIT,publicHandoff,saveHandoff,reopenOrganizer}=require('./organizer-resume.cjs');
 const { accounting } = require('./round-accounting.cjs');
 const { render } = require('./view.cjs');
-const { renderOrganizer } = require('./operator-view.cjs');
+const { renderOrganizer, canRenderNativeWallet } = require('./operator-view.cjs');
 const { NATIVE_LIVE_ROUTE,createNativeSettlementLiveDesk }=require('./native-settlement-live-desk.cjs');
 const { NATIVE_SETTLEMENT_LIMIT }=require('./native-round-read.cjs');
 
 const LIMIT = 16_384;
+const WALLET_ASSETS=Object.freeze({
+  '/organizer/varial-sdk.js':()=>require.resolve('@stellar/varial-sdk'),
+  '/organizer/native-wallet-onboarding.js':()=>path.join(__dirname,'native-wallet-onboarding.js'),
+});
+const isNativeWalletAsset=route=>Object.hasOwn(WALLET_ASSETS,route);
 const chainNames = new Set(['savedDraft','phase','assetIssuer','saltHex','deployHash','fundHash']);
 const reopenNames = new Set(['savedDraft']);
 const headers = {
@@ -22,8 +27,13 @@ const headers = {
   'Cache-Control': 'no-store',
 };
 const formNames = new Set(Object.keys(sample));
-function send(res, status, type, body) { res.writeHead(status, { ...headers, 'Content-Type': type }); res.end(body); }
-function organizerPage(res, status, model) { send(res, status, 'text/html; charset=utf-8', renderOrganizer(model)); }
+function send(res, status, type, body, script = false) {
+  res.writeHead(status,{...headers,...(script?{'Content-Security-Policy':headers['Content-Security-Policy']+"; script-src 'self'"}:{}),'Content-Type':type});
+  res.end(body);
+}
+function organizerPage(res, status, model) {
+  send(res,status,'text/html; charset=utf-8',renderOrganizer(model),canRenderNativeWallet(model));
+}
 function readForm(req, names = formNames, limit = LIMIT) {
   return new Promise((ok, fail) => {
     let length = 0; const chunks = [];
@@ -41,7 +51,7 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
@@ -56,6 +66,14 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     if (url.origin !== 'http://' + req.headers.host)
       return send(res, 400, 'text/plain; charset=utf-8', 'Invalid origin.');
     const route = url.pathname;
+    const walletEnabled=integrated&&nativeWalletSetup===true&&typeof executeChain==='function'&&
+      req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
+    const pageOpts={integrated,nativeWalletSetup:walletEnabled};
+    if(isNativeWalletAsset(route)){
+      if(!walletEnabled||req.method!=='GET')return send(res,404,'text/plain; charset=utf-8','Wallet account selection is not available.');
+      try{return send(res,200,'text/javascript; charset=utf-8',fs.readFileSync(WALLET_ASSETS[route]()));}
+      catch{return send(res,503,'text/plain; charset=utf-8','The local wallet account dependency is unavailable.');}
+    }
     const nativeReceiptEnabled=Boolean(nativeReceiptDesk&&req.socket.remoteAddress==='127.0.0.1');
     const nativeSettlementEnabled=Boolean(nativeLiveDesk&&req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort);
     if(route===NATIVE_LIVE_ROUTE&&nativeLiveDesk){
@@ -112,7 +130,7 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     }
     if (req.method === 'GET' && route === '/organizer') {
       const mode = url.searchParams.get('example') === '1' ? 'example' : '';
-      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated, nativeReceiptEnabled,nativeSettlementEnabled });
+      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, ...pageOpts, nativeReceiptEnabled,nativeSettlementEnabled });
     }
     const chainEnabled=typeof executeChain==='function';
     if (req.method === 'POST' && ['/organizer/preview', '/organizer/reopen','/organizer/chain'].includes(route)) {
@@ -141,11 +159,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
               verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,customReviewPath,
             }));
           }
-          return organizerPage(res,200,{...model,integrated,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result});
+          return organizerPage(res,200,{...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result});
         }catch(e){
           // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';
-          return organizerPage(res,422,{...model,integrated,chainEnabled,nativeSettlementEnabled,handoff,chainError:reason});
+          return organizerPage(res,422,{...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainError:reason});
         }
       }
       if (route === '/organizer/reopen') {
@@ -157,11 +175,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
         } catch {
           model = { data: blank(), draftError: 'The saved draft could not be read. Paste it again in the local form.' };
         }
-        return organizerPage(res, model.preview ? 200 : model.draftError ? 400 : 422, { ...model, integrated, chainEnabled,nativeSettlementEnabled });
+        return organizerPage(res, model.preview ? 200 : model.draftError ? 400 : 422, { ...model, ...pageOpts, chainEnabled,nativeSettlementEnabled });
       }
       try {
         const model = inspectDraft(await readForm(req));
-        return organizerPage(res, model.preview ? 200 : 422, { ...model, integrated, chainEnabled,nativeSettlementEnabled });
+        return organizerPage(res, model.preview ? 200 : 422, { ...model, ...pageOpts, chainEnabled,nativeSettlementEnabled });
       } catch (e) {
         return send(res, 400, 'text/plain; charset=utf-8', 'Draft could not be read. Paste it again in the local form.');
       }
@@ -177,4 +195,4 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a local port from 1024 to 65535.');
   createOperatorServer().listen(port, '127.0.0.1', () => console.log('RoundClose organizer: http://127.0.0.1:' + port + '/organizer'));
 }
-module.exports = { createOperatorServer, createOperatorHandler };
+module.exports = { createOperatorServer, createOperatorHandler, isNativeWalletAsset };
