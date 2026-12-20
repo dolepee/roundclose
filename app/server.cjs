@@ -9,6 +9,8 @@ const {deployFeeCapFromSetting}=require('./organizer-readiness.cjs');
 const {createOperatorHandler}=require('./operator-server.cjs');
 const {renderReview,renderReviewUnavailable,renderCustomReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
+const {preparePayout,checkPayoutReceipt}=require('./payout-proof.cjs');
+const {parseChoice,renderPayout,unavailable:payoutUnavailable}=require('./payout-desk.cjs');
 const {prepareBallot,readBallotReceipt,ReviewError}=require('./reviewer-wallet.cjs');
 const file=path.resolve(__dirname,'../evidence',process.env.ROUND_PROOF_FILE||'issued-gate-01.json');
 const target=process.env.ROUND_KEY||'A';
@@ -44,9 +46,12 @@ async function model({fresh=false}={}){
 
 const postPaths=new Set(['/review/assignment','/review/prepare','/review/receipt','/review/practice/prepare']);
 const CUSTOM_REVIEW=/^\/review\/round\/([a-f0-9]{32})(?:\/(assignment|prepare|receipt))?$/;
+const CUSTOM_PAYOUT=/^\/payouts\/round\/([a-f0-9]{32})(?:\/(prepare|receipt))?$/;
+const REVIEW_FIELDS=new Set(['reviewer','round','vote','hash','expected_hash']);
+const PAYOUT_FIELDS=new Set(['method','index','source','hash']);
 const CUSTOM_REVIEW_TTL=60*60*1000, MAX_CUSTOM_REVIEWS=32;
 class BadForm extends Error{}
-async function form(req){
+async function form(req,allowed=REVIEW_FIELDS){
  if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw new BadForm();
  if(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')throw new BadForm();
  if(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)throw new BadForm();
@@ -55,13 +60,13 @@ async function form(req){
  for await(const chunk of req){size+=Buffer.byteLength(chunk);if(size>4096)throw new BadForm();body+=chunk;}
  const parsed=new URLSearchParams(body), fields=Object.create(null);
  for(const [key,value] of parsed){
-  if(!['reviewer','round','vote','hash','expected_hash'].includes(key)||Object.hasOwn(fields,key))throw new BadForm();
+  if(!allowed.has(key)||Object.hasOwn(fields,key))throw new BadForm();
   fields[key]=value.trim();
  }
  return fields;
 }
 
-function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain}={}){
+function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain,settlementApi=api}={}){
  // Expiring, process-local handle only. Never let the browser supply the verification proof to a reviewer route.
  const contexts=new Map();
  const register=typeof organizerChain==='function'&&!localOnly?(proof,result)=>{
@@ -90,21 +95,54 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
    const p=practice(u.searchParams.get('phase'),u.searchParams.get('case')==='assigned');
    return html(200,renderReview(p.model,{...p,sample:true,localOnly}));
   }
+  const payout=CUSTOM_PAYOUT.exec(u.pathname);
   const custom=CUSTOM_REVIEW.exec(u.pathname);
   const customPath=custom?'/review/round/'+custom[1]:undefined;
-  const context=custom?contexts.get(custom[1]):undefined;
+  const contextKey=(payout||custom)?.[1];
+  const context=contexts.get(contextKey);
   const route=custom?.[2]?'/review/'+custom[2]:u.pathname;
-  if(custom&&(localOnly||!context||context.until<=Date.now())){
-   if(context)contexts.delete(custom[1]);
-   return html(localOnly?403:404,renderCustomReviewUnavailable(customPath));
+  if(contextKey&&(localOnly||!context||context.until<=Date.now())){
+   if(context)contexts.delete(contextKey);
+   return html(localOnly?403:404,payout?payoutUnavailable():renderCustomReviewUnavailable(customPath));
   }
-  const readReviewModel=custom?async()=>{
-   if(contexts.get(custom[1])!==context||context.until<=Date.now())throw Error('Review context expired');
+  const readCustom=async()=>{
+   if(contexts.get(contextKey)!==context||context.until<=Date.now())throw Error('Custom context expired');
    const checked=await organizerChain(context.proof);
    if(checked.id!==context.round||checked.policy?.sponsor!==context.sponsor||
     checked.asset?.sac!==context.asset||checked.state?.funded!==true)throw Error('Custom round changed');
    return checked;
-  }:readModel;
+  };
+  if(payout){
+   const path='/payouts/round/'+contextKey,action=payout[2];
+   if((action&&req.method!=='POST')||(!action&&req.method!=='GET'))return html(405,payoutUnavailable());
+   let view;
+   try {
+    view=await readCustom();
+    if(!action)return html(200,renderPayout(view,path));
+    const f=await form(req,PAYOUT_FIELDS), choice=parseChoice(f.method,f.index);
+    if(action==='prepare'){
+     if(!f.source||Object.hasOwn(f,'hash'))throw new BadForm();
+     const proof=await preparePayout(settlementApi,view,choice.method,choice.index,f.source);
+     if(contexts.get(contextKey)!==context||context.until<=Date.now())return html(404,payoutUnavailable());
+     return html(200,renderPayout(view,path,{proof}));
+    }
+    if(!/^[a-f0-9]{64}$/i.test(f.hash||'')||Object.hasOwn(f,'source'))throw new BadForm();
+    const hash=f.hash.toLowerCase();
+    if((await settlementApi.getNetwork())?.passphrase!==Networks.TESTNET)return html(502,payoutUnavailable());
+    const meta=await settlementApi.getTransaction(hash);
+    view=undefined;
+    view=await readCustom();
+    if(meta?.status==='NOT_FOUND')return html(200,renderPayout(view,path,{notice:'No confirmed receipt yet. Check the same hash again before preparing anything else.'}));
+    const checked=checkPayoutReceipt(view,choice.method,choice.index,hash,meta);
+    return html(200,renderPayout(view,path,{checked}));
+   }catch(e){
+    if(!view||contexts.get(contextKey)!==context||context.until<=Date.now())return html(502,payoutUnavailable());
+    // Never echo source inputs, uncertain provider text, or errors that could contain technical secrets.
+    return html(422,renderPayout(view,path,{notice:e instanceof BadForm?'Use the fields shown for this action. Nothing was sent.':
+     'That action or receipt could not be verified for this exact round. Check the inputs and current round before trying again. Nothing was sent.'}));
+   }
+  }
+  const readReviewModel=custom?readCustom:readModel;
   const review=(data,opts)=>renderReview(data,{...opts,customReviewPath:customPath});
   const unavailable=()=>custom?renderCustomReviewUnavailable(customPath):renderReviewUnavailable();
   if(req.method==='GET'&&(u.pathname==='/review'||custom&&!custom[2])){

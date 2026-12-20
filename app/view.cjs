@@ -62,6 +62,7 @@ function render(m,{example=false,verifiedAttachment=false,organizerResume,organi
  const resume=verifiedAttachment?'<section class="proof attachment-resume"><h2>Save or return to this custom round</h2>'+
   '<p>This is a one-time checked snapshot. Default payout board opens a different view; refreshing or leaving does not keep this custom board open. Reopen your organizer handoff and choose step 3 to verify both receipts again.</p>'+
   (reviewPath?'<p><a href="'+reviewPath+'">Review this exact round</a>. This link works only in this running local preview for up to one hour. It rechecks both receipts and current round state. It never signs or sends a vote.</p>':'')+
+  (reviewPath?'<p><a href="'+reviewPath.replace('/review/round/','/payouts/round/')+'">Open payouts for this exact round</a>. Preview an unsigned request or verify an existing receipt.</p>':'')+
   (typeof organizerSalt==='string'&&/^[a-f0-9]{64}$/.test(organizerSalt)?'<p>Exact deploy salt: <code>'+h(organizerSalt)+'</code></p>':'')+
   (typeof organizerResume==='string'&&organizerResume?
    '<form method="post" action="/organizer/reopen#testnet-handoff"><textarea name="savedDraft" hidden>'+h(organizerResume)+'</textarea>'+

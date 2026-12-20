@@ -110,3 +110,22 @@ and over-budget fees fail closed. Do not infer that an unseen transaction
 failed or repeat it automatically. The app never connects to a wallet,
 stores a signing key or broadcasts. A live custom funded workflow remains a
 separate acceptance gate.
+
+
+### Pay and verify an award in a verified custom round
+
+After step 3, open **Open payouts for this exact round**. The local link has the
+same expiration and independent funding checks as the exact reviewer link.
+The desk shows the recorded funded, paid, refunded and remaining amounts.
+A cleared recipient or an independent relay can preview the corresponding
+unsigned Testnet payout while the dispute stays held. After two matching votes,
+use the exact original award or fixed bonus offered by the desk. If no decision
+is reached at the cutoff, the desk can prepare the fixed refund of just the
+disputed award. Final close is not prepared in this desk.
+
+Each unsigned preview uses the public, non-sponsor source account and simulates
+the exact action on the same checked ledger. Inspect the amount, recipient,
+source and fee before any separate wallet action. The desk never signs, connects
+to a wallet or submits. A preview is not a recorded payment. Check an existing
+receipt by exact transaction hash; a missing or mismatched receipt is not
+confirmation. Keep the same hash when a receipt is still pending.
