@@ -39,7 +39,7 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview } = {}) {
   return async (req, res) => {
     if (!/^127\.0\.0\.1:[1-9]\d{0,4}$/.test(req.headers.host ?? ''))
       return send(res, 421, 'text/plain; charset=utf-8', 'Use the local 127.0.0.1 operator address.');
@@ -83,11 +83,13 @@ function createOperatorHandler({ integrated = false, executeChain } = {}) {
         const {phase,assetIssuer,saltHex}=fields, deployHash=fields.deployHash||undefined, fundHash=fields.fundHash||undefined;
         const input=plannerInput(model.data),handoff=publicHandoff(fields);
         try{
-          const result=await executeChain({phase,assetIssuer,saltHex,deployHash,fundHash,input:JSON.parse(fields.savedDraft)});
+          const proof={phase,assetIssuer,saltHex,deployHash,fundHash,input:JSON.parse(fields.savedDraft)};
+          const result=await executeChain(proof);
           if(phase==='attach'){
             accounting(result);
+            const customReviewPath=registerVerifiedReview?.(proof,result);
             return send(res,200,'text/html; charset=utf-8',render(result,{
-              verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,
+              verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,customReviewPath,
             }));
           }
           return organizerPage(res,200,{...model,integrated,chainEnabled,handoff,chainResult:result});
