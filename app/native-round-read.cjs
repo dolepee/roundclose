@@ -16,6 +16,8 @@ const SETTLEMENT_SCHEMA='roundclose/native-testnet-settlement-references/v1';
 const MAX_SETTLEMENT_REFS=32, SETTLEMENT_READ_BATCH=4;
 const FIXTURE_SETTLEMENT=Symbol('fixture-settlement');
 const LIMIT=DRAFT_LIMIT+1024;
+const NATIVE_SETTLEMENT_LIMIT=LIMIT+4096;
+const settlementFixtureReaders=new WeakSet();
 const ATTEMPTS=4;
 const HASH=/^[a-f0-9]{64}$/;
 const HEADER_MAX=4294967295;
@@ -65,7 +67,7 @@ function saveNativeReceiptPacket(values){
 
 function parseSettlementPacket(raw){
  const fail=()=>stop('invalid-settlement-packet','Use the original native receipt packet and a distinct bounded list of exact settlement receipt references.');
- if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>LIMIT+4096)fail();
+ if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>NATIVE_SETTLEMENT_LIMIT)fail();
  let x,p;
  try{
   x=JSON.parse(raw);
@@ -108,6 +110,14 @@ function saveNativeSettlementReferences({nativeReceiptPacket,settlements}={}){
  return JSON.stringify({schema:SETTLEMENT_SCHEMA,nativeReceiptPacket:{
   schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund,
  },settlements:refs});
+}
+
+// Small public-data binding for the explicit offline rendering seam. The
+// reader still independently verifies every proof before rendering.
+function nativeSettlementBinding(raw){
+ const {p,refs}=parseSettlementPacket(raw);
+ return {round:deploymentId(p.sponsor,p.saltHex),source:p.sponsor,fund:p.fund,refs,pool:p.pool.toString(),
+  held:String(p.policy.baseline[p.policy.dispute]),contested:p.policy.dispute,recipients:[...p.policy.recipients]};
 }
 
 function nativeReceiptBinding(raw){
@@ -295,7 +305,10 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
 function createNativeSettlementFixtureReader({api,fetchImpl,read,clock,wait}={}){
  if(typeof api?.simulateTransaction!=='function'||typeof fetchImpl!=='function'||typeof read!=='function')
   throw new TypeError('The offline settlement fixture requires explicit receipt, inspection and pinned-read adapters.');
- return {reconcile:createNativeReceiptReader({api,fetchImpl,read,clock,wait,permit:FIXTURE_SETTLEMENT}).reconcile};
+ const reader=Object.freeze({reconcile:createNativeReceiptReader({api,fetchImpl,read,clock,wait,permit:FIXTURE_SETTLEMENT}).reconcile});
+ settlementFixtureReaders.add(reader);
+ return reader;
 }
 module.exports={createNativeReceiptReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
- createNativeSettlementFixtureReader,saveNativeSettlementReferences};
+ createNativeSettlementFixtureReader,saveNativeSettlementReferences,nativeSettlementBinding,NATIVE_SETTLEMENT_LIMIT,
+ isNativeSettlementFixtureReader:reader=>settlementFixtureReaders.has(reader)};
