@@ -1,5 +1,6 @@
 'use strict';
 const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
+const {limits,assembleOrganizerEnvelope}=require('./organizer-envelope.cjs');
 const {Account,Address,Asset,Networks,TransactionBuilder,rpc,xdr}=require('@stellar/stellar-sdk');
 const STROOPS_PER_XLM=10_000_000n;
 const FLOOR=1_000_000n; // Keep 0.1 spendable test XLM after paying the simulated fee.
@@ -47,7 +48,7 @@ const planningAccounts=p=>[...new Set([p.sponsor,...p.recipients,...p.reviewers]
 const assetAccounts=p=>[p.sponsor,...p.recipients];
 const planningLedgerKeys=p=>[configKey,...planningAccounts(p).map(accountKey),
  ...assetAccounts(p).map(a=>trustKey(a,new Asset('RCUSD',p.issuer)))];
-async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DEPLOY_FEE_CAP,readInspection}={}){
+async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DEPLOY_FEE_CAP,readInspection,now=Date.now}={}){
  if(p.phase!=='deploy'&&p.phase!=='fund')stop('Select a supported Testnet fee phase.');
  if(typeof deployFeeCap!=='bigint'||deployFeeCap<DEFAULT_DEPLOY_FEE_CAP||deployFeeCap>ABSOLUTE_DEPLOY_FEE_CAP)
   stop('The local Testnet deployment fee cap is invalid.');
@@ -96,8 +97,13 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  const seq=String(source.seqNum);
  if(!/^\d{1,20}$/.test(seq))stop('Testnet organizer sequence could not be verified.');
  // Both simulations use the organizer sequence in the same combined ledger response.
- const tx=new TransactionBuilder(new Account(p.sponsor,seq),{
-  fee:String(SIMULATION_BASE_FEE),networkPassphrase:Networks.TESTNET}).setTimeout(30).addOperation(operation).build();
+ const builder=new TransactionBuilder(new Account(p.sponsor,seq),{
+  fee:String(SIMULATION_BASE_FEE),networkPassphrase:Networks.TESTNET});
+ if(p.envelopeTerms){
+  const b=limits(p,proof.ledger);
+  builder.setLedgerbounds(b.minLedger,b.maxLedger).setTimebounds(0,Math.floor(now()/1000)+90);
+ }else builder.setTimeout(30);
+ const tx=builder.addOperation(operation).build();
  const [ledger,res,inspection]=await Promise.all([
   preReadHeader??headRequest(),api.simulateTransaction(tx,undefined,'record'),
   readInspection?.(seq).then(value=>({value}),error=>({error}))
@@ -121,11 +127,12 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  if(safetyAccount(source,BigInt(baseReserve))<fee+FLOOR)
   stop('The organizer needs the projected '+formatXlm(fee)+' test XLM fee plus 0.1 spendable test XLM after reserves and liabilities.');
  if(users.some(a=>!accounts[a].feeReady))stop('Budget at least 0.1 spendable test XLM for each organizer or recipient account.');
+ const envelope=p.envelopeTerms?assembleOrganizerEnvelope({p,proof,operation,tx,simulation:res,fee,feeCap,now}):undefined;
  // Only let forward drift request another snapshot once all definitive parallel refusal checks have passed.
  requireCurrentLedger(ledger.latestLedger,proof.ledger,drift);
  requireCurrentLedger(res.latestLedger,proof.ledger,simulationFailure);
  if(inspection?.error)throw inspection.error;
  return {network:Networks.TESTNET,ledger:proof.ledger,maxTtl,asset:{contract:p.asset,issuer:p.issuer,decimals:7,canonical:true},
-  code:{hash:p.wasmHash,available:true},accounts,...(readInspection?{inspection:inspection.value}:{}),feePolicy:{estimateStroops:String(fee),capStroops:String(feeCap),estimateXlm:formatXlm(fee),capXlm:formatXlm(feeCap)}};
+  code:{hash:p.wasmHash,available:true},accounts,...(envelope?{envelope}:{}),...(readInspection?{inspection:inspection.value}:{}),feePolicy:{estimateStroops:String(fee),capStroops:String(feeCap),estimateXlm:formatXlm(fee),capXlm:formatXlm(feeCap)}};
 }
 module.exports={readPlanningLedger,safetyAccount,lineAvailability,deployFeeCapFromSetting,planningLedgerKeys};

@@ -46,7 +46,8 @@ function renderChain(input, result, chainError, remembered) {
     (checkedDeploy?'<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>':'')+
     '<p class="op-note">'+(result.phase==='deploy'?'After a separate confirmed deployment, paste its transaction hash and select step 2.':'After a separate confirmed funding transaction, paste its hash and select step 3 to verify both receipts.')+'</p>'+
     (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
-    '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>' : '')+
+    (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy):
+     '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>') : '')+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
    '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase">'+
@@ -56,6 +57,19 @@ function renderChain(input, result, chainError, remembered) {
    '<button type="submit">Check selected phase</button></form>'+
    renderResumeCopy(resume)+
    '</section>';
+}
+function renderEnvelope(e,fee){
+  const fund=e.phase==='fund';
+  return '<section id="organizer-unsigned-envelope" class="op-notice"><h4>Full unsigned Stellar Testnet transaction</h4>'+
+   '<p><strong>'+ (fund?'Fund this exact round with '+escape(tokens(BigInt(e.poolBaseUnits)))+' test RCUSD.':'Deploy this exact round with a '+escape(tokens(BigInt(e.poolBaseUnits)))+' test RCUSD funding plan. This deployment moves no RCUSD.')+'</strong></p>'+
+   '<p>Organizer source <code>'+escape(e.source)+'</code> · Round <code>'+escape(e.round)+'</code>.</p>'+
+   '<p>Exact test asset <code>'+escape(e.asset)+'</code> · Issuer <code>'+escape(e.issuer)+'</code>.</p>'+
+   '<p>Checked fee: '+escape(fee.estimateXlm)+' test XLM. Expires at '+escape(e.expires)+' or before ledger '+escape(e.expiresBeforeLedger)+', whichever is earlier.</p>'+
+   (fund?'':'<p>Constructor policy digest <code>'+escape(e.policyDigest)+'</code>.</p>')+
+   '<p>This app did not sign or send anything. Use only a trusted Testnet wallet tool that can show the exact action, source, fee and terms; do not use a transfer field or a Mainnet wallet. If the envelope expires or a submitted hash is unclear, recheck the current draft and original hash before preparing another.</p>'+
+   '<label for="organizer-envelope-xdr">Copy this full unsigned envelope (XDR)</label>'+
+   '<textarea readonly id="organizer-envelope-xdr" rows="6" spellcheck="false">'+escape(e.xdr)+'</textarea>'+
+   '<p>Prepared transaction hash <code>'+escape(e.hash)+'</code>.</p></section>';
 }
 function renderPreview(p, data, options) {
   const input = plannerInput(data);

@@ -39,8 +39,9 @@ it without both flags. Reopening a handoff only restores local form fields.
 1. **Check unsigned deploy.** Enter the issuer and salt. The app checks
    pinned code, token, account and fee conditions and simulates the exact
    constructor. Nothing is signed or sent. Copy the organizer handoff before
-   leaving. The exported operation is not a full transaction. Only a
-   separately confirmed deployment provides the receipt hash for step 2.
+   leaving. When the exact same-ledger simulation passes, copy the **full
+   unsigned Testnet envelope** for independent wallet review. Only a separately
+   confirmed deployment provides the receipt hash for step 2.
 2. **Verify deploy and check unsigned fund.** Keep the same draft, issuer and
    salt, add the confirmed original deployment transaction hash, and choose
    step 2. The receipt must match the exact single-operation deployment; the
@@ -69,31 +70,22 @@ saved JSON in the worksheet and reverify both receipts later.
 
 ## What your external wallet tool needs
 
-RoundClose emits a single unsigned operation in operationXdr, not an
-importable wallet transaction, a signed envelope or an approval. Do not
-paste operationXdr in a wallet's transfer field. The verified preparatory
-path uses the pinned Stellar JavaScript SDK:
+RoundClose's official, opt-in Testnet workflow assembles a full unsigned
+transaction for the exact checked deployment or funding action. It uses the
+same verified ledger's public organizer sequence, simulation and cap, with
+time and ledger bounds. Check the displayed source, action, round, test asset,
+fee and expiry before any separate wallet action. Funding also verifies the
+exact transfer from the organizer to that round. The deployment checks the
+pinned constructor policy and does not move RCUSD.
 
-1. Import the exact operation with xdr.Operation.fromXDR(operationXdr,
-   'base64'). Build a fresh envelope with the exact organizer account and
-   its current sequence, Networks.TESTNET, short expiry, and only that
-   operation. Do not recreate different arguments, add a fee bump, add
-   another action, or use a different wallet.
-2. Simulate the unsigned envelope through the official Testnet RPC and
-   assemble it using the SDK's rpc.assembleTransaction. Stop if the network
-   or plan is stale, any authorization or restoration is unexpected, or the
-   total fee exceeds the approved fixed cap. Confirm the prepared envelope
-   against the checked round, action, original arguments and source; for
-   funding confirm the planned amount and asset as well.
-3. If you are separately authorized to sign, take that full unsigned
-   transaction envelope to a wallet tool that supports inspecting and
-   accepting Stellar Testnet Soroban XDR. Stellar documents the Lab wallet
-   extension path at
-   https://developers.stellar.org/docs/build/guides/freighter/sign-soroban-xdrs .
-   RoundClose does not integrate or certify an organizer wallet. If your
-   wallet cannot display the exact operation and fees or does not support
-   the envelope, stop. Keep the keys in the wallet. Signing and submission
-   are separate external steps, not part of any RoundClose form check.
+Copy **the full unsigned envelope** only into a trusted Stellar Testnet tool
+that supports inspecting Soroban transaction XDR. An operation-only test
+fixture or a draft cannot authorize anything; do not put operation XDR or an
+envelope in a wallet transfer field. Keep keys in your wallet.
+RoundClose does not integrate or certify an organizer wallet. If its review view
+cannot show the exact action and fee, stop. Signing and submission are separate
+and must be authorized separately. Match the original prepared hash before
+assuming an ambiguous or missing receipt allows preparing another action.
 
 The worksheet never authorizes actual fees. A phase only
 estimates the base and resource fee. The organizer needs that fee plus at

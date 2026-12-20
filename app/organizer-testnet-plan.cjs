@@ -1,5 +1,6 @@
 'use strict';
 const {OrganizerGateError}=require('./organizer-gate-error.cjs');
+const {checkedEnvelope}=require('./organizer-envelope.cjs');
 const {createHash}=require('node:crypto');
 const {Address,Asset,Contract,Networks,Operation,StrKey,xdr}=require('@stellar/stellar-sdk');
 const {inspectDraft,draftProvenance}=require('./operator-model.cjs');
@@ -27,7 +28,7 @@ const samePolicy=(left,right)=>{
 const packet=(phase,pool,source,ledger,operation,context)=>({
  phase,network:'Stellar Testnet',source,ledger,poolBaseUnits:String(pool),
  operationXdr:operation.toXDR('base64'),...context,
- limitation:'Unsigned operation plan only. No transaction envelope, sequence assignment, final fee or approval. Any fee shown is an estimate. Revalidate and simulate immediately before separate wallet review; no signing or submission here.',
+ limitation:context.unsignedEnvelope?'Full unsigned Testnet envelope for separate wallet review. No approval, signatures, or submission. Recheck the current draft before preparing again.':'Unsigned operation plan only. No transaction envelope, sequence assignment, final fee or approval. Any fee shown is an estimate. Revalidate and simulate immediately before separate wallet review; no signing or submission here.',
 });
 
 // Trusted read-only adapter boundary. No loader/fixture can be selected via an HTTP form.
@@ -58,8 +59,10 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
  if(phase==='fund'&&(!StrKey.isValidContract(round)||saltHex!==undefined||typeof deployHash!=='string'||!HASH.test(deployHash)))stop('Funding requires the exact deployment transaction hash and round contract, not a deploy salt.');
 
  const expectedContract=phase==='deploy'?deploymentId(p.sponsor,saltHex):round;
+ const digest=createHash('sha256').update(encodePolicy(p).toXDR()).digest('hex');
  const s=await readSnapshot({phase,round:expectedContract,saltHex,deployHash,asset:p.asset,issuer:assetIssuer,wasmHash,
-   sponsor:p.sponsor,recipients:[...p.recipients],reviewers:[...p.reviewers]});
+   sponsor:p.sponsor,recipients:[...p.recipients],reviewers:[...p.reviewers],
+   envelopeTerms:{decisionEnd:p.decision_end,poolBaseUnits:String(preview.total),policyDigest:digest}});
  if(s?.network!==Networks.TESTNET)stop('The reader did not verify Stellar Testnet.');
  if(!Number.isInteger(s.ledger)||s.ledger<1||s.ledger+2>=p.decision_end||!Number.isInteger(s.maxTtl)||
     p.claim_end-s.ledger+BUFFER>s.maxTtl)stop('Planning requires time before the decision cutoff, even though the chain permits funding at the cutoff ledger; also verify storage horizon.');
@@ -77,12 +80,15 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
   stop('Check sponsor funding and recipient authorization/headroom for the worst-case award.');
 
  const fees=s.feePolicy?{feePolicy:s.feePolicy}:{};
- const digest=createHash('sha256').update(encodePolicy(p).toXDR()).digest('hex');
+ const envelopeFor=operation=>{
+  const full=checkedEnvelope(s.envelope,{p,s,phase,operation,round:expectedContract,assetIssuer,total:preview.total,digest});
+  return full?{unsignedEnvelope:full}:{};
+ };
  if(phase==='deploy'){
   if(s.deploymentSlot?.salt!==saltHex||s.deploymentSlot?.source!==p.sponsor||s.deploymentSlot?.contract!==expectedContract||s.deploymentSlot?.available!==true)
    stop('The exact deployment slot was not verified by current simulation.');
   const operation=deploymentOperation(p,saltHex);
-  return packet(phase,preview.total,p.sponsor,s.ledger,operation,{round:expectedContract,policyDigest:digest,...fees,next:'After a confirmed deploy receipt, independently read the exact immutable policy. Funding is a separate phase.'});
+  return packet(phase,preview.total,p.sponsor,s.ledger,operation,{round:expectedContract,policyDigest:digest,...fees,...envelopeFor(operation),next:'After a confirmed deploy receipt, independently read the exact immutable policy. Funding is a separate phase.'});
  }
  const r=s.round;
  if(r?.id!==round||r.wasmHash!==wasmHash||r.deployReceipt?.status!=='SUCCESS'||r.deployReceipt?.hash!==deployHash||r.deployReceipt?.source!==p.sponsor||
@@ -92,6 +98,7 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
     r.state?.approvals!==0||r.state?.rejections!==0||r.state?.basePaid!==0||r.state?.tranchePaid!==0||
     integer(r.state?.totalPaid)!==0n||integer(r.state?.totalRefunded)!==0n)
   stop('Funding requires confirmed deployment, the exact immutable policy and untouched unfunded state.');
- return packet(phase,preview.total,p.sponsor,s.ledger,new Contract(round).call('fund'),{round,deployHash,policyDigest:digest,...fees,next:'Verify the funding receipt and inspect the same contract before displaying paid or funded state.'});
+ const operation=new Contract(round).call('fund');
+ return packet(phase,preview.total,p.sponsor,s.ledger,operation,{round,deployHash,policyDigest:digest,...fees,...envelopeFor(operation),next:'Verify the funding receipt and inspect the same contract before displaying paid or funded state.'});
 }
 module.exports={planOrganizerTestnet,deploymentId,deploymentOperation,normalizePolicy:orderedPolicy,matchingPolicy:samePolicy,TESTED_WASM};
