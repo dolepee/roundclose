@@ -72,3 +72,8 @@
 .op-wallet-panel p{margin:0 0 .75rem}
 .op-wallet-panel [role=status]{margin:.6rem 0 0}
 .op-wallet-panel button:disabled{opacity:.70;cursor:wait}
+
+.op-approval { overflow-wrap: anywhere; }
+.op-approval button, .op-approval label { min-height: 44px; }
+.op-approval input[type="checkbox"] { width: 1.15rem; min-height: 1.15rem; margin-inline-end: .5rem; }
+.op-approval :focus-visible { outline: 3px solid #385ba6; outline-offset: 3px; }

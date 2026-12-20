@@ -11,7 +11,7 @@ const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
 const c=n=>StrKey.encodeContract(Buffer.alloc(32,n));
 const fixtureSponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
 const pool=9_000_000n;
-function fixture(initial='',{native=false,nativeWalletSetup=false,nativeApprovalReadiness,sponsor=fixtureSponsor}={}){
+function fixture(initial='',{native=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,sponsor=fixtureSponsor}={}){
  const round=deploymentId(sponsor,salt);
  const asset=native?Asset.native().contractId(Networks.TESTNET):new Asset('RCUSD',issuer).contractId(Networks.TESTNET);
  const fixtureIssuer=native?'':issuer;
@@ -120,7 +120,7 @@ const simulatedAuth=(host,mode)=>{
   },
  });
  const chain=attrs=>organizerRound(attrs,readers);
- return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain,nativeWalletSetup,nativeApprovalReadiness}),
+ return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain,nativeWalletSetup,nativeApprovalReadiness,nativeApprovalQa,localOnly:Boolean(nativeApprovalQa)}),
   run:(phase,patch={})=>chain({input,phase,assetIssuer:fixtureIssuer,saltHex:salt,...(phase==='fund'?{deployHash}:{}),...patch}),
   registry:{fields,asset,issuer:fixtureIssuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),nativeDeployFloors:()=>[...nativeDeployFloors],mode:x=>{mode=x;},state};
 }

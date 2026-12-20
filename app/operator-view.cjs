@@ -35,13 +35,13 @@ function input(key, value, errors) {
 function renderResumeCopy(resume){
   return resume?'<details open><summary>Save this organizer handoff</summary><label for="organizer-handoff">Copy the handoff JSON and keep it private. Reopen it from this worksheet whenever you return. The saved hashes are references, not proof; checks will run again only if you submit a Testnet phase.</label><textarea id="organizer-handoff" readonly rows="6" spellcheck="false">'+escape(resume)+'</textarea></details>':'';
 }
-function renderApprovalReadiness(readiness){
+function renderApprovalReadiness(readiness,qaEnabled){
   if(!readiness)return '';
   if(readiness.kind==='native-approval-read-unavailable')return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence not verified</h4><p role="alert">'+escape(readiness.message)+'</p><p>This preview is unavailable. Check the same phase again. No wallet prompt was opened.</p></section>';
-  return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence checked</h4><p role="status">Official Testnet read at ledger '+escape(readiness.ledger)+'. The exact prepared request uses sequence '+escape(readiness.sequence)+'.</p>'+
+  return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence checked</h4><p role="status">'+(qaEnabled?'Synthetic Testnet fixture':'Official Testnet read')+' at ledger '+escape(readiness.ledger)+'. The exact prepared request uses sequence '+escape(readiness.sequence)+'.</p>'+
    '<p>This is a read-only check for this preview, not approval, a submitted transaction, or a wallet ownership check. It must be refreshed before any later signing.</p></section>';
 }
-function renderChain(input, result, chainError, remembered, readiness) {
+function renderChain(input, result, chainError, remembered, readiness, qaEnabled, qaApproval) {
   const native=nativeTestnetAsset(input.fields.asset);
   const state=publicHandoff(remembered), resume=saveHandoff(input,state);
   const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false" value="'+escape(state[id])+'"'+(required?' required':'')+'>';
@@ -49,18 +49,21 @@ function renderChain(input, result, chainError, remembered, readiness) {
   const checkedDeploy=result?.phase==='fund'&&hash(result.deployHash)?result.deployHash:'';
   return '<section id="testnet-handoff" class="op-notice" aria-labelledby="testnet-heading"><h3 id="testnet-heading">Testnet organizer handoff</h3>'+
    (native?'<p>Native Testnet XLM requires no issuer or trustline. These two checks prepare unsigned envelopes only. Use it for inspection and cancellation only. Do not submit native funding here: funded-board attachment, payouts and close are not available for this mode.</p>':'<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile.</p>')+
-   '<p>This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment. <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
+   '<p>'+(qaEnabled?'This check uses simulated Testnet evidence and does not connect a real wallet.':'This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment.')+' <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
    (chainError ? '<p class="op-note" role="alert">'+escape(chainError)+'</p>' : '')+
-   (result&&readiness?.kind!=='native-approval-read-unavailable' ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent.</p>'+
+   (result&&readiness?.kind!=='native-approval-read-unavailable' ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked '+(qaEnabled?'in the synthetic fixture':'on Testnet')+'. Nothing was sent.</p>'+
     (state.saltHex?'<p>Exact deploy salt: <code>'+escape(state.saltHex)+'</code>. Keep this and the same draft throughout.</p>':'')+
-    (checkedDeploy?'<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>':'')+
+    (checkedDeploy?(qaEnabled?'<p>Checked simulated deployment reference: <code>'+escape(checkedDeploy)+'</code>. It is not a live receipt.</p>':
+     '<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>'):'')+
     '<p class="op-note">'+(native?
-     (result.phase==='deploy'?'Step 2 is available only for an independently authorized and confirmed deployment of this exact draft. Do not sign or submit this preview.':'End of native unsigned preparation. Nothing was funded.'):
+     (qaEnabled?'Only the isolated approval control below can exercise a simulated signature. This preview cannot submit.':
+      result.phase==='deploy'?'Step 2 is available only for an independently authorized and confirmed deployment of this exact draft. Do not sign or submit this preview.':'End of native unsigned preparation. Nothing was funded.'):
      (result.phase==='deploy'?'After a separate confirmed deployment, paste its transaction hash and select step 2.':'After a separate confirmed funding transaction, paste its hash and select step 3 to verify both receipts.'))+'</p>'+
     (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
-    (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy):
+    (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy,qaEnabled):
      '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>') : '')+
-   renderApprovalReadiness(readiness)+
+   renderApprovalReadiness(readiness,qaEnabled)+
+   (qaApproval?require('./native-organizer-approval-control.cjs').renderOrganizerApprovalControl(qaApproval.envelope,{session:qaApproval}):'')+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
    '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase">'+
@@ -73,7 +76,7 @@ function renderChain(input, result, chainError, remembered, readiness) {
    renderResumeCopy(resume)+
    '</section>';
 }
-function renderEnvelope(e,fee){
+function renderEnvelope(e,fee,qaEnabled){
   const fund=e.phase==='fund',native=nativeTestnetAsset(e.asset),amount=escape(tokens(BigInt(e.poolBaseUnits)));
   const action=native?
    (fund?'Funding preview only: simulated transfer of '+amount+' test XLM into this round.':
@@ -87,7 +90,7 @@ function renderEnvelope(e,fee){
    (native?' · Native XLM has no issuer.':' · Issuer <code>'+escape(e.issuer)+'</code>.')+'</p>'+
    '<p>Checked fee: '+escape(fee.estimateXlm)+' test XLM. Expires at '+escape(e.expires)+' or before ledger '+escape(e.expiresBeforeLedger)+', whichever is earlier.</p>'+
    (fund?'':'<p>Constructor policy digest <code>'+escape(e.policyDigest)+'</code>.</p>')+
-   (native?'<p>The preview did not charge a fee. A submitted transaction can incur a network charge up to the quoted fee. Inspect only in a trusted Testnet wallet, then choose Reject or Cancel. <strong>Do not sign or submit.</strong> If this preview expires, run the check again.</p>':
+   (native?(qaEnabled?'<p>This is a synthetic unsigned envelope. Review it only in the isolated test control. No fee was charged and it cannot be sent here.</p>':'<p>The preview did not charge a fee. A submitted transaction can incur a network charge up to the quoted fee. Inspect only in a trusted Testnet wallet, then choose Reject or Cancel. <strong>Do not sign or submit.</strong> If this preview expires, run the check again.</p>'):
     '<p>This app did not sign or send anything. Use only a trusted Testnet wallet tool that can show the exact action, source, fee and terms; do not use a transfer field or a Mainnet wallet. If the envelope expires or a submitted hash is unclear, recheck the current draft and original hash before preparing another.</p>')+
    '<label for="organizer-envelope-xdr">Copy this full unsigned envelope (XDR)</label>'+
    '<textarea readonly id="organizer-envelope-xdr" rows="6" spellcheck="false">'+escape(e.xdr)+'</textarea>'+
@@ -123,7 +126,7 @@ function renderPreview(p, data, options) {
     '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
     escape(JSON.stringify(input, null, 2)) + '</textarea></details>' +
     (input.provenance !== 'entered-draft' ? '' : options.chainEnabled
-      ? renderChain(input, options.chainResult, options.chainError, options.handoff, options.readiness)
+      ? renderChain(input, options.chainResult, options.chainError, options.handoff, options.readiness, options.qaEnabled, options.qaApproval)
       : renderResumeCopy(saveHandoff(input,options.handoff))) + '</section>';
 }
 function renderReopen(draftError) {
@@ -137,12 +140,13 @@ function renderReopen(draftError) {
 }
 const canRenderNativeWallet=({data,mode,nativeWalletSetup})=>
   nativeWalletSetup===true&&mode!=='example'&&(!data.asset||nativeTestnetAsset(data.asset));
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness,qaEnabled=false,qaApproval }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   const walletSetup=canRenderNativeWallet({data,mode,nativeWalletSetup});
   const walletScripts=walletSetup?'<script defer src="/organizer/varial-sdk.js"></script>'+
     '<script defer src="/organizer/native-wallet-onboarding.js"></script>':'';
+  const qaScripts=qaApproval?'<script defer src="/organizer/native-qa-stellar.js"></script><script defer src="/organizer/native-qa-approval.js"></script>':'';
   const walletPanel=walletSetup?'<section class="op-wallet-panel" aria-labelledby="native-wallet-title" data-native-wallet-setup'+
     ' data-native-asset="'+escape(NATIVE_TESTNET_SAC)+'" data-testnet-passphrase="'+escape(Networks.TESTNET)+'">'+
     '<h2 id="native-wallet-title">Set up a native Testnet organizer</h2>'+
@@ -151,10 +155,11 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
     '<p id="native-wallet-status" class="op-note" role="status" aria-live="polite">Prefer manual setup? Enter the organizer and asset in the worksheet below.</p>'+
     '<noscript><p>Enable JavaScript for the wallet account check, or enter the public address manually.</p></noscript></section>':'';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-   '<title>Prepare a grant round | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css">' + walletScripts + '</head>' +
+   '<title>Prepare a grant round | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css">' + walletScripts + qaScripts + '</head>' +
    '<body class="operator"><a class="op-skip" href="#main">Skip to setup</a><header class="round-app-header">' +
    '<a class="brand" href="' + (integrated ? '/' : '/organizer') + '"><span class="mark" aria-hidden="true">R</span>RoundClose</a>' + (integrated ? navigation('organizer') : '') + '<span class="network">Local draft only</span></header>' +
    '<main id="main"><h1>Prepare a grant round</h1><p class="lead">Import an award list, mark the one grant that needs review, and see what can move without waiting for that decision.</p>' +
+   (qaEnabled?'<p class="op-notice">Isolated QA. Ledger checks and wallet results are simulated. No transaction can be submitted.</p>':'')+
    '<div class="op-notice"><p>This is a planning worksheet for a seven-decimal test token. It checks the terms you enter, not the current ledger, balances, trustlines or wallet ownership.</p>' +
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
    (nativeSettlementEnabled?'<p class="op-notice"><a href="/organizer/native-live-settlement">Check live Testnet settlement receipts</a>. Read-only verification of a saved native XLM settlement packet. This is not the payout board.</p>':'') +
@@ -173,7 +178,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError,readiness}) : '') + '</div>' +
+   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError,readiness,qaEnabled,qaApproval}) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" id="organizer-worksheet" class="op-form" novalidate>' + walletPanel +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +

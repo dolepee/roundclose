@@ -29,12 +29,12 @@ const headers = {
   'Cache-Control': 'no-store',
 };
 const formNames = new Set(Object.keys(sample));
-function send(res, status, type, body, script = false) {
-  res.writeHead(status,{...headers,...(script?{'Content-Security-Policy':headers['Content-Security-Policy']+"; script-src 'self'"}:{}),'Content-Type':type});
+function send(res, status, type, body, script = false, connect = false) {
+  res.writeHead(status,{...headers,...((script||connect)?{'Content-Security-Policy':headers['Content-Security-Policy']+(script?"; script-src 'self'":"")+(connect?"; connect-src 'self'":"")}:{}),'Content-Type':type});
   res.end(body);
 }
 function organizerPage(res, status, model) {
-  send(res,status,'text/html; charset=utf-8',renderOrganizer(model),canRenderNativeWallet(model));
+  send(res,status,'text/html; charset=utf-8',renderOrganizer(model),Boolean(model.qaApproval)||canRenderNativeWallet(model),Boolean(model.qaApproval));
 }
 function readForm(req, names = formNames, limit = LIMIT) {
   return new Promise((ok, fail) => {
@@ -53,12 +53,14 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
     require('./native-organizer-reopen.cjs').createNativeOrganizerReopen(readNativeReceipts):null;
   const nativeLiveDesk=integrated&&nativeSettlement===true?createNativeSettlementLiveDesk():null;
+  const qa=integrated&&typeof nativeApprovalReadiness==='function'&&nativeApprovalQa?
+    require('./native-organizer-approval-qa.cjs').createApprovalQa(nativeApprovalQa):null;
   return async (req, res) => {
     if (!/^127\.0\.0\.1:[1-9]\d{0,4}$/.test(req.headers.host ?? ''))
       return send(res, 421, 'text/plain; charset=utf-8', 'Use the local 127.0.0.1 operator address.');
@@ -70,9 +72,26 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     const route = url.pathname;
     const walletEnabled=integrated&&nativeWalletSetup===true&&typeof executeChain==='function'&&
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
-    const pageOpts={integrated,nativeWalletSetup:walletEnabled};
+    const onLoopback=req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
+    const qaEnabled=Boolean(qa&&onLoopback);
+    const pageOpts={integrated,nativeWalletSetup:walletEnabled,qaEnabled};
     const runApprovalRead=integrated&&typeof nativeApprovalReadiness==='function'&&
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
+    if(['/organizer/native-qa-read','/organizer/native-qa-approval.js','/organizer/native-qa-stellar.js'].includes(route)){
+      if(!qaEnabled)return send(res,404,'text/plain; charset=utf-8','No isolated approval check.');
+      if(route!=='/organizer/native-qa-read'){
+        if(req.method!=='GET')return send(res,405,'text/plain; charset=utf-8','Use the local organizer page.');
+        try{return send(res,200,'text/javascript; charset=utf-8',qa.asset(route));}
+        catch{return send(res,503,'text/plain; charset=utf-8','Fixture approval dependency not available.');}
+      }
+      if(req.method!=='POST'||req.headers.origin!==url.origin||req.headers['sec-fetch-site']!=='same-origin'||
+         !/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))
+        return send(res,403,'text/plain; charset=utf-8','Use the same-origin isolated approval control.');
+      try{
+        const {session}=await readForm(req,new Set(['session']),100);
+        return send(res,200,'application/json; charset=utf-8',JSON.stringify(await qa.observe(session)));
+      }catch{return send(res,422,'application/json; charset=utf-8',JSON.stringify({kind:'qa-read-unavailable'}));}
+    }
     if(isNativeWalletAsset(route)){
       if(!walletEnabled||req.method!=='GET')return send(res,404,'text/plain; charset=utf-8','Wallet account selection is not available.');
       try{return send(res,200,'text/javascript; charset=utf-8',fs.readFileSync(WALLET_ASSETS[route]()));}
@@ -163,7 +182,7 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
               verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,customReviewPath,
             }));
           }
-          let readiness;
+          let readiness,qaApproval;
           if(runApprovalRead&&nativeTestnetAsset(input.fields.asset)&&result?.unsignedEnvelope){
             const e=result.unsignedEnvelope;
             try{
@@ -174,6 +193,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
                  !Number.isSafeInteger(verified.ledger)||verified.ledger<e.ledger||verified.ledger>=e.expiresBeforeLedger)
                 throw Error();
               readiness=verified;
+              if(qaEnabled){
+                if(phase==='fund'&&result.deployHash!==deployHash)throw Error();
+                qaApproval=qa.issue({envelope:e,capStroops:result.feePolicy?.capStroops,readiness,phase,
+                  sponsor:model.data.sponsor,saltHex,total:model.preview.total,policy:model.preview.policy});
+              }
             }catch(error){
               readiness={kind:'native-approval-read-unavailable',
                 message:error instanceof OrganizerApprovalError?error.message:
@@ -181,7 +205,7 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
             }
           }
           return organizerPage(res,readiness?.kind==='native-approval-read-unavailable'?422:200,
-            {...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result,readiness});
+            {...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result,readiness,qaApproval});
         }catch(e){
           // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';
