@@ -28,10 +28,10 @@ const glue=`'use strict';
  let reads=0;
  const control=load('./native-wallet-approval.cjs').createOrganizerApproval({
   wallet:window.freighterApi,clock:()=>data.now,
-  readFreshHead:async()=>{
+  readFreshHead:async source=>{
    reads++;const expired=(data.kind==='stale after'&&reads===2)||data.kind==='stale before';
    return {network:data.testnet,ledger:expired?data.tx.expiresBeforeLedger:data.tx.ledger,
-    closedAt:data.now,hash:(expired?'56':'67').repeat(32)};
+    source,sequence:data.kind==='sequence changed'&&reads===2?'77':(BigInt(data.tx.sequence)-1n).toString(),closedAt:data.now,hash:(expired?'56':'67').repeat(32)};
   },
  });
  const b=document.getElementById('approve');b.disabled=false;
@@ -84,6 +84,7 @@ async function main(){
      ['different signed action',fund,deploySigned,'wallet-response',[conn,net,pub,sign],1],
      ['stale before',fund,fundSigned,'expired',[conn,net,pub],0],
      ['stale after',fund,fundSigned,'expired',full,1],
+     ['sequence changed',fund,fundSigned,'account-sequence',full,1],
     ]){
      const ctx=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
      const requests=[],errors=[];

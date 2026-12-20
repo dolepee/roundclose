@@ -35,7 +35,13 @@ function input(key, value, errors) {
 function renderResumeCopy(resume){
   return resume?'<details open><summary>Save this organizer handoff</summary><label for="organizer-handoff">Copy the handoff JSON and keep it private. Reopen it from this worksheet whenever you return. The saved hashes are references, not proof; checks will run again only if you submit a Testnet phase.</label><textarea id="organizer-handoff" readonly rows="6" spellcheck="false">'+escape(resume)+'</textarea></details>':'';
 }
-function renderChain(input, result, chainError, remembered) {
+function renderApprovalReadiness(readiness){
+  if(!readiness)return '';
+  if(readiness.kind==='native-approval-read-unavailable')return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence not verified</h4><p role="alert">'+escape(readiness.message)+'</p><p>This preview is unavailable. Check the same phase again. No wallet prompt was opened.</p></section>';
+  return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence checked</h4><p role="status">Official Testnet read at ledger '+escape(readiness.ledger)+'. The exact prepared request uses sequence '+escape(readiness.sequence)+'.</p>'+
+   '<p>This is a read-only check for this preview, not approval, a submitted transaction, or a wallet ownership check. It must be refreshed before any later signing.</p></section>';
+}
+function renderChain(input, result, chainError, remembered, readiness) {
   const native=nativeTestnetAsset(input.fields.asset);
   const state=publicHandoff(remembered), resume=saveHandoff(input,state);
   const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false" value="'+escape(state[id])+'"'+(required?' required':'')+'>';
@@ -45,7 +51,7 @@ function renderChain(input, result, chainError, remembered) {
    (native?'<p>Native Testnet XLM requires no issuer or trustline. These two checks prepare unsigned envelopes only. Use it for inspection and cancellation only. Do not submit native funding here: funded-board attachment, payouts and close are not available for this mode.</p>':'<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile.</p>')+
    '<p>This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment. <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
    (chainError ? '<p class="op-note" role="alert">'+escape(chainError)+'</p>' : '')+
-   (result ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent.</p>'+
+   (result&&readiness?.kind!=='native-approval-read-unavailable' ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent.</p>'+
     (state.saltHex?'<p>Exact deploy salt: <code>'+escape(state.saltHex)+'</code>. Keep this and the same draft throughout.</p>':'')+
     (checkedDeploy?'<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>':'')+
     '<p class="op-note">'+(native?
@@ -54,6 +60,7 @@ function renderChain(input, result, chainError, remembered) {
     (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
     (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy):
      '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>') : '')+
+   renderApprovalReadiness(readiness)+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
    '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase">'+
@@ -116,7 +123,7 @@ function renderPreview(p, data, options) {
     '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
     escape(JSON.stringify(input, null, 2)) + '</textarea></details>' +
     (input.provenance !== 'entered-draft' ? '' : options.chainEnabled
-      ? renderChain(input, options.chainResult, options.chainError, options.handoff)
+      ? renderChain(input, options.chainResult, options.chainError, options.handoff, options.readiness)
       : renderResumeCopy(saveHandoff(input,options.handoff))) + '</section>';
 }
 function renderReopen(draftError) {
@@ -130,7 +137,7 @@ function renderReopen(draftError) {
 }
 const canRenderNativeWallet=({data,mode,nativeWalletSetup})=>
   nativeWalletSetup===true&&mode!=='example'&&(!data.asset||nativeTestnetAsset(data.asset));
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   const walletSetup=canRenderNativeWallet({data,mode,nativeWalletSetup});
@@ -166,7 +173,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError}) : '') + '</div>' +
+   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError,readiness}) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" id="organizer-worksheet" class="op-form" novalidate>' + walletPanel +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +

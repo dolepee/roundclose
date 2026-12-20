@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { blank, sample, inspectDraft, reopenDraft, plannerInput, DRAFT_LIMIT } = require('./operator-model.cjs');
 const { OrganizerGateError }=require('./organizer-gate-error.cjs');
+const { OrganizerApprovalError }=require('./native-wallet-approval.cjs');
+const { nativeTestnetAsset }=require('./organizer-asset.cjs');
 const {HANDOFF_LIMIT,publicHandoff,saveHandoff,reopenOrganizer}=require('./organizer-resume.cjs');
 const { accounting } = require('./round-accounting.cjs');
 const { render } = require('./view.cjs');
@@ -51,7 +53,7 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
@@ -69,6 +71,8 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     const walletEnabled=integrated&&nativeWalletSetup===true&&typeof executeChain==='function'&&
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     const pageOpts={integrated,nativeWalletSetup:walletEnabled};
+    const runApprovalRead=integrated&&typeof nativeApprovalReadiness==='function'&&
+      req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     if(isNativeWalletAsset(route)){
       if(!walletEnabled||req.method!=='GET')return send(res,404,'text/plain; charset=utf-8','Wallet account selection is not available.');
       try{return send(res,200,'text/javascript; charset=utf-8',fs.readFileSync(WALLET_ASSETS[route]()));}
@@ -159,7 +163,25 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
               verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,customReviewPath,
             }));
           }
-          return organizerPage(res,200,{...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result});
+          let readiness;
+          if(runApprovalRead&&nativeTestnetAsset(input.fields.asset)&&result?.unsignedEnvelope){
+            const e=result.unsignedEnvelope;
+            try{
+              const verified=await nativeApprovalReadiness({envelope:e,capStroops:result.feePolicy?.capStroops});
+              if(verified?.kind!=='native-approval-readiness'||verified.hash!==e.hash||verified.source!==e.source||
+                 verified.round!==e.round||verified.phase!==phase||verified.sequence!==e.sequence||
+                 verified.feeStroops!==e.feeStroops||verified.network!=='Stellar Testnet'||
+                 !Number.isSafeInteger(verified.ledger)||verified.ledger<e.ledger||verified.ledger>=e.expiresBeforeLedger)
+                throw Error();
+              readiness=verified;
+            }catch(error){
+              readiness={kind:'native-approval-read-unavailable',
+                message:error instanceof OrganizerApprovalError?error.message:
+                  'The fresh organizer account could not be verified. Nothing was sent.'};
+            }
+          }
+          return organizerPage(res,readiness?.kind==='native-approval-read-unavailable'?422:200,
+            {...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result,readiness});
         }catch(e){
           // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';
