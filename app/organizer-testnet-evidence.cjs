@@ -23,21 +23,40 @@ function accountKey(account){
  return xdr.LedgerKey.account(new xdr.LedgerKeyAccount({accountId:new Address(account).toScAddress().accountId})).toXDR('base64');
 }
 const roundEvidenceKeys=({round,asset,accounts,wasmHash})=>[codeKey(wasmHash),instanceKey(asset),instanceKey(round),...accounts.map(accountKey)];
-function checkedEntries({params,before,result,after,now,planningKeys}){
+const ledgerAgreement='Official Testnet reads did not agree on one fresh ledger.';
+const uint32Positive=n=>Number.isSafeInteger(n)&&n>0&&n<=0xffffffff;
+function requireNativeHeader(header,now){
+ const timestamp=typeof header?.closeTime==='string'&&/^[1-9][0-9]{0,15}$/.test(header.closeTime)?Number(header.closeTime):NaN;
+ const age=Math.floor(now/1000)-timestamp;
+ if(!uint32Positive(header?.sequence)||typeof header.id!=='string'||!HASH.test(header.id)||
+    !uint32Positive(header.protocolVersion)||!Number.isSafeInteger(timestamp)||!Number.isSafeInteger(age)||
+    age< -2||age>MAX_LEDGER_AGE)
+  stop(ledgerAgreement);
+}
+function requireFreshHeader(before,after,now){
+ const age=Math.floor(now/1000)-Number(before?.closeTime);
+ if(!before||!Number.isSafeInteger(before.sequence)||before.sequence<1||!HASH.test(before.id||'')||
+    !Number.isSafeInteger(age)||age< -2||age>MAX_LEDGER_AGE||
+    !Number.isInteger(before.protocolVersion)||before.protocolVersion<1)stop(ledgerAgreement);
+ if(after===undefined)return;
+ if(!after)stop(ledgerAgreement);
+ requireCurrentLedger(after.sequence,before.sequence,ledgerAgreement);
+ if(before.id!==after.id||String(before.closeTime)!==String(after.closeTime)||before.protocolVersion!==after.protocolVersion)
+  stop(ledgerAgreement);
+}
+function checkedEntries({params,before,result,after,now,planningKeys,nativeSettlement=false}){
  const {round,asset,accounts,wasmHash}=params;
- const closeAge=Math.floor(now/1000)-Number(before?.closeTime);
- const drift='Official Testnet reads did not agree on one fresh ledger.';
  const planning=planningKeys!==undefined;
- if(!before||!result||!Number.isSafeInteger(before.sequence)||before.sequence<1||!HASH.test(before.id||'')||
-    !Number.isSafeInteger(closeAge)||closeAge< -2||closeAge>MAX_LEDGER_AGE||
-    !Number.isInteger(before.protocolVersion)||before.protocolVersion<1||!Array.isArray(result.entries))
-  stop(drift);
- requireCurrentLedger(result.latestLedger,before.sequence,drift);
- if(!planning){
-  if(!after)stop(drift);
-  requireCurrentLedger(after.sequence,before.sequence,drift);
-  if(before.id!==after.id||String(before.closeTime)!==String(after.closeTime)||before.protocolVersion!==after.protocolVersion)stop(drift);
+ requireFreshHeader(before,undefined,now);
+ if(!Array.isArray(result?.entries))stop(ledgerAgreement);
+ if(nativeSettlement){
+  // Only complete, fresh and bounded native responses may trigger drift retries.
+  requireNativeHeader(before,now);
+  if(!planning)requireNativeHeader(after,now);
+  if(!uint32Positive(result.latestLedger))stop(ledgerAgreement);
  }
+ requireCurrentLedger(result.latestLedger,before.sequence,ledgerAgreement);
+ if(!planning)requireFreshHeader(before,after??null,now);
  // Planning separately checks an authenticated header and both unsigned simulations at this same head.
  const keys=roundEvidenceKeys(params), allowed=new Set([...keys,...(planningKeys??[])]), rows=new Map();
  for(const e of result.entries){
@@ -76,7 +95,12 @@ function checkedEntries({params,before,result,after,now,planningKeys}){
   if(!row)return {account,active:false};
   if(row.data.type!=='account'||Address.fromScAddress(xdr.ScAddress.scAddressTypeAccount(row.data.account.accountId)).toString()!==account)
    stop('Account record does not match its requested key.');
-  return {account,active:true};
+  if(!nativeSettlement)return {account,active:true};
+  // Bind the unsigned inspector source sequence to the same XDR ledger batch.
+  const sequence=String(row.data.account.seqNum);
+  if(!/^(0|[1-9]\d{0,18})$/.test(sequence)||BigInt(sequence)>=(1n<<63n)-1n)
+   stop('The organizer sequence was not usable on the pinned ledger.');
+  return {account,active:true,sequence};
  });
  return {kind:'partial-read-only-evidence',network:Networks.TESTNET,ledger:before.sequence,ledgerHash:before.id,
   codeHash:wasmHash,codeLiveUntil:code.liveUntilLedgerSeq,asset,assetKind:'stellar-asset-contract',
@@ -87,16 +111,11 @@ function checkedEntries({params,before,result,after,now,planningKeys}){
   })}}:{}),
   missing:['network storage TTL limit',nativeTestnetAsset(asset)?'native account balance and receiving capacity':'asset decimals and trustline headroom','account fee readiness','unambiguous unused slot or exact deployment receipt and untouched instance state']};
 }
-async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys){
- const expected=assetContract??(StrKey.isValidEd25519PublicKey(assetIssuer)?new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET):null);
- if(!StrKey.isValidContract(round)||!expected||!exactTestnetAsset(expected,assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
-    new Set(accounts).size!==accounts.length||accounts.some(a=>!StrKey.isValidEd25519PublicKey(a)))
-  stop('Supply only the expected Testnet round, RCUSD issuer or canonical Testnet XLM, and distinct public accounts.');
- const asset=expected;
- if(asset===round)stop('Round and asset contracts must differ.');
- const params={round,asset,accounts,wasmHash:WASM};
+function createOfficialReadRpc(fetchImpl=globalThis.fetch){
  let id=0;
- const rpc=async(method,params)=>{
+ return async(method,params)=>{
+  if(!['getNetwork','getLatestLedger','getLedgerEntries','getTransaction'].includes(method))
+   stop('This organizer reader allows only pinned Testnet read methods.');
   const want=++id;
   const res=await fetchImpl(RPC,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',credentials:'omit',
    signal:AbortSignal.timeout(8000),body:JSON.stringify({jsonrpc:'2.0',id:want,method,params})});
@@ -105,6 +124,16 @@ async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetch
   if(t.jsonrpc!=='2.0'||t.id!==want||t.error||!t.result)stop('Official Stellar Testnet read did not return the requested result.');
   return t.result;
  };
+}
+async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys,inspectNative){
+ const expected=assetContract??(StrKey.isValidEd25519PublicKey(assetIssuer)?new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET):null);
+ if(!StrKey.isValidContract(round)||!expected||!exactTestnetAsset(expected,assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
+    new Set(accounts).size!==accounts.length||accounts.some(a=>!StrKey.isValidEd25519PublicKey(a)))
+  stop('Supply only the expected Testnet round, RCUSD issuer or canonical Testnet XLM, and distinct public accounts.');
+ const asset=expected;
+ if(asset===round)stop('Round and asset contracts must differ.');
+ const params={round,asset,accounts,wasmHash:WASM};
+ const rpc=createOfficialReadRpc(fetchImpl);
  if(planningKeys!==undefined){
   const [network,before]=await Promise.all([rpc('getNetwork',{}),rpc('getLatestLedger',{})]);
   if(network.passphrase!==Networks.TESTNET)stop('Official endpoint did not report Stellar Testnet.');
@@ -112,12 +141,28 @@ async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetch
   const result=await rpc('getLedgerEntries',{keys,xdrFormat:'base64'});
   return checkedEntries({params,before,result,now:clock(),planningKeys});
  }
+ return readPinnedLedger({rpc,params,clock,inspectNative});
+}
+async function readPinnedLedger({rpc,params,clock,inspectNative}){
  const network=await rpc('getNetwork',{});
  if(network.passphrase!==Networks.TESTNET)stop('Official endpoint did not report Stellar Testnet.');
  const before=await rpc('getLatestLedger',{});
  const result=await rpc('getLedgerEntries',{keys:roundEvidenceKeys(params),xdrFormat:'base64'});
  const after=await rpc('getLatestLedger',{});
- return checkedEntries({params,before,result,after,now:clock()});
+ const proof=checkedEntries({params,before,result,after,now:clock(),nativeSettlement:inspectNative!==undefined});
+ if(inspectNative===undefined)return proof;
+ const inspection=await inspectNative(proof);
+ // Confirm code, asset, account and inspector still refer to one fresh head.
+ const final=await rpc('getLatestLedger',{});
+ const now=clock();
+ requireNativeHeader(final,now);
+ requireFreshHeader(before,final,now);
+ return inspection;
+}
+function readOfficialNativeInspection({round,assetContract,sponsor},inspect,deps){
+ if(!nativeTestnetAsset(assetContract)||!StrKey.isValidEd25519PublicKey(sponsor)||typeof inspect!=='function')
+  stop('Use the canonical Testnet XLM asset and explicit organizer for native inspection.');
+ return readEvidence({round,assetContract,accounts:[sponsor]},deps,undefined,inspect);
 }
 const readOfficialEvidence=(args,deps)=>readEvidence(args,deps);
 function readOfficialPlanningEvidence(args,keys,deps){
@@ -127,4 +172,4 @@ function readOfficialPlanningEvidence(args,keys,deps){
  if(new Set(requested).size!==requested.length)stop('Duplicate local Testnet planning keys.');
  return readEvidence(args,deps,requested);
 }
-module.exports={readOfficialEvidence,readOfficialPlanningEvidence,checkedEntries,roundEvidenceKeys};
+module.exports={readOfficialEvidence,readOfficialPlanningEvidence,readOfficialNativeInspection,checkedEntries,roundEvidenceKeys,createOfficialReadRpc,readPinnedLedger};

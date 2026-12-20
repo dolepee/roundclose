@@ -1,0 +1,152 @@
+'use strict';
+
+// Hidden, read-only capability. Do not wire to a server, board or payout route
+// until native payout and close proof have passed integrated acceptance.
+const {Account,Contract,Networks,TransactionBuilder,rpc,scValToNative,xdr}=require('@stellar/stellar-sdk');
+const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
+const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
+const {DRAFT_LIMIT,plannerInput,reopenDraft}=require('./operator-model.cjs');
+const {deploymentId,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
+const {readOfficialNativeInspection,createOfficialReadRpc}=require('./organizer-testnet-evidence.cjs');
+const {verifyNativeFunding}=require('./native-funding-proof.cjs');
+
+const ROOT='https://soroban-testnet.stellar.org';
+const SCHEMA='roundclose/native-testnet-receipts/v1';
+const LIMIT=DRAFT_LIMIT+1024;
+const ATTEMPTS=4;
+const HASH=/^[a-f0-9]{64}$/;
+const HEADER_MAX=4294967295;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const validLedger=n=>Number.isSafeInteger(n)&&n>0&&n<=HEADER_MAX;
+const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&
+ Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+function unpack(Type,raw){
+ if(typeof raw!=='string'||!raw.length||raw.length>1_000_000)throw Error();
+ const value=Type.fromXDR(raw,'base64');
+ if(value.toXDR('base64')!==raw)throw Error();
+ return value;
+}
+const reference=x=>exact(x,['hash','ledger'])&&typeof x.hash==='string'&&HASH.test(x.hash)&&validLedger(x.ledger);
+class NativeAttachError extends OrganizerGateError{
+ constructor(code,message){super(message);this.name='NativeAttachError';this.code=code;}
+}
+const stop=(code,message)=>{throw new NativeAttachError(code,message);};
+const packetError=()=>stop('invalid-packet','Use the original native Testnet draft, exact asset and salt, and two distinct public receipt references.');
+
+function parsePacket(raw){
+ if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>LIMIT)packetError();
+ let p;
+ try{p=JSON.parse(raw);}catch{packetError();}
+ if(!exact(p,['schema','draft','assetContract','saltHex','deploy','fund'])||p.schema!==SCHEMA||
+    p.assetContract!==NATIVE_TESTNET_XLM.sac||typeof p.saltHex!=='string'||!HASH.test(p.saltHex)||
+    !reference(p.deploy)||!reference(p.fund)||p.deploy.hash===p.fund.hash||p.deploy.ledger>p.fund.ledger)
+  packetError();
+ const reopened=reopenDraft(JSON.stringify(p.draft));
+ if(!reopened.preview||reopened.draftError||reopened.preview.policy.asset!==p.assetContract||
+    p.draft?.provenance!=='entered-draft')packetError();
+ return {...p,draft:plannerInput(reopened.data),sponsor:reopened.preview.policy.sponsor};
+}
+function saveNativeReceiptPacket(values){
+ if(!exact(values,['draft','assetContract','saltHex','deploy','fund']))packetError();
+ const {draft,assetContract,saltHex,deploy,fund}=values;
+ let raw;
+ try{raw=JSON.stringify({schema:SCHEMA,draft,assetContract,saltHex,deploy,fund});}catch{packetError();}
+ const p=parsePacket(raw);
+ return JSON.stringify({schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund});
+}
+
+function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetchImpl=globalThis.fetch,clock=Date.now,
+ read=(request,inspect)=>readOfficialNativeInspection(request,inspect,{fetchImpl,clock}),wait=sleep}={}){
+ const receiptRpc=createOfficialReadRpc(fetchImpl);
+ async function receipt(ref){
+  let meta;
+  try{meta=await receiptRpc('getTransaction',{hash:ref.hash,xdrFormat:'base64'});}catch{
+   stop('rpc-unavailable','Official Stellar Testnet did not return the requested receipt.');
+  }
+  if(!meta||meta.txHash!==ref.hash||!validLedger(meta.oldestLedger)||!validLedger(meta.latestLedger)||meta.oldestLedger>meta.latestLedger)
+   stop('receipt-incomplete','Testnet did not return the exact receipt reference and a valid retention range.');
+  if(meta.status==='NOT_FOUND'){
+   if(ref.ledger<meta.oldestLedger)
+    stop('receipt-outside-retention','The saved ledger is outside the current Testnet receipt retention range. Funding is not verified.');
+   stop('receipt-not-found','The exact receipt was not found on Stellar Testnet. Funding is not verified.');
+  }
+  if(meta.status==='FAILED')stop('receipt-failed','Stellar Testnet reports that the exact transaction failed.');
+  if(meta.status!=='SUCCESS'||meta.ledger!==ref.ledger||meta.ledger<meta.oldestLedger||meta.ledger>meta.latestLedger||
+    meta.feeBump!==false||!meta.envelopeXdr||!meta.resultXdr||!meta.resultMetaXdr)
+   stop('receipt-incomplete','The exact successful one-operation receipt or its recorded ledger and metadata could not be verified.');
+  try{
+   const env=unpack(xdr.TransactionEnvelope,meta.envelopeXdr);
+   const result=unpack(xdr.TransactionResult,meta.resultXdr).result;
+   if(env.type!=='envelopeTypeTx'||env.v1.tx.operations.length!==1||
+      result.type!=='txSuccess'||result.results?.length!==1||result.results[0]?.type!=='opInner'||
+      result.results[0].tr?.type!=='invokeHostFunction'||
+      result.results[0].tr.invokeHostFunctionResult?.type!=='invokeHostFunctionSuccess')throw Error();
+   return {hash:ref.hash,meta:{...meta,envelopeXdr:env,resultMetaXdr:unpack(xdr.TransactionMeta,meta.resultMetaXdr)}};
+  }catch{stop('receipt-incomplete','The receipt did not contain canonical successful invocation result and metadata.');}
+ }
+
+ async function current({round,assetContract,sponsor,minLedger}){
+  for(let attempt=1;attempt<=ATTEMPTS;attempt++){
+   try{
+    return await read({round,assetContract,sponsor},async proof=>{
+     const account=proof?.observedAccounts?.[0];
+     if(proof?.network!==Networks.TESTNET||proof.round!==round||proof.asset!==NATIVE_TESTNET_XLM.sac||
+        proof.assetKind!=='stellar-asset-contract'||proof.codeHash!==TESTED_WASM||
+        proof.roundObservation!=='live-pinned-instance'||!validLedger(proof.ledger)||proof.ledger<minLedger||
+        proof.observedAccounts?.length!==1||account?.account!==sponsor||account.active!==true||
+        typeof account.sequence!=='string'||!/^(0|[1-9]\d{0,18})$/.test(account.sequence)||
+        BigInt(account.sequence)>=(1n<<63n)-1n)
+      stop('state-incomplete','The exact live Testnet round, canonical native asset, pinned code and organizer account were not all verified.');
+     const tx=new TransactionBuilder(new Account(sponsor,account.sequence),{fee:'1000',networkPassphrase:Networks.TESTNET})
+      .setTimeout(25).addOperation(new Contract(round).call('inspect')).build();
+     let sim;
+     try{sim=await api.simulateTransaction(tx,undefined,'enforce');}
+     catch{stop('rpc-unavailable','The official Testnet round inspection did not return. Nothing was submitted.');}
+     const stateError='The unsigned Testnet round inspector did not return an unambiguous read-only state.';
+     if(!sim||!validLedger(sim.latestLedger)||sim.error||sim.restorePreamble||!rpc.Api.isSimulationSuccess(sim)||!sim.result?.retval||
+        !Array.isArray(sim.result.auth)||sim.result.auth.length!==0||
+        (sim.stateChanges!==undefined&&(!Array.isArray(sim.stateChanges)||sim.stateChanges.length)))
+      stop('state-incomplete',stateError);
+     requireCurrentLedger(sim.latestLedger,proof.ledger,stateError);
+     try{
+      const value=sim.result.retval, v=value.type==='scvVec'?value.vec:null;
+      if(v?.length!==4||v[0].type!=='scvMap'||v[1].type!=='scvMap'||v[2].type!=='scvVec'||v[3].type!=='scvU64'||
+        !v[2].vec?.every(n=>n.type==='scvU64'))stop('state-incomplete',stateError);
+      const [policy,state,bonuses,pool]=scValToNative(value);
+      return {id:round,network:Networks.TESTNET,wasmHash:proof.codeHash,policy,state,bonuses,pool,
+       ledger:proof.ledger,asset:NATIVE_TESTNET_XLM};
+     }catch{stop('state-incomplete',stateError);}
+    });
+   }catch(error){
+    if(error instanceof TestnetLedgerDrift){
+     if(attempt===ATTEMPTS)stop('ledger-drift','Stellar Testnet advanced during all four inspection attempts. No funded state was accepted.');
+     await wait(100+attempt*73);
+    }else if(error instanceof NativeAttachError)throw error;
+    else if(error instanceof OrganizerGateError)
+     stop('state-incomplete','The official Testnet reader could not confirm one fresh complete round state. No funded state was accepted.');
+    else stop('rpc-unavailable','The official Testnet state read did not return. Nothing was submitted.');
+   }
+  }
+ }
+
+ async function reopen(raw){
+  const p=parsePacket(raw),round=deploymentId(p.sponsor,p.saltHex);
+  let network;
+  try{network=await receiptRpc('getNetwork',{});}catch{stop('rpc-unavailable','Official Stellar Testnet identity could not be checked.');}
+  if(network?.passphrase!==Networks.TESTNET)stop('wrong-network','The receipt service did not report Stellar Testnet.');
+  const deploy=await receipt(p.deploy),fund=await receipt(p.fund);
+  const snapshot=await current({round,assetContract:p.assetContract,sponsor:p.sponsor,
+   minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger)});
+  try{
+   const proof=verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});
+   // Deliberately does not return a board-shaped model or mark individual
+   // payouts, claims or close as verified by this funding evidence.
+   return {kind:'native-funding-read-only',funding:proof};
+  }catch(error){
+   if(!(error instanceof OrganizerGateError))throw error;
+   stop('proof-mismatch','The exact native funding event and independently read current policy/accounting did not agree.');
+  }
+ }
+ return {reopen};
+}
+module.exports={createNativeReceiptReader,saveNativeReceiptPacket,NativeAttachError};
