@@ -66,3 +66,9 @@
  .native-receipt-summary .op-lanes,.native-receipt-details{grid-template-columns:minmax(0,1fr)}
  .native-receipt-details dd{margin-bottom:.55rem}
 }
+
+.op-wallet-panel{padding:1rem;border:1px solid var(--rim);border-radius:10px;margin-bottom:1.6rem;overflow-wrap:anywhere}
+.op-wallet-panel h2{font-size:1.4rem;margin:0 0 .55rem}
+.op-wallet-panel p{margin:0 0 .75rem}
+.op-wallet-panel [role=status]{margin:.6rem 0 0}
+.op-wallet-panel button:disabled{opacity:.70;cursor:wait}

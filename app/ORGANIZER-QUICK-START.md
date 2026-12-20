@@ -1,6 +1,6 @@
 # RoundClose: first organizer and reviewer run
 
-RoundClose keeps cleared grants payable while one award is under review. This guide uses **Stellar Testnet and disposable accounts only**. The app never connects a wallet, signs or sends a transaction.
+RoundClose keeps cleared grants payable while one award is under review. This guide uses **Stellar Testnet and disposable accounts only**. The app never signs or sends a transaction. An optional native XLM worksheet helper can read the selected Varial public address.
 
 ## Start in the right mode
 
@@ -8,7 +8,13 @@ RoundClose keeps cleared grants payable while one award is under review. This gu
 2. **Inspect a Testnet action:** With an approved fixture, start the private local app with `ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_ORGANIZER_HANDOFF=1 node app/server.cjs`. The Testnet worksheet can export a full unsigned transaction after its checks pass. That output is not a completed transaction, and opening it in a preview does not fund a round.
 3. **Work with a funded round:** Use **Verify both receipts and open funded board** only after separate deployment and funding receipts are confirmed. An attached board confirms the exact funding, not any payout or vote.
 
-## Organizer: draft, inspect, attach
+## Native XLM organizer account setup
+
+For the local opt-in account helper, start `ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_ORGANIZER_HANDOFF=1 ROUND_ENABLE_NATIVE_WALLET_SETUP=1 node app/server.cjs`. Open the Organizer worksheet in a browser with Varial already installed and choose a disposable Stellar Testnet account in the wallet. Select **Use my Varial Testnet account** and approve sharing the public address only; the worksheet will fill the organizer and native XLM contract. It won't replace a different saved organizer or another asset. You can enter both fields manually instead.
+
+This step does not prove account ownership or activation, request faucet credit, prepare a transaction, or save a wallet session. The existing native deployment and funding requests are still for inspection and cancellation only. Review, claims and final close in the steps below are the issued RCUSD path, not native self-serve.
+
+## Organizer: draft, inspect, attach (issued RCUSD)
 
 Get an approved fixture from the test operator: the organizer's public address, 2 to 16 recipients, three distinct reviewers, the RCUSD issuer's public G address and matching token contract (C address), and the planning, decision and claim ledger numbers. These numbers are network checkpoints. The decision cutoff comes before the claim cutoff. Use one 32-byte deployment salt (64 lowercase hex characters) and keep it with the draft.
 

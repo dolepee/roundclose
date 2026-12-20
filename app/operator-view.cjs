@@ -1,4 +1,5 @@
 'use strict';
+const { Networks } = require('@stellar/stellar-sdk');
 const { tokens, plannerInput } = require('./operator-model.cjs');
 const { navigation } = require('./navigation.cjs');
 const { NATIVE_TESTNET_SAC, nativeTestnetAsset } = require('./organizer-asset.cjs');
@@ -127,11 +128,23 @@ function renderReopen(draftError) {
     ' maxlength="' + HANDOFF_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
     (draftError ? ' reopen-error" aria-invalid="true' : '') + '"></textarea><button type="submit">Reopen draft</button></form></details>';
 }
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, handoff, chainResult, chainError }) {
+const canRenderNativeWallet=({data,mode,nativeWalletSetup})=>
+  nativeWalletSetup===true&&mode!=='example'&&(!data.asset||nativeTestnetAsset(data.asset));
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
+  const walletSetup=canRenderNativeWallet({data,mode,nativeWalletSetup});
+  const walletScripts=walletSetup?'<script defer src="/organizer/varial-sdk.js"></script>'+
+    '<script defer src="/organizer/native-wallet-onboarding.js"></script>':'';
+  const walletPanel=walletSetup?'<section class="op-wallet-panel" aria-labelledby="native-wallet-title" data-native-wallet-setup'+
+    ' data-native-asset="'+escape(NATIVE_TESTNET_SAC)+'" data-testnet-passphrase="'+escape(Networks.TESTNET)+'">'+
+    '<h2 id="native-wallet-title">Set up a native Testnet organizer</h2>'+
+    '<p>In Varial, choose a disposable account and Stellar Testnet. This step can copy its public address into this draft. It does not ask for a key, signature or transaction.</p>'+
+    '<button type="button" aria-describedby="native-wallet-status" disabled>Use my Varial Testnet account</button>'+
+    '<p id="native-wallet-status" class="op-note" role="status" aria-live="polite">Prefer manual setup? Enter the organizer and asset in the worksheet below.</p>'+
+    '<noscript><p>Enable JavaScript for the wallet account check, or enter the public address manually.</p></noscript></section>':'';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-   '<title>Prepare a grant round | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css"></head>' +
+   '<title>Prepare a grant round | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css">' + walletScripts + '</head>' +
    '<body class="operator"><a class="op-skip" href="#main">Skip to setup</a><header class="round-app-header">' +
    '<a class="brand" href="' + (integrated ? '/' : '/organizer') + '"><span class="mark" aria-hidden="true">R</span>RoundClose</a>' + (integrated ? navigation('organizer') : '') + '<span class="network">Local draft only</span></header>' +
    '<main id="main"><h1>Prepare a grant round</h1><p class="lead">Import an award list, mark the one grant that needs review, and see what can move without waiting for that decision.</p>' +
@@ -143,7 +156,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+
    '<p>For live checks, arrange a preissued <strong>test-only RCUSD</strong> token and the exact issuer. The organizer needs an authorized trustline with the full draft total and spendable test XLM for fees. Every recipient needs an authorized RCUSD trustline with room for its largest possible award. Three separate reviewer accounts need test XLM. A Testnet XLM faucet does not supply RCUSD.</p>'+
    '<p>Alternatively, use the native Testnet XLM asset contract <code>'+escape(NATIVE_TESTNET_SAC)+'</code> for unsigned deploy and funding preparation only. No issuer or trustlines are needed. The organizer needs the XLM pool and both fee budgets in addition to account reserves. Every participant must have an active Testnet account. Funded-board attachment is not available in this mode.</p>'+
-   '<p>Generate one 32-byte deploy salt before the first check and keep it with the draft. If a deployment or funding check provides a full unsigned Testnet envelope, copy it only to a trusted Testnet inspection view, not a transfer form or Mainnet wallet. Check the exact action, source, fee and expiry; stop if the tool cannot show them. An operation-only result is not a complete transaction. A preview is not confirmation of deployment or funding. This app never connects a wallet, signs or sends.</p>'+
+   '<p>Generate one 32-byte deploy salt before the first check and keep it with the draft. If a deployment or funding check provides a full unsigned Testnet envelope, copy it only to a trusted Testnet inspection view, not a transfer form or Mainnet wallet. Check the exact action, source, fee and expiry; stop if the tool cannot show them. An operation-only result is not a complete transaction. A preview is not confirmation of deployment or funding. '+(walletSetup?'The account helper can read the wallet’s public address. This app never signs or sends.':'This app never connects a wallet, signs or sends.')+'</p>'+
    '<p>The Payout board link always opens the default board. Only the last step opens a checked custom board; save the organizer handoff to reopen and verify it later.</p>'+
    '<a href="/organizer/guide">Read the full Testnet handoff guide (plain text)</a></details>' +
    (mode === 'example' ? '<p class="op-note" role="status">Fictional data loaded. These addresses are examples only. Preview the draft to see how the funding would split.</p>' : '') +
@@ -154,7 +167,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
    (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError}) : '') + '</div>' +
-   '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" class="op-form" novalidate>' +
+   '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" id="organizer-worksheet" class="op-form" novalidate>' + walletPanel +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +
    '</div><p class="op-note">Use a planning ledger to order the cutoffs. Confirm actual limits and token decimals on Testnet before funding.</p></fieldset>' +
@@ -167,4 +180,4 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<button type="submit">Preview draft</button><p class="op-note">Previewing a draft does not connect to an existing round. Nothing is saved or broadcast.</p></form></main>' +
    '<footer>RoundClose <span>Grant operations / draft planning</span></footer></body></html>';
 }
-module.exports = { renderOrganizer };
+module.exports = { renderOrganizer, canRenderNativeWallet };

@@ -10,7 +10,7 @@ const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
 const c=n=>StrKey.encodeContract(Buffer.alloc(32,n));
 const sponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
 const round=deploymentId(sponsor,salt),pool=9_000_000n;
-function fixture(initial='',{native=false}={}){
+function fixture(initial='',{native=false,nativeWalletSetup=false}={}){
  const asset=native?Asset.native().contractId(Networks.TESTNET):new Asset('RCUSD',issuer).contractId(Networks.TESTNET);
  const fixtureIssuer=native?'':issuer;
  const fields={title:'Synthetic organizer envelope QA',asset,sponsor,cap:'1',now:'100',decision:'158',claim:'194',
@@ -104,7 +104,7 @@ const simulatedAuth=(host,mode)=>{
   readPlanning:async({round:r,assetContract},keys)=>{assert.equal(assetContract,native?asset:undefined);chainReads++;attempts++;return {...snapshot(r,'live-pinned-instance'),planningRecord:{latestLedger:ledger,entries:rows(keys)}};},
  });
  const chain=attrs=>organizerRound(attrs,readers);
- return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain}),
+ return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain,nativeWalletSetup}),
   run:(phase,patch={})=>chain({input,phase,assetIssuer:fixtureIssuer,saltHex:salt,...(phase==='fund'?{deployHash}:{}),...patch}),
   registry:{fields,asset,issuer:fixtureIssuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),mode:x=>{mode=x;},state};
 }
