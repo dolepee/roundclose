@@ -8,9 +8,10 @@ const {createOfficialOrganizerReader}=require('./organizer-round-reader.cjs');
 const {deploymentId,deploymentOperation,normalizePolicy,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
 const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
 const c=n=>StrKey.encodeContract(Buffer.alloc(32,n));
-const sponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
-const round=deploymentId(sponsor,salt),pool=9_000_000n;
-function fixture(initial='',{native=false,nativeWalletSetup=false}={}){
+const fixtureSponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
+const pool=9_000_000n;
+function fixture(initial='',{native=false,nativeWalletSetup=false,sponsor=fixtureSponsor}={}){
+ const round=deploymentId(sponsor,salt);
  const asset=native?Asset.native().contractId(Networks.TESTNET):new Asset('RCUSD',issuer).contractId(Networks.TESTNET);
  const fixtureIssuer=native?'':issuer;
  const fields={title:'Synthetic organizer envelope QA',asset,sponsor,cap:'1',now:'100',decision:'158',claim:'194',

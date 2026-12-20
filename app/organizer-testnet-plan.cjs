@@ -6,7 +6,7 @@ const {Address,Contract,Networks,Operation,StrKey,xdr}=require('@stellar/stellar
 const {exactTestnetAsset}=require('./organizer-asset.cjs');
 const {inspectDraft,draftProvenance}=require('./operator-model.cjs');
 const BUFFER=120_960;
-const TESTED_WASM='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
+const {TESTED_WASM,deploymentId}=require('./organizer-testnet-identity.cjs');
 const HASH=/^[a-f0-9]{64}$/;
 const stop=message=>{throw new OrganizerGateError(message);};
 const integer=value=>typeof value==='bigint'||typeof value==='string'&&/^(0|[1-9]\d{0,19})$/.test(value)?BigInt(value):null;
@@ -33,13 +33,6 @@ const packet=(phase,pool,source,ledger,operation,context)=>({
 });
 
 // Trusted read-only adapter boundary. No loader/fixture can be selected via an HTTP form.
-function deploymentId(source,saltHex){
- const sender=new xdr.ContractIdPreimageFromAddress({address:new Address(source).toScAddress(),salt:Buffer.from(saltHex,'hex')});
- const contractIdPreimage=xdr.ContractIdPreimage.contractIdPreimageFromAddress(sender);
- const networkId=createHash('sha256').update(Networks.TESTNET).digest();
- const preimage=xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({networkId,contractIdPreimage}));
- return StrKey.encodeContract(createHash('sha256').update(preimage.toXDR()).digest());
-}
 const deploymentOperation=(policy,salt)=>Operation.createCustomContract({
  address:new Address(policy.sponsor),wasmHash:Buffer.from(TESTED_WASM,'hex'),
  salt:Buffer.from(salt,'hex'),constructorArgs:[encodePolicy(policy)],
