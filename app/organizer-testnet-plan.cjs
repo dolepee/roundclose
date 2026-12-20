@@ -23,6 +23,7 @@ const encodePolicy=p=>xdr.ScVal.scvMap(Object.entries({
  dispute:u32(p.dispute),recipient_cap:u64(p.recipient_cap),recipients:vector(p.recipients.map(address)),
  reviewers:vector(p.reviewers.map(address)),sponsor:address(p.sponsor),
 }).map(([key,val])=>new xdr.ScMapEntry({key:xdr.ScVal.scvSymbol(key),val})));
+const policyDigest=policy=>createHash('sha256').update(encodePolicy(orderedPolicy(policy)).toXDR()).digest('hex');
 const samePolicy=(left,right)=>{
  try{return JSON.stringify(orderedPolicy(left))===JSON.stringify(orderedPolicy(right));}catch{return false;}
 };
@@ -54,7 +55,7 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
  if(phase==='fund'&&(!StrKey.isValidContract(round)||saltHex!==undefined||typeof deployHash!=='string'||!HASH.test(deployHash)))stop('Funding requires the exact deployment transaction hash and round contract, not a deploy salt.');
 
  const expectedContract=phase==='deploy'?deploymentId(p.sponsor,saltHex):round;
- const digest=createHash('sha256').update(encodePolicy(p).toXDR()).digest('hex');
+ const digest=policyDigest(p);
  const s=await readSnapshot({phase,round:expectedContract,saltHex,deployHash,asset:p.asset,issuer:assetIssuer,wasmHash,
    sponsor:p.sponsor,recipients:[...p.recipients],reviewers:[...p.reviewers],
    envelopeTerms:{decisionEnd:p.decision_end,poolBaseUnits:String(preview.total),policyDigest:digest}});
@@ -97,4 +98,4 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
  const operation=new Contract(round).call('fund');
  return packet(phase,preview.total,p.sponsor,s.ledger,operation,{round,deployHash,policyDigest:digest,...fees,...envelopeFor(operation),next:'Verify the funding receipt and inspect the same contract before displaying paid or funded state.'});
 }
-module.exports={planOrganizerTestnet,deploymentId,deploymentOperation,normalizePolicy:orderedPolicy,matchingPolicy:samePolicy,TESTED_WASM};
+module.exports={planOrganizerTestnet,deploymentId,deploymentOperation,normalizePolicy:orderedPolicy,matchingPolicy:samePolicy,policyDigest,TESTED_WASM};
