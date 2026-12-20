@@ -25,6 +25,14 @@ cargo test --locked --manifest-path native-harness/Cargo.toml
 npm ci --ignore-scripts
 ```
 
+The `native_xlm` Rust tests use the same locally built contract WASM and the
+built-in native XLM asset on an isolated Soroban ledger. Run them with
+`cargo test --offline --locked --manifest-path native-harness/Cargo.toml --test native_xlm`
+after the dependencies and WASM are available. They verify a clear payout before
+votes, the two-reviewer threshold, timeout and close refunds, and a fresh read
+from the saved local state. They do not verify a wallet, any public Testnet
+transaction, or a native payout route in the app.
+
 `node --use-env-proxy testnet.cjs <new-run-name> --prove` **writes** to public Stellar testnet using new disposable Friendbot funded keys and a new test issued asset, RCUSD. This is not Circle USDC, a redeemable asset, or mainnet. It produces a public-receipt JSON in `evidence/` and keeps test keys in a separate mode-0600 `.private/` file until successful completion. Do not publish the credentials directory or pass production keys to this tool. A signed retry after an ambiguous response is intentionally not automatic.
 
 The browser review proof uses `--prepare-wallet` for a fresh round with all fixed baseline payouts confirmed before any votes. Two ordinary testnet wallets then sign separate transactions calling the explicit `reject(Address)` method with the connected reviewer as source. Finish by passing the two reviewer hashes, reviewer order preserved, to `node --use-env-proxy testnet.cjs <run-name> --finish-wallet <reviewer-one-hash> <reviewer-two-hash>`. The runner independently verifies the two envelopes, contract, reviewer sources, method and exact decision before paying any bonuses. CLI-signed votes do not count as browser wallet verification.
