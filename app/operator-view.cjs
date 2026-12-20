@@ -127,7 +127,7 @@ function renderReopen(draftError) {
     ' maxlength="' + HANDOFF_LIMIT + '" autocomplete="off" spellcheck="false" aria-describedby="reopen-help' +
     (draftError ? ' reopen-error" aria-invalid="true' : '') + '"></textarea><button type="submit">Reopen draft</button></form></details>';
 }
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, handoff, chainResult, chainError }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false, handoff, chainResult, chainError }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -137,6 +137,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<main id="main"><h1>Prepare a grant round</h1><p class="lead">Import an award list, mark the one grant that needs review, and see what can move without waiting for that decision.</p>' +
    '<div class="op-notice"><p>This is a planning worksheet for a seven-decimal test token. It checks the terms you enter, not the current ledger, balances, trustlines or wallet ownership.</p>' +
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
+   (nativeReceiptEnabled?'<p class="op-notice"><a href="/organizer/native-reopen">Check saved native Testnet XLM receipts</a>. Local read-only inspection. This is not the payout board.</p>':'') +
    '<details id="testnet-setup" class="op-notice"><summary>Optional Testnet checks: prerequisites and how to stop</summary>'+
    '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+
    '<p>For live checks, arrange a preissued <strong>test-only RCUSD</strong> token and the exact issuer. The organizer needs an authorized trustline with the full draft total and spendable test XLM for fees. Every recipient needs an authorized RCUSD trustline with room for its largest possible award. Three separate reviewer accounts need test XLM. A Testnet XLM faucet does not supply RCUSD.</p>'+

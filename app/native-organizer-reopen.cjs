@@ -1,0 +1,81 @@
+'use strict';
+
+// Separate from the RCUSD attachment board: no review/payout context, saved
+// receipt data, redirects to external sites, wallet actions or write methods.
+const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
+const {nativeReceiptBinding,NativeAttachError}=require('./native-round-read.cjs');
+const {DRAFT_LIMIT,tokens}=require('./operator-model.cjs');
+
+const LIMIT=DRAFT_LIMIT+1024;
+const MAX_AMOUNT=(1n<<63n)-1n;
+const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const uint32=n=>Number.isSafeInteger(n)&&n>=1&&n<=0xffffffff;
+const stroops=value=>typeof value==='string'&&/^(0|[1-9][0-9]{0,18})$/.test(value)&&BigInt(value)<=MAX_AMOUNT;
+const invalidText='Paste the original native Testnet receipt packet with the draft, exact asset and salt, and two public receipt references. Do not paste a secret key, signature or wallet XDR.';
+const failures=Object.freeze({
+ 'invalid-packet':[400,invalidText],
+ 'receipt-not-found':[422,'A saved receipt was not found on Stellar Testnet.'],
+ 'receipt-outside-retention':[422,'A saved receipt is outside the available Testnet history.'],
+ 'receipt-failed':[422,'One of the recorded transactions failed on Stellar Testnet.'],
+ 'receipt-incomplete':[422,'A saved receipt or its required Testnet record is incomplete.'],
+ 'state-incomplete':[422,'The current native round state could not be confirmed on one fresh ledger.'],
+ 'ledger-drift':[422,'Stellar Testnet advanced during verification. Start a new receipt check.'],
+ 'proof-mismatch':[422,'The saved native receipts and current round state did not match.'],
+ 'wrong-network':[422,'The evidence did not verify on Stellar Testnet.'],
+ 'rpc-unavailable':[503,'Official Stellar Testnet evidence is unavailable. Check again later.'],
+});
+const fallback=[422,'The exact native receipt evidence could not be verified.'];
+
+function checkedView(bound,result){
+ const p=result?.funding;
+ if(result?.kind!=='native-funding-read-only'||p?.round!==bound.round||p.source!==bound.source||
+    !Object.entries(NATIVE_TESTNET_XLM).every(([key,v])=>p.asset?.[key]===v)||
+    p.deploy?.hash!==bound.deploy.hash||p.deploy.ledger!==bound.deploy.ledger||
+    p.fund?.hash!==bound.fund.hash||p.fund.ledger!==bound.fund.ledger||
+    !uint32(p.currentLedger)||p.currentLedger<bound.fund.ledger||
+    p.fundedStroops!==bound.pool||!stroops(p.fundedStroops)||!stroops(p.remainingCommittedStroops)||
+    BigInt(p.remainingCommittedStroops)>BigInt(p.fundedStroops))
+  throw Error('No exact display model.');
+ return p;
+}
+
+function render({checked,error}={}){
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+  '<title>Native Testnet receipt check | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css"></head>'+
+  '<body class="operator native-receipt-view"><a class="op-skip" href="#main">Skip to receipt check</a><header class="round-app-header">'+
+  '<a class="brand" href="/organizer"><span class="mark" aria-hidden="true">R</span>RoundClose</a><span class="network">Stellar Testnet / read only</span></header>'+
+  '<main id="main"><h1>Reopen a native Testnet XLM round</h1><p class="lead">Check the saved deployment and funding receipts against the current round. This local view does not open the payout board.</p>'+
+  (error?'<section class="op-errors" role="alert" aria-labelledby="receipt-unverified"><h2 id="receipt-unverified">Funding not verified</h2>'+
+    '<p>'+escape(error)+'</p><p>No funded status or balance is shown. Nothing was signed or submitted.</p></section>':'')+
+  (checked?'<section class="op-notice native-receipt-summary" role="status" aria-labelledby="receipt-verified"><h2 id="receipt-verified">Native funding verified</h2>'+
+   '<p>Testnet ledger <strong>'+escape(checked.currentLedger)+'</strong> matched both saved receipts, the immutable policy and the contract’s grant accounting.</p>'+
+   '<dl class="op-lanes"><div><dt>Funded pool</dt><dd id="native-funded">'+escape(tokens(BigInt(checked.fundedStroops)))+' test XLM</dd></div>'+
+   '<div><dt>Remaining committed funds</dt><dd id="native-remaining">'+escape(tokens(BigInt(checked.remainingCommittedStroops)))+' test XLM</dd></div></dl>'+
+   '<p>Remaining funds are the pool less payouts and refunds recorded by the round. This is not a wallet or token contract balance, and it does not verify individual payouts.</p>'+
+   '<dl class="native-receipt-details"><dt>Organizer</dt><dd><code>'+escape(checked.source)+'</code></dd><dt>Round</dt><dd><code>'+escape(checked.round)+'</code></dd>'+
+   '<dt>Deployment receipt</dt><dd><code>'+escape(checked.deploy.hash)+'</code> · ledger '+escape(checked.deploy.ledger)+'</dd>'+
+   '<dt>Funding receipt</dt><dd><code>'+escape(checked.fund.hash)+'</code> · ledger '+escape(checked.fund.ledger)+'</dd></dl></section>':'')+
+  '<form method="post" action="/organizer/native-reopen" class="op-form"><label for="savedNativeReceipts">Saved native receipt packet JSON</label>'+
+  '<p id="native-receipt-help">Paste only the saved receipt packet, not a signing request or secret key. Its references are checked afresh each time. This page does not save or reprint the packet.</p>'+
+  '<textarea id="savedNativeReceipts" name="savedNativeReceipts" rows="7" required maxlength="'+LIMIT+'" autocomplete="off" spellcheck="false" aria-describedby="native-receipt-help"></textarea>'+
+  '<button type="submit">Check saved receipts</button></form>'+
+  '<p>No signing, payout, close or ledger writes are available here. <a href="/organizer">Return to the draft worksheet</a>.</p></main></body></html>';
+}
+function createNativeOrganizerReopen(read){
+ const failure=([status,error])=>({status,body:render({error})});
+ return {
+  form:()=>({status:200,body:render()}),
+  invalid:()=>failure(failures['invalid-packet']),
+  async check(raw){
+   try{
+    const expected=nativeReceiptBinding(raw);
+    const checked=checkedView(expected,await read(raw));
+    return {status:200,body:render({checked})};
+   }catch(error){
+    const known=error instanceof NativeAttachError&&Object.hasOwn(failures,error.code);
+    return failure(known?failures[error.code]:fallback);
+   }
+  },
+ };
+}
+module.exports={createNativeOrganizerReopen};
