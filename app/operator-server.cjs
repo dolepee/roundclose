@@ -39,7 +39,11 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts } = {}) {
+  // Explicit dependency injection for a standalone loopback operator only.
+  // Neither normal startup nor the integrated public app enables it.
+  const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
+    require('./native-organizer-reopen.cjs').createNativeOrganizerReopen(readNativeReceipts):null;
   return async (req, res) => {
     if (!/^127\.0\.0\.1:[1-9]\d{0,4}$/.test(req.headers.host ?? ''))
       return send(res, 421, 'text/plain; charset=utf-8', 'Use the local 127.0.0.1 operator address.');
@@ -49,6 +53,26 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     if (url.origin !== 'http://' + req.headers.host)
       return send(res, 400, 'text/plain; charset=utf-8', 'Invalid origin.');
     const route = url.pathname;
+    const nativeReceiptEnabled=Boolean(nativeReceiptDesk&&req.socket.remoteAddress==='127.0.0.1');
+    if (route === '/organizer/native-reopen' && nativeReceiptEnabled) {
+      let outcome;
+      if (req.method === 'GET') outcome=nativeReceiptDesk.form();
+      else if (req.method !== 'POST') return send(res,405,'text/plain; charset=utf-8','Use the local receipt form.');
+      else {
+        if (req.headers.origin!==url.origin||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
+          return send(res,403,'text/plain; charset=utf-8','Use the same-origin local receipt form.');
+        if (!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))
+          return send(res,415,'text/plain; charset=utf-8','Submit a saved receipt packet from the local form.');
+        let values;
+        try {
+          values=await readForm(req,new Set(['savedNativeReceipts']),HANDOFF_LIMIT*3+40);
+        } catch {
+          outcome=nativeReceiptDesk.invalid();
+        }
+        if(!outcome)outcome=await nativeReceiptDesk.check(values.savedNativeReceipts);
+      }
+      return send(res,outcome.status,'text/html; charset=utf-8',outcome.body);
+    }
     if (req.method === 'GET' && route === '/') {
       res.writeHead(302, { ...headers, Location: '/organizer' }); return res.end();
     }
@@ -63,7 +87,7 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     }
     if (req.method === 'GET' && route === '/organizer') {
       const mode = url.searchParams.get('example') === '1' ? 'example' : '';
-      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated });
+      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated, nativeReceiptEnabled });
     }
     const chainEnabled=typeof executeChain==='function';
     if (req.method === 'POST' && ['/organizer/preview', '/organizer/reopen','/organizer/chain'].includes(route)) {
@@ -120,8 +144,8 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     return send(res, 404, 'text/plain; charset=utf-8', 'Not found. Open /organizer to plan a draft.');
   };
 }
-function createOperatorServer() {
-  return http.createServer(createOperatorHandler());
+function createOperatorServer({readNativeReceipts}={}) {
+  return http.createServer(createOperatorHandler({readNativeReceipts}));
 }
 if (require.main === module) {
   const port = Number(process.env.ROUND_OPERATOR_PORT || '4315');

@@ -53,3 +53,16 @@
 .op-chain-form select{width:100%;max-width:100%;font:inherit;padding:.65rem .75rem;color:var(--ink);background:#fcfaf3;border:1px solid #9a8b73;border-radius:8px;margin-top:.25rem}
 .op-chain-form button{margin-top:1rem}
 #testnet-handoff code{overflow-wrap:anywhere}
+
+/* Standalone local native receipt view; no effect on the normal worksheet. */
+.native-receipt-view .round-app-header{display:flex;flex-wrap:wrap;gap:.4rem .7rem;height:auto;min-height:64px;padding:.45rem 0}
+.native-receipt-summary{display:block}
+.native-receipt-summary .op-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.native-receipt-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem 1rem}
+.native-receipt-details dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.native-receipt-view .op-errors{margin-top:1.25rem}
+.native-receipt-view .op-form button{margin:.75rem 0 1rem}
+@media(max-width:620px){
+ .native-receipt-summary .op-lanes,.native-receipt-details{grid-template-columns:minmax(0,1fr)}
+ .native-receipt-details dd{margin-bottom:.55rem}
+}

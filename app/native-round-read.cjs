@@ -49,7 +49,7 @@ function parsePacket(raw){
  const reopened=reopenDraft(JSON.stringify(p.draft));
  if(!reopened.preview||reopened.draftError||reopened.preview.policy.asset!==p.assetContract||
     p.draft?.provenance!=='entered-draft')packetError();
- return {...p,draft:plannerInput(reopened.data),policy:normalizePolicy(reopened.preview.policy),sponsor:reopened.preview.policy.sponsor};
+ return {...p,draft:plannerInput(reopened.data),policy:normalizePolicy(reopened.preview.policy),pool:reopened.preview.total,sponsor:reopened.preview.policy.sponsor};
 }
 function saveNativeReceiptPacket(values){
  if(!exact(values,['draft','assetContract','saltHex','deploy','fund']))packetError();
@@ -58,6 +58,11 @@ function saveNativeReceiptPacket(values){
  try{raw=JSON.stringify({schema:SCHEMA,draft,assetContract,saltHex,deploy,fund});}catch{packetError();}
  const p=parsePacket(raw);
  return JSON.stringify({schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund});
+}
+
+function nativeReceiptBinding(raw){
+ const p=parsePacket(raw);
+ return {round:deploymentId(p.sponsor,p.saltHex),source:p.sponsor,deploy:p.deploy,fund:p.fund,pool:p.pool.toString()};
 }
 
 function symbolMap(value){
@@ -182,4 +187,4 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
  }
  return {reopen};
 }
-module.exports={createNativeReceiptReader,saveNativeReceiptPacket,NativeAttachError};
+module.exports={createNativeReceiptReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError};
