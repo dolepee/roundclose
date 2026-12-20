@@ -1,7 +1,8 @@
 'use strict';
 const {OrganizerGateError}=require('./organizer-gate-error.cjs');
 
-const {Asset,Contract,Networks,StrKey,TransactionBuilder,xdr}=require('@stellar/stellar-sdk');
+const {Contract,Networks,TransactionBuilder,xdr}=require('@stellar/stellar-sdk');
+const {exactTestnetAsset}=require('./organizer-asset.cjs');
 const {inspectDraft,plannerInput,draftProvenance}=require('./operator-model.cjs');
 const {planOrganizerTestnet,deploymentId,deploymentOperation,normalizePolicy,matchingPolicy,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
 const HASH=/^[a-f0-9]{64}$/;
@@ -13,11 +14,11 @@ function validate(input,issuer,salt){
   stop('Use saved JSON from an entered organizer draft, not practice.');
  const canonical=plannerInput(input.fields), {preview}=inspectDraft(input.fields);
  if(!preview||!canonical||draftProvenance(preview.policy)!=='entered-draft')stop('The saved draft is invalid or fictional.');
- if(typeof issuer!=='string'||!StrKey.isValidEd25519PublicKey(issuer)||
-    new Asset('RCUSD',issuer).contractId(Networks.TESTNET)!==preview.policy.asset)stop('Enter the correct Testnet RCUSD issuer for this draft.');
+ const asset=exactTestnetAsset(preview.policy.asset,issuer);
+ if(!asset)stop('Use the exact Testnet RCUSD issuer, or the canonical Testnet XLM asset with no issuer.');
  if(typeof salt!=='string'||!HASH.test(salt))stop('Use the same exact 32-byte deploy salt throughout.');
  const policy=normalizePolicy(preview.policy);
- return {input:canonical,issuer,salt,policy,total:preview.total,round:deploymentId(policy.sponsor,salt),
+ return {input:canonical,issuer:asset.isNative()?'':issuer,native:asset.isNative(),salt,policy,total:preview.total,round:deploymentId(policy.sponsor,salt),
   displayName:preview.title??canonical.fields.title};
 }
 
@@ -45,6 +46,7 @@ function checkReceipt(meta,hash,source,operation){
 async function organizerRound({phase,input,assetIssuer,saltHex,deployHash,fundHash},
  {readSnapshot,readReceipt,readFundedRound}={}){
  const d=validate(input,assetIssuer,saltHex);
+ if(d.native&&phase==='attach')stop('Native Testnet XLM is unsigned preparation only. No funded board can attach.');
  const common={input:d.input,assetIssuer:d.issuer,wasmHash:TESTED_WASM,readSnapshot};
  const build=()=>deploymentOperation(d.policy,d.salt);
  if(phase==='deploy'){

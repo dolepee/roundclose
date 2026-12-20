@@ -9,8 +9,11 @@ const {deploymentId,deploymentOperation,normalizePolicy,TESTED_WASM}=require('./
 const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
 const c=n=>StrKey.encodeContract(Buffer.alloc(32,n));
 const sponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
-const asset=new Asset('RCUSD',issuer).contractId(Networks.TESTNET),round=deploymentId(sponsor,salt),pool=9_000_000n;
-const fields={title:'Synthetic organizer envelope QA',asset,sponsor,cap:'1',now:'100',decision:'158',claim:'194',
+const round=deploymentId(sponsor,salt),pool=9_000_000n;
+function fixture(initial='',{native=false}={}){
+ const asset=native?Asset.native().contractId(Networks.TESTNET):new Asset('RCUSD',issuer).contractId(Networks.TESTNET);
+ const fixtureIssuer=native?'':issuer;
+ const fields={title:'Synthetic organizer envelope QA',asset,sponsor,cap:'1',now:'100',decision:'158',claim:'194',
  reviewer1:reviewers[0],reviewer2:reviewers[1],reviewer3:reviewers[2],
  csv:'name,address,amount,lane\nCleared team,'+recipients[0]+',0.6,clear\nDisputed team,'+recipients[1]+',0.3,hold'};
 const {policy}=inspectDraft(fields).preview,input=plannerInput(fields);
@@ -46,7 +49,6 @@ const simulatedAuth=(host,mode)=>{
  const credentials=mode==='different-auth'?{type:'sorobanCredentialsAddress'}:xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
  return [new xdr.SorobanAuthorizationEntry({credentials,rootInvocation:invocation})];
 };
-function fixture(initial=''){
  let mode=initial, chainReads=0, simulations=0, attempts=0;
  const state={};
  const snapshot=(r,observation)=>({network:mode==='mainnet'?Networks.PUBLIC:Networks.TESTNET,ledger,ledgerHash,asset,round:r,
@@ -56,9 +58,14 @@ function fixture(initial=''){
   const type=key.type;
   let val;
   if(type==='configSetting')val={type,configSetting:{type:'configSettingStateArchival',stateArchivalSettings:{maxEntryTtl:150001}}};
+  if(native&&type==='trustline')assert.fail('Native planning must not ask for a trustline');
   if(type==='account')val={type,account:{
    accountId:mode==='wrong-source'?new Address(g(63)).toScAddress().accountId:key.account.accountId,
-   numSubEntries:2,seqNum:101n,balance:50_000_000n,ext:{},
+   numSubEntries:2,seqNum:101n,
+   balance:native&&new Address(sponsor).toScAddress().accountId.toXDR('base64')===key.account.accountId.toXDR('base64')
+    ? (mode==='insufficient-native-pool'?12_766_712n:mode==='native-deploy-fund-reserve'?45_857_937n:60_000_000n)
+    :native&&mode==='no-native-headroom'?(1n<<63n)-1n:50_000_000n,
+   ext:native&&mode==='native-selling-liability'?{v1:{liabilities:{selling:50_000_000n,buying:0n}}}:{},
   }};
   if(type==='trustline')val={type,trustLine:{accountId:key.trustLine.accountId,asset:key.trustLine.asset,
    balance:30_000_000n,limit:60_000_000n,flags:mode==='blocked-trustline'?2:1,ext:{}}};
@@ -92,17 +99,17 @@ function fixture(initial=''){
     result:{retval,auth},...(mode==='restore'?{restorePreamble:{}}:{})};
   },
  };
- const readers=createOfficialOrganizerReader(issuer,{api,deployFeeCap:40_000_000n,wait:async()=>{},
-  read:async({round:r})=>{chainReads++;return snapshot(r,mode==='duplicate-deploy'?'live-pinned-instance':'not-returned-by-live-ledger');},
-  readPlanning:async({round:r},keys)=>{chainReads++;attempts++;return {...snapshot(r,'live-pinned-instance'),planningRecord:{latestLedger:ledger,entries:rows(keys)}};},
+ const readers=createOfficialOrganizerReader(fixtureIssuer,{api,deployFeeCap:40_000_000n,wait:async()=>{},
+  read:async({round:r,assetContract})=>{assert.equal(assetContract,native?asset:undefined);chainReads++;return snapshot(r,mode==='duplicate-deploy'?'live-pinned-instance':'not-returned-by-live-ledger');},
+  readPlanning:async({round:r,assetContract},keys)=>{assert.equal(assetContract,native?asset:undefined);chainReads++;attempts++;return {...snapshot(r,'live-pinned-instance'),planningRecord:{latestLedger:ledger,entries:rows(keys)}};},
  });
  const chain=attrs=>organizerRound(attrs,readers);
  return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain}),
-  run:(phase,patch={})=>chain({input,phase,assetIssuer:issuer,saltHex:salt,...(phase==='fund'?{deployHash}:{}),...patch}),
-  registry:{fields,asset,issuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),mode:x=>{mode=x;},state};
+  run:(phase,patch={})=>chain({input,phase,assetIssuer:fixtureIssuer,saltHex:salt,...(phase==='fund'?{deployHash}:{}),...patch}),
+  registry:{fields,asset,issuer:fixtureIssuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),mode:x=>{mode=x;},state};
 }
 if(require.main===module){
- const {app,registry,mode}=fixture(process.argv[2]);
+ const {app,registry,mode}=fixture(process.argv[2]==='--native'?'':process.argv[2],{native:process.argv[2]==='--native'});
  app.listen(0,'127.0.0.1',()=>console.log(JSON.stringify({...registry,url:'http://127.0.0.1:'+app.address().port})));
  let lines='';
  process.stdin.setEncoding('utf8');process.stdin.on('data',chunk=>{

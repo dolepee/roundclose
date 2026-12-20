@@ -9,6 +9,7 @@ const ROOT='https://soroban-testnet.stellar.org';
 const FUND_READ_ATTEMPTS=4;
 const stop=msg=>{throw new OrganizerGateError(msg);};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const {nativeTestnetAsset}=require('./organizer-asset.cjs');
 function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{timeout:8000}),read=readOfficialEvidence,
  readPlanning=readOfficialPlanningEvidence,wait=sleep,deployFeeCap}={}){
  async function inspect({round,sponsor,proof,account}){
@@ -27,7 +28,7 @@ function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{tim
   if(!Array.isArray(result)||result.length!==4)stop('The live round inspector did not return the expected structure.');
   const [policy,state,bonuses,pool]=result;
   return {id:round,network:proof.network,wasmHash:proof.codeHash,policy,state,bonuses,pool,ledger:sim.latestLedger,
-   asset:{sac:proof.asset,code:'RCUSD',issuer:assetIssuer}};
+   asset:{sac:proof.asset,code:nativeTestnetAsset(proof.asset)?'XLM':'RCUSD',issuer:assetIssuer}};
  }
  const readers={
   async readReceipt(hash){
@@ -42,7 +43,7 @@ function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{tim
   },
   async readSnapshot(p,{operation,deploy}={}){
    if(!operation)stop('The exact unsigned operation is missing.');
-   const accounts=[...new Set([p.sponsor,...p.recipients,...p.reviewers])],args={round:p.round,assetIssuer,accounts};
+   const accounts=[...new Set([p.sponsor,...p.recipients,...p.reviewers])],args={round:p.round,assetIssuer,accounts,...(nativeTestnetAsset(p.asset)?{assetContract:p.asset}:{})};
    if(p.phase==='deploy'){
     const proof=await read(args);
     if(proof.roundObservation!=='not-returned-by-live-ledger')
