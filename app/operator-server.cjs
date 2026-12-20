@@ -13,6 +13,7 @@ const { render } = require('./view.cjs');
 const { renderOrganizer, canRenderNativeWallet } = require('./operator-view.cjs');
 const { NATIVE_LIVE_ROUTE,createNativeSettlementLiveDesk }=require('./native-settlement-live-desk.cjs');
 const { NATIVE_SETTLEMENT_LIMIT }=require('./native-round-read.cjs');
+const {NATIVE_RECOVERY_ROUTE,NATIVE_RECOVERY_LIMIT,createNativeOrganizerRecoveryDesk}=require('./native-organizer-recovery-desk.cjs');
 
 const LIMIT = 16_384;
 const WALLET_ASSETS=Object.freeze({
@@ -53,12 +54,14 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
     require('./native-organizer-reopen.cjs').createNativeOrganizerReopen(readNativeReceipts):null;
   const nativeLiveDesk=integrated&&nativeSettlement===true?createNativeSettlementLiveDesk():null;
+  const recovery=integrated&&typeof executeChain==='function'&&nativeOrganizerRecovery?
+    createNativeOrganizerRecoveryDesk(nativeOrganizerRecovery):null;
   const qa=integrated&&typeof nativeApprovalReadiness==='function'&&nativeApprovalQa?
     require('./native-organizer-approval-qa.cjs').createApprovalQa(nativeApprovalQa):null;
   return async (req, res) => {
@@ -74,7 +77,8 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     const onLoopback=req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     const qaEnabled=Boolean(qa&&onLoopback);
-    const pageOpts={integrated,nativeWalletSetup:walletEnabled,qaEnabled};
+    const nativeRecoveryEnabled=Boolean(recovery&&onLoopback);
+    const pageOpts={integrated,nativeWalletSetup:walletEnabled,qaEnabled,nativeRecoveryEnabled};
     const runApprovalRead=integrated&&typeof nativeApprovalReadiness==='function'&&
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     if(['/organizer/native-qa-read','/organizer/native-qa-approval.js','/organizer/native-qa-stellar.js'].includes(route)){
@@ -91,6 +95,23 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
         const {session}=await readForm(req,new Set(['session']),100);
         return send(res,200,'application/json; charset=utf-8',JSON.stringify(await qa.observe(session)));
       }catch{return send(res,422,'application/json; charset=utf-8',JSON.stringify({kind:'qa-read-unavailable'}));}
+    }
+    if(route===NATIVE_RECOVERY_ROUTE){
+      if(!nativeRecoveryEnabled)return send(res,404,'text/plain; charset=utf-8','Organizer receipt recovery is unavailable.');
+      let result;
+      if(req.method==='GET')result=recovery.form();
+      else if(req.method!=='POST')return send(res,405,'text/plain; charset=utf-8','Use the local receipt recovery form.');
+      else{
+        if(req.headers.origin!==url.origin||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
+          return send(res,403,'text/plain; charset=utf-8','Use the same-origin receipt recovery form.');
+        if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))
+          return send(res,415,'text/plain; charset=utf-8','Use the local unsigned checkpoint form.');
+        try{
+          const {checkpoint}=await readForm(req,new Set(['checkpoint']),NATIVE_RECOVERY_LIMIT*3+32);
+          result=await recovery.check(checkpoint);
+        }catch{result=recovery.invalid();}
+      }
+      return send(res,result.status,'text/html; charset=utf-8',result.body);
     }
     if(isNativeWalletAsset(route)){
       if(!walletEnabled||req.method!=='GET')return send(res,404,'text/plain; charset=utf-8','Wallet account selection is not available.');
@@ -204,8 +225,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
                   'The fresh organizer account could not be verified. Nothing was sent.'};
             }
           }
+          const recoveryCheckpoint=nativeRecoveryEnabled&&nativeTestnetAsset(input.fields.asset)&&
+            readiness?.kind!=='native-approval-read-unavailable'?
+            recovery.checkpoint({draft:input,saltHex,phase,envelope:result?.unsignedEnvelope}):undefined;
           return organizerPage(res,readiness?.kind==='native-approval-read-unavailable'?422:200,
-            {...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result,readiness,qaApproval});
+            {...model,...pageOpts,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result,readiness,qaApproval,recoveryCheckpoint});
         }catch(e){
           // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';

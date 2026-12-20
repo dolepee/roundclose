@@ -160,4 +160,4 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  return {network:Networks.TESTNET,ledger:proof.ledger,maxTtl,asset:{contract:p.asset,issuer:p.issuer,decimals:7,canonical:true},
   code:{hash:p.wasmHash,available:true},accounts,...(envelope?{envelope}:{}),...(readInspection?{inspection:inspection.value}:{}),feePolicy:{estimateStroops:String(fee),capStroops:String(feeCap),estimateXlm:formatXlm(fee),capXlm:formatXlm(feeCap)}};
 }
-module.exports={readPlanningLedger,safetyAccount,lineAvailability,deployFeeCapFromSetting,planningLedgerKeys};
+module.exports={readPlanningLedger,safetyAccount,lineAvailability,deployFeeCapFromSetting,planningLedgerKeys,FUND_FEE_CAP};

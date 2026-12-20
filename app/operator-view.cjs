@@ -4,6 +4,7 @@ const { tokens, plannerInput } = require('./operator-model.cjs');
 const { navigation } = require('./navigation.cjs');
 const { NATIVE_TESTNET_SAC, nativeTestnetAsset } = require('./organizer-asset.cjs');
 const {HANDOFF_LIMIT,publicHandoff,saveHandoff,hash}=require('./organizer-resume.cjs');
+const {NATIVE_RECOVERY_ROUTE}=require('./native-organizer-recovery-desk.cjs');
 
 const escape = v => String(v).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -41,7 +42,7 @@ function renderApprovalReadiness(readiness,qaEnabled){
   return '<section id="organizer-approval-readiness" class="op-notice" aria-labelledby="approval-readiness-title"><h4 id="approval-readiness-title">Organizer sequence checked</h4><p role="status">'+(qaEnabled?'Synthetic Testnet fixture':'Official Testnet read')+' at ledger '+escape(readiness.ledger)+'. The exact prepared request uses sequence '+escape(readiness.sequence)+'.</p>'+
    '<p>This is a read-only check for this preview, not approval, a submitted transaction, or a wallet ownership check. It must be refreshed before any later signing.</p></section>';
 }
-function renderChain(input, result, chainError, remembered, readiness, qaEnabled, qaApproval) {
+function renderChain(input, result, chainError, remembered, readiness, qaEnabled, qaApproval, recoveryCheckpoint) {
   const native=nativeTestnetAsset(input.fields.asset);
   const state=publicHandoff(remembered), resume=saveHandoff(input,state);
   const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false" value="'+escape(state[id])+'"'+(required?' required':'')+'>';
@@ -63,6 +64,7 @@ function renderChain(input, result, chainError, remembered, readiness, qaEnabled
     (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy,qaEnabled):
      '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>') : '')+
    renderApprovalReadiness(readiness,qaEnabled)+
+   (recoveryCheckpoint?'<details class="op-notice"><summary>Save the unsigned receipt recovery checkpoint</summary><label for="native-recovery-checkpoint">Keep a private copy if you need to look up this exact original hash later. A checkpoint does not prove submission.</label><textarea id="native-recovery-checkpoint" readonly rows="6" spellcheck="false">'+escape(recoveryCheckpoint)+'</textarea><p><a href="'+NATIVE_RECOVERY_ROUTE+'">Open read-only receipt recovery</a>.</p></details>':'')+
    (qaApproval?require('./native-organizer-approval-control.cjs').renderOrganizerApprovalControl(qaApproval.envelope,{session:qaApproval}):'')+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
@@ -126,7 +128,7 @@ function renderPreview(p, data, options) {
     '<textarea id="planner-input" readonly rows="10" spellcheck="false">' +
     escape(JSON.stringify(input, null, 2)) + '</textarea></details>' +
     (input.provenance !== 'entered-draft' ? '' : options.chainEnabled
-      ? renderChain(input, options.chainResult, options.chainError, options.handoff, options.readiness, options.qaEnabled, options.qaApproval)
+      ? renderChain(input, options.chainResult, options.chainError, options.handoff, options.readiness, options.qaEnabled, options.qaApproval, options.recoveryCheckpoint)
       : renderResumeCopy(saveHandoff(input,options.handoff))) + '</section>';
 }
 function renderReopen(draftError) {
@@ -140,7 +142,7 @@ function renderReopen(draftError) {
 }
 const canRenderNativeWallet=({data,mode,nativeWalletSetup})=>
   nativeWalletSetup===true&&mode!=='example'&&(!data.asset||nativeTestnetAsset(data.asset));
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness,qaEnabled=false,qaApproval }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness,qaEnabled=false,qaApproval,nativeRecoveryEnabled=false,recoveryCheckpoint }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   const walletSetup=canRenderNativeWallet({data,mode,nativeWalletSetup});
@@ -163,6 +165,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<div class="op-notice"><p>This is a planning worksheet for a seven-decimal test token. It checks the terms you enter, not the current ledger, balances, trustlines or wallet ownership.</p>' +
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
    (nativeSettlementEnabled?'<p class="op-notice"><a href="/organizer/native-live-settlement">Check live Testnet settlement receipts</a>. Read-only verification of a saved native XLM settlement packet. This is not the payout board.</p>':'') +
+   (nativeRecoveryEnabled?'<p class="op-notice"><a href="'+NATIVE_RECOVERY_ROUTE+'">Recover an original organizer receipt</a>. Checks a saved native XLM deploy or fund checkpoint without submitting a transaction.</p>':'')+
    (nativeReceiptEnabled?'<p class="op-notice"><a href="/organizer/native-reopen">Check saved native Testnet XLM receipts</a>. Local read-only inspection. This is not the payout board.</p>':'') +
    '<details id="testnet-setup" class="op-notice"><summary>Optional Testnet checks: prerequisites and how to stop</summary>'+
    '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+
@@ -178,7 +181,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    (errors.length ? '<div class="op-errors" id="errors" role="alert"><h2>Fix these items before previewing</h2><ul>' +
      errors.map(x => '<li><a href="#' + escape(x.field) + '">' + escape(x.message) + '</a></li>').join('') +
      '</ul></div>' : '') +
-   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError,readiness,qaEnabled,qaApproval}) : '') + '</div>' +
+   (preview ? renderPreview(preview, data, {chainEnabled,handoff,chainResult,chainError,readiness,qaEnabled,qaApproval,recoveryCheckpoint}) : '') + '</div>' +
    '<form method="post" action="/organizer/preview' + (preview ? '#preview' : '') + '" id="organizer-worksheet" class="op-form" novalidate>' + walletPanel +
    '<fieldset><legend>Round terms</legend><div class="op-grid">' +
    ['title', 'asset', 'sponsor', 'cap', 'now', 'decision', 'claim'].map(field).join('') +
