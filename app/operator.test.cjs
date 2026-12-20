@@ -74,7 +74,17 @@ test('real local route supports cold open, sample, changed draft, refusal, and n
   assert.equal(cold.status, 200);
   assert.equal(cold.headers.get('cache-control'), 'no-store');
   assert.match(cold.headers.get('content-security-policy'), /form-action 'self'/);
-  assert.match(await cold.text(), /Load fictional round/);
+  const coldHtml = await cold.text();
+  assert.match(coldHtml, /Load fictional round/);
+  const setup = coldHtml.match(/<details id="testnet-setup"[^>]*>(.*?)<\/details>/)?.[1];
+  assert.ok(setup, 'cold organizer prerequisites are present');
+  assert.match(setup, /full unsigned Testnet envelope, copy it only to a trusted Testnet inspection view, not a transfer form or Mainnet wallet/);
+  assert.match(setup, /Check the exact action, source, fee and expiry; stop if the tool cannot show them/);
+  assert.match(setup, /An operation-only result is not a complete transaction/);
+  assert.match(setup, /A preview is not confirmation of deployment or funding/);
+  assert.match(setup, /This app never connects a wallet, signs or sends/);
+  assert.doesNotMatch(setup, /SDK handoff to build/);
+  assert.doesNotMatch(coldHtml, /id="organizer-envelope-xdr"/);
   const loaded = await fetch(origin + '/organizer?example=1');
   assert.match(await loaded.text(), /Fictional data loaded/);
   const post = input => fetch(origin + '/organizer/preview', { method: 'POST', body: new URLSearchParams(input) });
