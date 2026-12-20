@@ -170,4 +170,4 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
  }
  return Object.freeze({approve});
 }
-module.exports={createOrganizerApproval,OrganizerApprovalError,exactIntent,checkedHead};
+module.exports={createOrganizerApproval,OrganizerApprovalError,exactIntent,checkedHead,checkedWalletResponse};
