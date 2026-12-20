@@ -12,6 +12,8 @@ RoundClose keeps cleared grants payable while one award is under review. This gu
 
 For the local opt-in account helper, start `ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_ORGANIZER_HANDOFF=1 ROUND_ENABLE_NATIVE_WALLET_SETUP=1 node app/server.cjs`. Open the Organizer worksheet in a browser with Varial already installed and choose a disposable Stellar Testnet account in the wallet. Select **Use my Varial Testnet account** and approve sharing the public address only; the worksheet will fill the organizer and native XLM contract. It won't replace a different saved organizer or another asset. You can enter both fields manually instead.
 
+An optional read-only **Organizer sequence checked** card is available with `ROUND_ENABLE_NATIVE_APPROVAL_READ=1` added to those local settings. It gives a current Testnet ledger and sequence for the exact prepared request, not wallet ownership or approval. If the sequence changed, or the account and ledger could not be verified together, the preview is withheld. Check the same phase again.
+
 This step does not prove account ownership or activation, request faucet credit, prepare a transaction, or save a wallet session. The existing native deployment and funding requests are still for inspection and cancellation only. Review, claims and final close in the steps below are the issued RCUSD path, not native self-serve.
 
 ## Organizer: draft, inspect, attach (issued RCUSD)

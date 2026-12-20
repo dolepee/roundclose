@@ -24,9 +24,9 @@ function controller(f,opt={}){
   let blocks=0,read=0,net=0,accounts=0;
   const approval=createOrganizerApproval({
     clock:()=>opt.clock?.()??n,
-    readFreshHead:async()=>{
+    readFreshHead:async source=>{
       calls.push('ledger');read++;
-      return {network:Networks.TESTNET,...head,...opt.readPatch?.(read,head)};
+      return {network:Networks.TESTNET,source,sequence:(BigInt(f.staged.deploy.sequence)-1n).toString(),...head,...opt.readPatch?.(read,head)};
     },
     wallet:{
       isConnected:async()=>{calls.push('connect');return {isConnected:!opt.off};},
@@ -86,6 +86,8 @@ test('ordinary wallet/account/ledger mismatch or insufficient review window stop
     [{network:()=>({network:'CUSTOM',networkPassphrase:Networks.TESTNET})},'wallet-network',['connect','network']],
     [{account:()=>f.different.publicKey()},'wallet-account',['connect','network','account']],
     [{readPatch:()=>({network:Networks.PUBLIC})},'ledger-unverified',beforeCalls],
+    [{readPatch:()=>({sequence:'77'})},'account-sequence',beforeCalls],
+    [{readPatch:()=>({source:f.different.publicKey()})},'account-sequence',beforeCalls],
     [{readPatch:()=>({ledger:111})},'ledger-unverified',beforeCalls],
     [{readPatch:()=>({ledger:121})},'expired',beforeCalls],
     [{readPatch:(_,h)=>({closedAt:h.closedAt-36000})},'ledger-unverified',beforeCalls],
@@ -126,7 +128,8 @@ test('a valid returned signature is still rejected if account/network/deadline o
   for(const [opt,code] of [
     [{account:n=>n===2?f.different.publicKey():f.key.publicKey()},'wallet-account'],
     [{network:n=>n===2?{network:'PUBLIC',networkPassphrase:Networks.PUBLIC}:undefined},'wallet-network'],
-    [{readPatch:n=>n===2?{ledger:111}:{}},'ledger-unverified'],
+    [{readPatch:n=>n===2?{sequence:'77'}:{}},'account-sequence'],
+    [{readPatch:n=>n===2?{ledger:111}:{}}, 'ledger-unverified'],
     [{readPatch:n=>n===2?{hash:'67'.repeat(32)}:{}},'ledger-unverified'],
     [{readPatch:n=>n===2?{ledger:122,hash:'67'.repeat(32)}:{}},'expired'],
     [{now:earliest,clock:()=>taken,respond:x=>{taken=Date.parse(e.expires);return {signerAddress:e.source,signedTxXdr:signed(x,f.key)};},

@@ -74,7 +74,7 @@ function exactIntent(raw,capStroops){
       transfer.args[2].type!=='scvI128'||scValToNative(transfer.args[2])!==BigInt(raw.poolBaseUnits))badEnvelope();
   }
   return Object.freeze({phase:raw.phase,hash:raw.hash,xdr:raw.xdr,source:raw.source,round:raw.round,feeStroops:raw.feeStroops,
-   ledger:raw.ledger,expiresBeforeLedger:raw.expiresBeforeLedger,expiresAt:Date.parse(raw.expires),body:env.v1.tx.toXDR('base64')});
+   ledger:raw.ledger,sequence:raw.sequence,expiresBeforeLedger:raw.expiresBeforeLedger,expiresAt:Date.parse(raw.expires),body:env.v1.tx.toXDR('base64')});
  }catch(error){if(error instanceof OrganizerApprovalError)throw error;badEnvelope();}
 }
 
@@ -100,6 +100,9 @@ function checkedHead(head,payload,previous,clock){
     (previous&&(head.ledger<previous.ledger||(head.ledger===previous.ledger&&(head.hash!==previous.hash||head.closedAt!==previous.closedAt))||
       (head.ledger>previous.ledger&&(head.hash===previous.hash||head.closedAt<previous.closedAt)))))
   stop('ledger-unverified','A current official Stellar Testnet ledger could not be confirmed. Nothing was sent.');
+ if(head.source!==payload.source||typeof head.sequence!=='string'||!/^(0|[1-9][0-9]{0,18})$/.test(head.sequence)||
+    BigInt(head.sequence)+1n!==BigInt(payload.sequence))
+  stop('account-sequence','The organizer’s transaction sequence changed. Recheck this draft before preparing a new request.');
  const reserve=previous?0:2, ms=previous?0:10000;
  if(head.ledger>=payload.expiresBeforeLedger-reserve||now>=payload.expiresAt-ms)
   stop('expired','This request expired or is too close to expiry. Recheck the same draft before requesting a new approval.');
@@ -143,7 +146,7 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
    const possible=await step(()=>wallet.isConnected(),4000,'wallet-unverified',walletError);
    if(possible?.error||possible?.isConnected!==true)stop('wallet-unverified',walletError);
    await active(payload.source);
-   const before=checkedHead(await step(readFreshHead,5000,'ledger-unverified',ledgerError),payload,null,clock);
+   const before=checkedHead(await step(()=>readFreshHead(payload.source),5000,'ledger-unverified',ledgerError),payload,null,clock);
    requested.add(payload.hash);
    // Official Varial SDK signTransaction returns signed XDR only. Passing
    // networkPassphrase + address requests the exact reviewed Testnet signer.
@@ -160,11 +163,11 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
      'No wallet approval was confirmed. Close the outstanding wallet prompt before starting another action. Nothing was sent.');
    const signedXdr=checkedWalletResponse(r,payload);
    await active(payload.source);
-   const after=checkedHead(await step(readFreshHead,5000,'ledger-unverified',ledgerError),payload,before,clock);
+   const after=checkedHead(await step(()=>readFreshHead(payload.source),5000,'ledger-unverified',ledgerError),payload,before,clock);
    return Object.freeze({kind:'signed-only-not-submitted',network:Networks.TESTNET,source:payload.source,round:payload.round,
     phase:payload.phase,hash:payload.hash,feeStroops:payload.feeStroops,verifiedAtLedger:after.ledger,signedXdr});
   }finally{busy=false;}
  }
  return Object.freeze({approve});
 }
-module.exports={createOrganizerApproval,OrganizerApprovalError};
+module.exports={createOrganizerApproval,OrganizerApprovalError,exactIntent,checkedHead};
