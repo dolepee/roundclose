@@ -2,7 +2,8 @@
 const {OrganizerGateError}=require('./organizer-gate-error.cjs');
 const {checkedEnvelope}=require('./organizer-envelope.cjs');
 const {createHash}=require('node:crypto');
-const {Address,Asset,Contract,Networks,Operation,StrKey,xdr}=require('@stellar/stellar-sdk');
+const {Address,Contract,Networks,Operation,StrKey,xdr}=require('@stellar/stellar-sdk');
+const {exactTestnetAsset}=require('./organizer-asset.cjs');
 const {inspectDraft,draftProvenance}=require('./operator-model.cjs');
 const BUFFER=120_960;
 const TESTED_WASM='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
@@ -53,8 +54,9 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
  const p=orderedPolicy(preview.policy);
  if(draftProvenance(p)!=='entered-draft')stop('Fictional example addresses cannot be used.');
  if(wasmHash!==TESTED_WASM)stop('Only the pinned, independently verified RoundClose Testnet WASM is supported.');
- if(typeof assetIssuer!=='string'||!StrKey.isValidEd25519PublicKey(assetIssuer)||
-    new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET)!==p.asset)stop('Use a canonical Testnet RCUSD asset and exact issuer.');
+ const exactAsset=exactTestnetAsset(p.asset,assetIssuer);
+ if(!exactAsset)stop('Use a canonical Testnet RCUSD asset and exact issuer, or canonical Testnet XLM with no issuer.');
+ if(exactAsset.isNative())assetIssuer='';
  if(phase==='deploy'&&(typeof saltHex!=='string'||!HASH.test(saltHex)||round!==undefined||deployHash!==undefined))stop('Deployment needs a unique pinned 32-byte salt and no existing round argument.');
  if(phase==='fund'&&(!StrKey.isValidContract(round)||saltHex!==undefined||typeof deployHash!=='string'||!HASH.test(deployHash)))stop('Funding requires the exact deployment transaction hash and round contract, not a deploy salt.');
 
@@ -82,6 +84,7 @@ async function planOrganizerTestnet({input,phase,assetIssuer,wasmHash,saltHex,ro
  const fees=s.feePolicy?{feePolicy:s.feePolicy}:{};
  const envelopeFor=operation=>{
   const full=checkedEnvelope(s.envelope,{p,s,phase,operation,round:expectedContract,assetIssuer,total:preview.total,digest});
+  if(exactAsset.isNative()&&!full)stop('Native Testnet XLM requires a full exact unsigned envelope. Nothing was sent.');
   return full?{unsignedEnvelope:full}:{};
  };
  if(phase==='deploy'){

@@ -2,6 +2,7 @@
 const {OrganizerGateError,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {createHash}=require('node:crypto');
 const {Address,Asset,Networks,StrKey,xdr}=require('@stellar/stellar-sdk');
+const {exactTestnetAsset,nativeTestnetAsset}=require('./organizer-asset.cjs');
 const RPC='https://soroban-testnet.stellar.org';
 const WASM='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
 const MAX_LEDGER_AGE=35;
@@ -84,13 +85,14 @@ function checkedEntries({params,before,result,after,now,planningKeys}){
    const row=rows.get(key);
    return row?[{key:xdr.LedgerKey.fromXDR(key,'base64'),val:row.data,lastModifiedLedgerSeq:row.lastModifiedLedgerSeq}]:[];
   })}}:{}),
-  missing:['network storage TTL limit','asset decimals and trustline headroom','account fee readiness','unambiguous unused slot or exact deployment receipt and untouched instance state']};
+  missing:['network storage TTL limit',nativeTestnetAsset(asset)?'native account balance and receiving capacity':'asset decimals and trustline headroom','account fee readiness','unambiguous unused slot or exact deployment receipt and untouched instance state']};
 }
-async function readEvidence({round,assetIssuer,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys){
- if(!StrKey.isValidContract(round)||!StrKey.isValidEd25519PublicKey(assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
+async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys){
+ const expected=assetContract??(StrKey.isValidEd25519PublicKey(assetIssuer)?new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET):null);
+ if(!StrKey.isValidContract(round)||!expected||!exactTestnetAsset(expected,assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
     new Set(accounts).size!==accounts.length||accounts.some(a=>!StrKey.isValidEd25519PublicKey(a)))
-  stop('Supply only the expected Testnet round, RCUSD issuer and distinct public accounts.');
- const asset=new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET);
+  stop('Supply only the expected Testnet round, RCUSD issuer or canonical Testnet XLM, and distinct public accounts.');
+ const asset=expected;
  if(asset===round)stop('Round and asset contracts must differ.');
  const params={round,asset,accounts,wasmHash:WASM};
  let id=0;

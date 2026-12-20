@@ -1,6 +1,7 @@
 'use strict';
 const { tokens, plannerInput } = require('./operator-model.cjs');
 const { navigation } = require('./navigation.cjs');
+const { NATIVE_TESTNET_SAC, nativeTestnetAsset } = require('./organizer-asset.cjs');
 const {HANDOFF_LIMIT,publicHandoff,saveHandoff,hash}=require('./organizer-resume.cjs');
 
 const escape = v => String(v).replace(/[&<>"']/g, c => ({
@@ -34,39 +35,52 @@ function renderResumeCopy(resume){
   return resume?'<details open><summary>Save this organizer handoff</summary><label for="organizer-handoff">Copy the handoff JSON and keep it private. Reopen it from this worksheet whenever you return. The saved hashes are references, not proof; checks will run again only if you submit a Testnet phase.</label><textarea id="organizer-handoff" readonly rows="6" spellcheck="false">'+escape(resume)+'</textarea></details>':'';
 }
 function renderChain(input, result, chainError, remembered) {
+  const native=nativeTestnetAsset(input.fields.asset);
   const state=publicHandoff(remembered), resume=saveHandoff(input,state);
   const f = (id, label, max, required = false) => '<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+id+'" maxlength="'+max+'" autocomplete="off" spellcheck="false" value="'+escape(state[id])+'"'+(required?' required':'')+'>';
   const step=(key,label)=>'<option value="'+key+'"'+(state.phase===key?' selected':'')+'>'+label+'</option>';
   const checkedDeploy=result?.phase==='fund'&&hash(result.deployHash)?result.deployHash:'';
   return '<section id="testnet-handoff" class="op-notice" aria-labelledby="testnet-heading"><h3 id="testnet-heading">Testnet organizer handoff</h3>'+
-   '<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile. This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment. <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
+   (native?'<p>Native Testnet XLM requires no issuer or trustline. These two checks prepare unsigned envelopes only. Use it for inspection and cancellation only. Do not submit native funding here: funded-board attachment, payouts and close are not available for this mode.</p>':'<p>Start with a deploy plan, verify the confirmed deployment before planning funding, and attach only after both receipts reconcile.</p>')+
+   '<p>This reads Testnet. It never connects a wallet, signs, sends or authorizes a payment. <a href="#testnet-setup">Read prerequisites or skip Testnet checks</a>.</p>'+
    (chainError ? '<p class="op-note" role="alert">'+escape(chainError)+'</p>' : '')+
    (result ? '<p role="status">Unsigned '+escape(result.phase)+' operation checked on Testnet. Nothing was sent.</p>'+
     (state.saltHex?'<p>Exact deploy salt: <code>'+escape(state.saltHex)+'</code>. Keep this and the same draft throughout.</p>':'')+
     (checkedDeploy?'<p>Checked deployment receipt: <a href="https://horizon-testnet.stellar.org/transactions/'+escape(checkedDeploy)+'"><code>'+escape(checkedDeploy)+'</code></a>. Funding has only been simulated.</p>':'')+
-    '<p class="op-note">'+(result.phase==='deploy'?'After a separate confirmed deployment, paste its transaction hash and select step 2.':'After a separate confirmed funding transaction, paste its hash and select step 3 to verify both receipts.')+'</p>'+
+    '<p class="op-note">'+(native?
+     (result.phase==='deploy'?'Step 2 is available only for an independently authorized and confirmed deployment of this exact draft. Do not sign or submit this preview.':'End of native unsigned preparation. Nothing was funded.'):
+     (result.phase==='deploy'?'After a separate confirmed deployment, paste its transaction hash and select step 2.':'After a separate confirmed funding transaction, paste its hash and select step 3 to verify both receipts.'))+'</p>'+
     (result.feePolicy ? '<p>Projected network fee: '+escape(result.feePolicy.estimateXlm)+' test XLM. This phase caps the estimate at '+escape(result.feePolicy.capXlm)+' test XLM. This is not payment approval.</p>' : '')+
     (result.unsignedEnvelope?renderEnvelope(result.unsignedEnvelope,result.feePolicy):
      '<label for="operation-plan">Copy unsigned operation and exact checked terms</label><textarea readonly id="operation-plan" rows="8">'+escape(JSON.stringify(result,null,2))+'</textarea>') : '')+
    '<form method="post" action="/organizer/chain#testnet-handoff" class="op-form op-chain-form">'+
    '<textarea name="savedDraft" hidden>'+escape(JSON.stringify(input))+'</textarea>'+
    '<label for="handoffPhase">Choose one phase</label><select name="phase" id="handoffPhase">'+
-   step('deploy','1. Check unsigned deployment')+step('fund','2. Verify deployment and check unsigned funding')+step('attach','3. Verify both receipts and open funded board')+'</select>'+
-   f('assetIssuer','Testnet RCUSD issuer public G address',56,true)+f('saltHex','Exact deploy salt, 64 lowercase hexadecimal characters',64,true)+
-   f('deployHash','Deployment transaction hash (required for steps 2 and 3)',64)+f('fundHash','Funding transaction hash (required for step 3)',64)+
+   step('deploy','1. Check unsigned deployment')+step('fund','2. Verify deployment and check unsigned funding')+
+   (native?'':step('attach','3. Verify both receipts and open funded board'))+'</select>'+
+   (native?'':f('assetIssuer','Testnet RCUSD issuer public G address',56,true))+f('saltHex','Exact deploy salt, 64 lowercase hexadecimal characters',64,true)+
+   f('deployHash',native?'Deployment transaction hash (required for step 2)':'Deployment transaction hash (required for steps 2 and 3)',64)+
+   (native?'':f('fundHash','Funding transaction hash (required for step 3)',64))+
    '<button type="submit">Check selected phase</button></form>'+
    renderResumeCopy(resume)+
    '</section>';
 }
 function renderEnvelope(e,fee){
-  const fund=e.phase==='fund';
+  const fund=e.phase==='fund',native=nativeTestnetAsset(e.asset),amount=escape(tokens(BigInt(e.poolBaseUnits)));
+  const action=native?
+   (fund?'Funding preview only: simulated transfer of '+amount+' test XLM into this round.':
+    'Deployment preview only: proposed pool of '+amount+' test XLM. Deploying does not transfer pool funds or pay grants.'):
+   (fund?'Fund this exact round with '+amount+' test RCUSD.':
+    'Deploy this exact round with a '+amount+' test RCUSD funding plan. This deployment moves no RCUSD.');
   return '<section id="organizer-unsigned-envelope" class="op-notice"><h4>Full unsigned Stellar Testnet transaction</h4>'+
-   '<p><strong>'+ (fund?'Fund this exact round with '+escape(tokens(BigInt(e.poolBaseUnits)))+' test RCUSD.':'Deploy this exact round with a '+escape(tokens(BigInt(e.poolBaseUnits)))+' test RCUSD funding plan. This deployment moves no RCUSD.')+'</strong></p>'+
+   '<p><strong>'+action+'</strong></p>'+
    '<p>Organizer source <code>'+escape(e.source)+'</code> · Round <code>'+escape(e.round)+'</code>.</p>'+
-   '<p>Exact test asset <code>'+escape(e.asset)+'</code> · Issuer <code>'+escape(e.issuer)+'</code>.</p>'+
+   '<p>Exact test asset <code>'+escape(e.asset)+'</code>'+
+   (native?' · Native XLM has no issuer.':' · Issuer <code>'+escape(e.issuer)+'</code>.')+'</p>'+
    '<p>Checked fee: '+escape(fee.estimateXlm)+' test XLM. Expires at '+escape(e.expires)+' or before ledger '+escape(e.expiresBeforeLedger)+', whichever is earlier.</p>'+
    (fund?'':'<p>Constructor policy digest <code>'+escape(e.policyDigest)+'</code>.</p>')+
-   '<p>This app did not sign or send anything. Use only a trusted Testnet wallet tool that can show the exact action, source, fee and terms; do not use a transfer field or a Mainnet wallet. If the envelope expires or a submitted hash is unclear, recheck the current draft and original hash before preparing another.</p>'+
+   (native?'<p>The preview did not charge a fee. A submitted transaction can incur a network charge up to the quoted fee. Inspect only in a trusted Testnet wallet, then choose Reject or Cancel. <strong>Do not sign or submit.</strong> If this preview expires, run the check again.</p>':
+    '<p>This app did not sign or send anything. Use only a trusted Testnet wallet tool that can show the exact action, source, fee and terms; do not use a transfer field or a Mainnet wallet. If the envelope expires or a submitted hash is unclear, recheck the current draft and original hash before preparing another.</p>')+
    '<label for="organizer-envelope-xdr">Copy this full unsigned envelope (XDR)</label>'+
    '<textarea readonly id="organizer-envelope-xdr" rows="6" spellcheck="false">'+escape(e.xdr)+'</textarea>'+
    '<p>Prepared transaction hash <code>'+escape(e.hash)+'</code>.</p></section>';
@@ -126,6 +140,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<details id="testnet-setup" class="op-notice"><summary>Optional Testnet checks: prerequisites and how to stop</summary>'+
    '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+
    '<p>For live checks, arrange a preissued <strong>test-only RCUSD</strong> token and the exact issuer. The organizer needs an authorized trustline with the full draft total and spendable test XLM for fees. Every recipient needs an authorized RCUSD trustline with room for its largest possible award. Three separate reviewer accounts need test XLM. A Testnet XLM faucet does not supply RCUSD.</p>'+
+   '<p>Alternatively, use the native Testnet XLM asset contract <code>'+escape(NATIVE_TESTNET_SAC)+'</code> for unsigned deploy and funding preparation only. No issuer or trustlines are needed. The organizer needs the XLM pool and both fee budgets in addition to account reserves. Every participant must have an active Testnet account. Funded-board attachment is not available in this mode.</p>'+
    '<p>Generate one 32-byte deploy salt before the first check and keep it with the draft. If a deployment or funding check provides a full unsigned Testnet envelope, copy it only to a trusted Testnet inspection view, not a transfer form or Mainnet wallet. Check the exact action, source, fee and expiry; stop if the tool cannot show them. An operation-only result is not a complete transaction. A preview is not confirmation of deployment or funding. This app never connects a wallet, signs or sends.</p>'+
    '<p>The Payout board link always opens the default board. Only the last step opens a checked custom board; save the organizer handoff to reopen and verify it later.</p>'+
    '<a href="/organizer/guide">Read the full Testnet handoff guide (plain text)</a></details>' +

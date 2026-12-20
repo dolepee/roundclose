@@ -14,7 +14,7 @@ Open the local Organizer worksheet. You can skip the handoff and use the
 draft-only controls at any time. To turn it off, stop the server and restart
 it without both flags. Reopening a handoff only restores local form fields.
 
-## Get the Testnet prerequisites first
+## RCUSD: get the Testnet prerequisites first
 
 - Arrange a **preissued, test-only RCUSD** from an approved disposable issuer
   and bring both its public G issuer address and its canonical Stellar Asset
@@ -34,7 +34,28 @@ it without both flags. Reopening a handoff only restores local form fields.
   Keep that same salt with the draft. Do not replace it if the network is
   slow or an earlier transaction's ledger status is unclear.
 
-## Work through the three phases
+## Optional native Testnet XLM preparation
+
+Use the canonical native Stellar Testnet Asset Contract
+
+`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
+
+as the draft token contract. No issuer or trustlines are needed. Every
+participant still needs an active Testnet account. The organizer must cover
+the entire pool and fees in spendable test XLM after reserves and liabilities.
+1. **Check unsigned deployment.** Enter and keep one 32-byte deploy salt.
+   Deployment itself does not transfer pool funds or pay grants, but a
+   submitted transaction can incur a network fee. The preview charges nothing.
+2. **Verify deployment and check unsigned funding.** This requires a separate,
+   already confirmed deployment receipt for the exact draft and salt. The
+   funding check only simulates the exact account, round and amount.
+
+For either native preview, check the action, source, asset, fee and bounds in
+a trusted Testnet wallet, then choose **Reject or Cancel. Do not sign or
+submit.** There is no native step 3: funded-board attachment, payout and
+close are not supported for native XLM in this preview.
+
+## RCUSD: work through the three phases
 
 1. **Check unsigned deploy.** Enter the issuer and salt. The app checks
    pinned code, token, account and fee conditions and simulates the exact
@@ -48,7 +69,7 @@ it without both flags. Reopening a handoff only restores local form fields.
    instance must still be unfunded and untouched. The app displays the
    checked deployment receipt and simulates the separate fund operation.
    No credits move here.
-3. **Check both receipts and attach.** Only if a separate funding transaction
+3. **RCUSD only: check both receipts and attach.** Only if a separate funding transaction
    has been confirmed, add that transaction hash and choose step 3. The board
    opens only after both receipts, code, token, original policy and current
    funded state agree. It shows the checked deployment and funding receipts.
@@ -59,7 +80,7 @@ organizer handoff JSON if you may leave. It includes the draft, issuer, salt
 and entered receipt references, not verification or signing material; keep
 it private because it includes draft labels. Pasting it under **Reopen saved
 draft or organizer handoff** does not call Stellar. Run the selected phase
-again to recheck. The custom board is a one-time checked view, not a stored
+again to recheck. For RCUSD only, the custom board is a one-time checked view, not a stored
 round. **Default payout board** goes elsewhere. **Review this exact round**
 uses a temporary link in this running local preview, kept in memory for up to
 one hour. Every review request rechecks both receipts and the current funded
@@ -76,16 +97,19 @@ same verified ledger's public organizer sequence, simulation and cap, with
 time and ledger bounds. Check the displayed source, action, round, test asset,
 fee and expiry before any separate wallet action. Funding also verifies the
 exact transfer from the organizer to that round. The deployment checks the
-pinned constructor policy and does not move RCUSD.
+pinned constructor policy without transferring pool funds or paying grants.
+An unsigned preview never incurs fees.
 
 Copy **the full unsigned envelope** only into a trusted Stellar Testnet tool
 that supports inspecting Soroban transaction XDR. An operation-only test
 fixture or a draft cannot authorize anything; do not put operation XDR or an
 envelope in a wallet transfer field. Keep keys in your wallet.
 RoundClose does not integrate or certify an organizer wallet. If its review view
-cannot show the exact action and fee, stop. Signing and submission are separate
-and must be authorized separately. Match the original prepared hash before
-assuming an ambiguous or missing receipt allows preparing another action.
+cannot show the exact action and fee, stop. For native XLM, choose **Reject
+or Cancel**; never sign or submit these inspection previews. For RCUSD,
+signing and submission are separate and must be separately authorized. Match
+the original prepared hash before assuming an ambiguous or missing RCUSD
+receipt allows preparing another action.
 
 The worksheet never authorizes actual fees. A phase only
 estimates the base and resource fee. The organizer needs that fee plus at

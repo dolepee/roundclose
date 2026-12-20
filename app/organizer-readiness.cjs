@@ -1,7 +1,8 @@
 'use strict';
 const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {limits,assembleOrganizerEnvelope}=require('./organizer-envelope.cjs');
-const {Account,Address,Asset,Networks,TransactionBuilder,rpc,xdr}=require('@stellar/stellar-sdk');
+const {Account,Address,Networks,TransactionBuilder,rpc,xdr}=require('@stellar/stellar-sdk');
+const {exactTestnetAsset}=require('./organizer-asset.cjs');
 const STROOPS_PER_XLM=10_000_000n;
 const FLOOR=1_000_000n; // Keep 0.1 spendable test XLM after paying the simulated fee.
 const FUND_FEE_CAP=1_000_000n;
@@ -46,8 +47,10 @@ const accountKey=a=>xdr.LedgerKey.account(new xdr.LedgerKeyAccount({accountId:ra
 const trustKey=(a,asset)=>xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({accountId:rawId(a),asset:asset.toTrustLineXdrObject()}));
 const planningAccounts=p=>[...new Set([p.sponsor,...p.recipients,...p.reviewers])];
 const assetAccounts=p=>[p.sponsor,...p.recipients];
-const planningLedgerKeys=p=>[configKey,...planningAccounts(p).map(accountKey),
- ...assetAccounts(p).map(a=>trustKey(a,new Asset('RCUSD',p.issuer)))];
+const I64_MAX=(1n<<63n)-1n;
+const plannedAsset=p=>exactTestnetAsset(p.asset,p.issuer)??stop('The exact canonical Testnet asset could not be verified.');
+const plannedTrustKeys=(p,asset)=>asset.isNative()?[]:assetAccounts(p).map(a=>trustKey(a,asset));
+const planningLedgerKeys=p=>[configKey,...planningAccounts(p).map(accountKey),...plannedTrustKeys(p,plannedAsset(p))];
 async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DEPLOY_FEE_CAP,readInspection,now=Date.now}={}){
  if(p.phase!=='deploy'&&p.phase!=='fund')stop('Select a supported Testnet fee phase.');
  if(typeof deployFeeCap!=='bigint'||deployFeeCap<DEFAULT_DEPLOY_FEE_CAP||deployFeeCap>ABSOLUTE_DEPLOY_FEE_CAP)
@@ -56,11 +59,11 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  if(proof?.network!==Networks.TESTNET||proof.asset!==p.asset||proof.round!==p.round||
     proof.codeHash!==p.wasmHash||!Number.isSafeInteger(proof.ledger))stop('Code, asset and round evidence did not match the exact Testnet plan.');
  const all=planningAccounts(p), users=assetAccounts(p);
- const asset=new Asset('RCUSD',p.issuer);
- // A canonical issued SAC uses the protocol's seven-decimal asset balances, not a custom token decimal setting.
- if(asset.contractId(Networks.TESTNET)!==proof.asset||proof.assetKind!=='stellar-asset-contract'||users.includes(p.issuer))
-  stop('The organizer and recipients must use distinct RCUSD trustlines for the verified canonical Testnet asset.');
- const aKeys=all.map(accountKey), tKeys=users.map(a=>trustKey(a,asset)), requested=[configKey,...aKeys,...tKeys];
+ const asset=plannedAsset(p),native=asset.isNative();
+ // Both canonical Stellar assets use seven-decimal ledger amounts.
+ if(asset.contractId(Networks.TESTNET)!==proof.asset||proof.assetKind!=='stellar-asset-contract'||(!native&&users.includes(p.issuer)))
+  stop('The organizer and recipients must use distinct RCUSD trustlines, or the verified canonical native Testnet asset.');
+ const aKeys=all.map(accountKey), tKeys=plannedTrustKeys(p,asset), requested=[configKey,...aKeys,...tKeys];
  const headRequest=()=>api.getLedgers({startLedger:proof.ledger,pagination:{limit:1}});
  const [preReadHeader,record]=proof.planningRecord?[null,proof.planningRecord]:await Promise.all([
   headRequest(),api.getLedgerEntries(...requested)
@@ -84,14 +87,14 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
    stop('Every organizer, reviewer and recipient account must exist on Testnet.');
   accounts[a]={active:true};
  }
- for(const [i,a] of users.entries()){
+ if(!native)for(const [i,a] of users.entries()){
   const e=rows.get(keyId(tKeys[i]));
   if(e?.type!=='trustline'||Address.fromScAddress(xdr.ScAddress.scAddressTypeAccount(e.trustLine.accountId)).toString()!==a||
      e.trustLine.asset.toXDR('base64')!==asset.toTrustLineXdrObject().toXDR('base64'))
    stop('An exact organizer or recipient RCUSD trustline is missing.');
   Object.assign(accounts[a],lineAvailability(e.trustLine));
  }
- if(proof.planningRecord&&p.phase==='fund'&&users.some(a=>accounts[a].assetAuthorized!==true))
+ if(!native&&proof.planningRecord&&p.phase==='fund'&&users.some(a=>accounts[a].assetAuthorized!==true))
   stop('The organizer and recipient RCUSD trustlines must be authorized.');
  const source=rows.get(keyId(aKeys[all.indexOf(p.sponsor)])).account;
  const seq=String(source.seqNum);
@@ -126,6 +129,20 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  for(const [i,a] of all.entries())accounts[a].feeReady=safetyAccount(rows.get(keyId(aKeys[i])).account,BigInt(baseReserve))>=FLOOR;
  if(safetyAccount(source,BigInt(baseReserve))<fee+FLOOR)
   stop('The organizer needs the projected '+formatXlm(fee)+' test XLM fee plus 0.1 spendable test XLM after reserves and liabilities.');
+ if(native){
+  const poolText=p.envelopeTerms?.poolBaseUnits;
+  if(typeof poolText!=='string'||!/^[1-9][0-9]{0,18}$/.test(poolText)||BigInt(poolText)>I64_MAX)
+   stop('The native Testnet XLM pool must fit a positive native account balance.');
+  const pool=BigInt(poolText), laterFundingFee=p.phase==='deploy'?FUND_FEE_CAP:0n;
+  if(safetyAccount(source,BigInt(baseReserve))<pool+fee+laterFundingFee+FLOOR)
+   stop('Native Testnet XLM must cover the full pool, the projected fee'+(laterFundingFee?', the later funding fee cap':'')+' and 0.1 spendable test XLM after reserves and liabilities.');
+  for(const a of users){
+   const entry=rows.get(keyId(aKeys[all.indexOf(a)])).account;
+   const headroom=I64_MAX-amount(entry.balance)-amount(entry.ext?.v1?.liabilities?.buying??0n);
+   if(headroom<0n)stop('Native Testnet XLM receiving capacity could not be verified.');
+   Object.assign(accounts[a],{assetAuthorized:true,assetBalance:safetyAccount(entry,BigInt(baseReserve)).toString(),receiveHeadroom:headroom.toString()});
+  }
+ }
  if(users.some(a=>!accounts[a].feeReady))stop('Budget at least 0.1 spendable test XLM for each organizer or recipient account.');
  const envelope=p.envelopeTerms?assembleOrganizerEnvelope({p,proof,operation,tx,simulation:res,fee,feeCap,now}):undefined;
  // Only let forward drift request another snapshot once all definitive parallel refusal checks have passed.
