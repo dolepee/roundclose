@@ -53,7 +53,7 @@ function requireFreshHeader(before,after,now){
  if(before.id!==after.id||String(before.closeTime)!==String(after.closeTime)||before.protocolVersion!==after.protocolVersion)
   stop(ledgerAgreement);
 }
-function checkedEntries({params,before,result,after,now,planningKeys,nativeSettlement=false,nativeDeployment=false}){
+function checkedEntries({params,before,result,after,now,planningKeys,nativeSettlement=false,nativeDeployment=false,minFreshLedger=0}){
  const {round,asset,accounts,wasmHash}=params;
  const planning=planningKeys!==undefined;
  const strictNative=nativeSettlement||nativeDeployment;
@@ -64,6 +64,9 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
   requireNativeHeader(after,now);
   if((nativeSettlement&&planning)||(nativeDeployment&&(!planning||nativeSettlement))||
      !uint32Positive(result.latestLedger))stop(ledgerAgreement);
+  if(nativeDeployment&&(!Number.isSafeInteger(minFreshLedger)||minFreshLedger<0||minFreshLedger>0xffffffff||
+     [before.sequence,result.latestLedger,after.sequence].some(value=>value<minFreshLedger)))
+   stop('The native Testnet deployment check moved backward. Nothing was sent.');
   requireNativeProgression(before,after,result.latestLedger);
  }else{
   requireCurrentLedger(result.latestLedger,before.sequence,ledgerAgreement);
@@ -163,7 +166,8 @@ function createOfficialReadRpc(fetchImpl=globalThis.fetch){
   return t.result;
  };
 }
-async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys,inspectNative,nativeDeployment=false){
+async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys,inspectNative,nativeDeploymentFloor){
+ const nativeDeployment=nativeDeploymentFloor!==undefined;
  const expected=assetContract??(StrKey.isValidEd25519PublicKey(assetIssuer)?new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET):null);
  if(!StrKey.isValidContract(round)||!expected||!exactTestnetAsset(expected,assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
     new Set(accounts).size!==accounts.length||accounts.some(a=>!StrKey.isValidEd25519PublicKey(a)))
@@ -178,7 +182,7 @@ async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetch
   const keys=[...new Set([...roundEvidenceKeys(params),...planningKeys])];
   const result=await rpc('getLedgerEntries',{keys,xdrFormat:'base64'});
   const after=nativeDeployment?await rpc('getLatestLedger',{}):undefined;
-  return checkedEntries({params,before,result,after,now:clock(),planningKeys,nativeDeployment});
+  return checkedEntries({params,before,result,after,now:clock(),planningKeys,nativeDeployment,minFreshLedger:nativeDeploymentFloor});
  }
  return readPinnedLedger({rpc,params,clock,inspectNative});
 }
@@ -212,9 +216,10 @@ function readOfficialPlanningEvidence(args,keys,deps){
  if(new Set(requested).size!==requested.length)stop('Duplicate local Testnet planning keys.');
  return readEvidence(args,deps,requested);
 }
-function readOfficialNativeDeploymentEvidence(args,keys,deps){
+function readOfficialNativeDeploymentEvidence(args,keys,{minFreshLedger=0,...deps}={}){
  if(!nativeTestnetAsset(args?.assetContract)||(args.assetIssuer!==undefined&&args.assetIssuer!=='')||
     !StrKey.isValidContract(args.round)||args.round===args.assetContract||
+    !Number.isSafeInteger(minFreshLedger)||minFreshLedger<0||minFreshLedger>0xffffffff||
     !Array.isArray(args.accounts)||args.accounts.length<1||args.accounts.length>20||
     new Set(args.accounts).size!==args.accounts.length||args.accounts.some(a=>!StrKey.isValidEd25519PublicKey(a))||!Array.isArray(keys)||keys.length!==args.accounts.length+1||
     !keys.every(k=>['account','configSetting'].includes(k?.type)))
@@ -225,6 +230,6 @@ function readOfficialNativeDeploymentEvidence(args,keys,deps){
  if(configuration.length!==1||configuration[0].configSetting.configSettingId.name!=='configSettingStateArchival'||
     new Set(requested).size!==requested.length||!expected.every(k=>requested.includes(k)))
   stop('Native deployment planning keys do not match all exact accounts and storage settings.');
- return readEvidence(args,deps,requested,undefined,true);
+ return readEvidence(args,deps,requested,undefined,minFreshLedger);
 }
 module.exports={readOfficialEvidence,readOfficialPlanningEvidence,readOfficialNativeInspection,readOfficialNativeDeploymentEvidence,checkedEntries,roundEvidenceKeys,createOfficialReadRpc,readPinnedLedger};

@@ -50,7 +50,7 @@ function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{tim
     let minFreshLedger=0;
     for(let attempt=1;attempt<=max;attempt++){
      try{
-      const proof=native?await readNativeDeployment(args,planningLedgerKeys(p)):await read(args);
+      const proof=native?await readNativeDeployment(args,planningLedgerKeys(p),{minFreshLedger}):await read(args);
       if(proof?.roundObservation!=='not-returned-by-live-ledger')
        stop('That deployment salt already resolves to a live contract. Never deploy over it.');
       if(native&&(!proof.planningRecord||proof.planningRecord.latestLedger!==proof.ledger||proof.ledger<minFreshLedger))
@@ -60,7 +60,7 @@ function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{tim
      }catch(error){
       if(!native||!(error instanceof NativeDeploymentLedgerDrift))throw error;
       if(!Number.isSafeInteger(error.latestObservedLedger)||error.latestObservedLedger<1||error.latestObservedLedger>0xffffffff||
-         error.latestObservedLedger<minFreshLedger)
+         error.latestObservedLedger<=minFreshLedger)
        stop('The native Testnet deployment check moved backward or returned an invalid ledger. Nothing was sent.');
       minFreshLedger=error.latestObservedLedger;
       if(attempt===max)stop('Stellar Testnet advanced during all three deployment checks. The draft is unchanged; check the same phase again. Nothing was sent.');

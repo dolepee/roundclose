@@ -77,6 +77,18 @@ test('only complete native forward evidence is restartable; malformed, wrong acc
   a.throws(()=>checkedEntries(x),e=>e instanceof OrganizerGateError&&!(e instanceof NativeDeploymentLedgerDrift));
  }
 });
+test('a second complete batch cannot mask a backward first observation with a still-newer terminal header',()=>{
+ const current=proof({forward:true});
+ a.throws(()=>checkedEntries({...current,minFreshLedger:112}),
+  e=>e instanceof NativeDeploymentLedgerDrift&&e.latestObservedLedger===113);
+ const end={...next,sequence:114,id:'fc'.repeat(32),closeTime:'2010'};
+ const bad={...proof(),minFreshLedger:113,now:2_011_000,after:end};
+ a.throws(()=>checkedEntries(bad),e=>e instanceof OrganizerGateError&&!(e instanceof NativeDeploymentLedgerDrift)&&/moved backward/.test(e.message));
+ a.throws(()=>checkedEntries({...bad,before:next}),e=>e instanceof OrganizerGateError&&
+  !(e instanceof NativeDeploymentLedgerDrift)&&/moved backward/.test(e.message));
+ a.throws(()=>checkedEntries({...bad,before:next,result:{...bad.result,latestLedger:113}}),
+  e=>e instanceof NativeDeploymentLedgerDrift&&e.latestObservedLedger===114);
+});
 test('native official deployment transport requests one exact batched read and checks its boundary without simulation or writes',async()=>{
  const methods=[];
  const args={round:params.round,assetContract:params.asset,accounts:params.accounts};
@@ -107,6 +119,7 @@ test('native organizer retries the full checked plan at a forward boundary, pres
   a.equal(e.ledger,ledger);a.equal(e.source,f.registry.sponsor);a.equal(e.round,f.registry.round);
   a.equal(e.poolBaseUnits,f.registry.pool);
   a.deepEqual(f.metrics(),metrics);
+  a.deepEqual(f.nativeDeployFloors(),[0,113]);
  }
  for(const [mode,error,metrics] of [
   ['native-deploy-forward-always',/all three deployment checks/,{chainReads:3,simulations:3,attempts:3}],
@@ -117,6 +130,7 @@ test('native organizer retries the full checked plan at a forward boundary, pres
   ['wrong-constructor',/exact unsigned/,{chainReads:1,simulations:1,attempts:1}],
  ]){
   const f=fixture(mode,{native:true});await a.rejects(f.run('deploy'),error,mode);a.deepEqual(f.metrics(),metrics);
+  if(mode==='native-deploy-forward-always')a.deepEqual(f.nativeDeployFloors(),[0,113,114]);
  }
  const rc=fixture();
  await rc.run('deploy');

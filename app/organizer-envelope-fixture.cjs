@@ -24,6 +24,7 @@ const receipt=new TransactionBuilder(new Account(sponsor,'100'),{fee:'1000',netw
  timebounds:{minTime:'0',maxTime:'1900000000'}}).addOperation(dOp).build();
 const deployHash=Buffer.from(receipt.hash()).toString('hex'),ledgerHash='fe'.repeat(32);
 let ledger=112,nativeDeployReads=0;
+const nativeDeployFloors=[];
 const u64=n=>nativeToScVal(n,{type:'u64'}), address=x=>new Address(x).toScVal();
 const insVal=state=>{
  const v={approvals:xdr.ScVal.scvU32(0),base_paid:xdr.ScVal.scvU32(0),closed:xdr.ScVal.scvBool(false),
@@ -108,8 +109,8 @@ const simulatedAuth=(host,mode)=>{
  const readers=createOfficialOrganizerReader(fixtureIssuer,{api,deployFeeCap:40_000_000n,wait:async()=>{},
   read:async({round:r,assetContract})=>{assert.equal(assetContract,native?asset:undefined);chainReads++;return snapshot(r,mode==='duplicate-deploy'?'live-pinned-instance':'not-returned-by-live-ledger');},
   readPlanning:async({round:r,assetContract},keys)=>{assert.equal(assetContract,native?asset:undefined);chainReads++;attempts++;return {...snapshot(r,'live-pinned-instance'),planningRecord:{latestLedger:ledger,entries:rows(keys)}};},
-  readNativeDeployment:async({round:r,assetContract},keys)=>{
-   assert.equal(assetContract,asset);assert(native);chainReads++;attempts++;nativeDeployReads++;
+  readNativeDeployment:async({round:r,assetContract},keys,{minFreshLedger})=>{
+   assert.equal(assetContract,asset);assert(native);chainReads++;attempts++;nativeDeployReads++;nativeDeployFloors.push(minFreshLedger);
    if(mode==='native-deploy-batch-forward-once'&&nativeDeployReads===1){
     ledger++;throw new NativeDeploymentLedgerDrift('Synthetic known forward ledger',ledger);
    }
@@ -121,7 +122,7 @@ const simulatedAuth=(host,mode)=>{
  const chain=attrs=>organizerRound(attrs,readers);
  return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain,nativeWalletSetup,nativeApprovalReadiness}),
   run:(phase,patch={})=>chain({input,phase,assetIssuer:fixtureIssuer,saltHex:salt,...(phase==='fund'?{deployHash}:{}),...patch}),
-  registry:{fields,asset,issuer:fixtureIssuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),mode:x=>{mode=x;},state};
+  registry:{fields,asset,issuer:fixtureIssuer,sponsor,salt,round,deployHash,pool:String(pool)},metrics:()=>({chainReads,simulations,attempts}),nativeDeployFloors:()=>[...nativeDeployFloors],mode:x=>{mode=x;},state};
 }
 if(require.main===module){
  const {app,registry,mode}=fixture(process.argv[2]==='--native'?'':process.argv[2],{native:process.argv[2]==='--native'});
