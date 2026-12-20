@@ -1,5 +1,5 @@
 'use strict';
-const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
+const {OrganizerGateError,TestnetLedgerDrift,NativeDeploymentLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {limits,assembleOrganizerEnvelope}=require('./organizer-envelope.cjs');
 const {Account,Address,Networks,TransactionBuilder,rpc,xdr}=require('@stellar/stellar-sdk');
 const {exactTestnetAsset}=require('./organizer-asset.cjs');
@@ -145,6 +145,14 @@ async function readPlanningLedger(api,p,proof,operation,{deployFeeCap=DEFAULT_DE
  }
  if(users.some(a=>!accounts[a].feeReady))stop('Budget at least 0.1 spendable test XLM for each organizer or recipient account.');
  const envelope=p.envelopeTerms?assembleOrganizerEnvelope({p,proof,operation,tx,simulation:res,fee,feeCap,now}):undefined;
+ // Only a complete, successful, bounded native deploy observation can
+ // request another snapshot. Other organizer modes keep their existing rules.
+ if(native&&p.phase==='deploy'){
+  if(![ledger?.latestLedger,res?.latestLedger].every(v=>Number.isSafeInteger(v)&&v>=proof.ledger&&v<=0xffffffff))
+   stop('Testnet returned an invalid deployment ledger. Nothing was sent.');
+  const newest=Math.max(ledger.latestLedger,res.latestLedger);
+  if(newest>proof.ledger)throw new NativeDeploymentLedgerDrift(drift,newest);
+ }
  // Only let forward drift request another snapshot once all definitive parallel refusal checks have passed.
  requireCurrentLedger(ledger.latestLedger,proof.ledger,drift);
  requireCurrentLedger(res.latestLedger,proof.ledger,simulationFailure);
