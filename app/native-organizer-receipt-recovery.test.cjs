@@ -1,42 +1,13 @@
 'use strict';
 const a=require('node:assert/strict');
 const {test}=require('node:test');
-const {Address,Keypair,Networks,StrKey,TransactionBuilder,hash,nativeToScVal,xdr}=require('@stellar/stellar-sdk');
+const {Keypair,Networks}=require('@stellar/stellar-sdk');
 const {fixture}=require('./organizer-envelope-fixture.cjs');
 const {recoverNativeOrganizerReceipt}=require('./native-organizer-receipt-recovery.cjs');
-const {NATIVE_TESTNET_SAC}=require('./organizer-asset.cjs');
-const outer=xdr.ExtensionPoint.v0;
-const address=v=>new Address(v).toScVal();
-function metadata(e,{failed=false,fee='700',wrongEffect=false}={}){
- const returned=e.phase==='deploy'?address(wrongEffect?NATIVE_TESTNET_SAC:e.round):nativeToScVal(BigInt(e.poolBaseUnits),{type:'u64'});
- const events=e.phase==='deploy'?[]:[new xdr.ContractEvent({ext:outer(),
-  contractId:new xdr.ContractId(StrKey.decodeContract(NATIVE_TESTNET_SAC)),type:xdr.ContractEventType.contract,
-  body:xdr.ContractEventBody.v0(new xdr.ContractEventV0({
-   topics:[xdr.ScVal.scvSymbol('transfer'),address(e.source),address(e.round),xdr.ScVal.scvString('native')],
-   data:nativeToScVal(BigInt(e.poolBaseUnits)-(wrongEffect?1n:0n),{type:'i128'}),
-  })),
- })];
- const op=xdr.OperationResult.opInner(xdr.OperationResultTr.invokeHostFunction(failed?
-  xdr.InvokeHostFunctionResult.invokeHostFunctionTrapped():xdr.InvokeHostFunctionResult.invokeHostFunctionSuccess(
-   hash(new xdr.InvokeHostFunctionSuccessPreImage({returnValue:returned,events}).toXDR()))));
- return {
-  resultXdr:new xdr.TransactionResult({feeCharged:xdr.Int64.fromString(fee),ext:xdr.TransactionResultExt.v0(),
-   result:failed?xdr.TransactionResultResult.txFailed([op]):xdr.TransactionResultResult.txSuccess([op]),
-  }).toXDR('base64'),
-  resultMetaXdr:xdr.TransactionMeta.v4(new xdr.TransactionMetaV4({
-   ext:outer(),txChangesBefore:[],txChangesAfter:[],events:[],diagnosticEvents:[],
-   operations:[new xdr.OperationMetaV2({ext:outer(),changes:[],events})],
-   sorobanMeta:new xdr.SorobanTransactionMetaV2({ext:xdr.SorobanTransactionMetaExt.v0(),returnValue:returned}),
-  })).toXDR('base64'),
- };
-}
+const {metadata,syntheticOrganizerReceipt}=require('./native-organizer-recovery-fixture.cjs');
 async function scenario(phase='deploy'){
  const key=Keypair.random(), f=fixture('',{native:true,sponsor:key.publicKey()}),p=await f.run(phase),e=p.unsignedEnvelope;
- const t=TransactionBuilder.fromXDR(e.xdr,Networks.TESTNET);t.sign(key);
- const valid={txHash:e.hash,status:'SUCCESS',feeBump:false,oldestLedger:e.ledger-5,latestLedger:e.ledger+4,
-  ledger:e.ledger+1,applicationOrder:1,createdAt:String(Date.parse(e.expires)/1000-2),
-  oldestLedgerCloseTime:String(Date.parse(e.expires)/1000-30),latestLedgerCloseTime:String(Date.parse(e.expires)/1000+15),
-  envelopeXdr:t.toXDR(),...metadata(e)};
+ const valid=syntheticOrganizerReceipt(e,key);
  const calls=[];
  let receipt=valid,network=Networks.TESTNET;
  const reader={getNetwork:async()=>{calls.push('network');return {passphrase:network};},

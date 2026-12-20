@@ -17,7 +17,10 @@ function wireTimestamp(raw){
  const seconds=Number(raw);
  if(Number.isSafeInteger(seconds))return seconds;
 }
-const stop=(message)=>{throw new OrganizerGateError(message);};
+class NativeOrganizerReceiptError extends OrganizerGateError{
+ constructor(code,message){super(message);this.name='NativeOrganizerReceiptError';this.code=code;}
+}
+const stop=(message,code='mismatch')=>{throw new NativeOrganizerReceiptError(code,message);};
 const mismatch=()=>stop('No exact native organizer result was verified. Check the original hash and do not start a replacement.');
 function canonical(Type,encoded){
  if(typeof encoded!=='string'||!encoded||encoded.length>1_000_000)throw Error();
@@ -41,10 +44,10 @@ async function recoverNativeOrganizerReceipt({envelope,feeCapStroops,expectedHas
  if(expectedHash!==p.hash||typeof reader?.getNetwork!=='function'||typeof reader?.getTransaction!=='function')
   mismatch();
  let network,receipt;
- try{network=await reader.getNetwork();}catch{stop('The Stellar Testnet receipt source is unavailable. Check the same hash again.');}
+ try{network=await reader.getNetwork();}catch{stop('The Stellar Testnet receipt source is unavailable. Check the same hash again.','rpc-unavailable');}
  if(network?.passphrase!==Networks.TESTNET)stop('This receipt lookup did not verify Stellar Testnet. Do not replace the original transaction.');
  try{receipt=await reader.getTransaction(expectedHash);}catch{
-  stop('The Stellar Testnet receipt read was unavailable. Check the same hash again.');
+  stop('The Stellar Testnet receipt read was unavailable. Check the same hash again.','rpc-unavailable');
  }
  const identity={hash:p.hash,phase:p.phase,round:p.round,organizer:p.source,network:'Stellar Testnet'};
  if(receipt?.txHash!==p.hash||!u32(receipt.oldestLedger)||!u32(receipt.latestLedger)||
@@ -85,4 +88,4 @@ async function recoverNativeOrganizerReceipt({envelope,feeCapStroops,expectedHas
  return Object.freeze({...identity,status:'receipt-confirmed',ledger:receipt.ledger,feeChargedStroops:fee,
   recheckSameHash:false,replacementAllowed:false,currentRoundVerified:false});
 }
-module.exports={recoverNativeOrganizerReceipt};
+module.exports={recoverNativeOrganizerReceipt,NativeOrganizerReceiptError};

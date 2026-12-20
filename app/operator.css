@@ -77,3 +77,6 @@
 .op-approval button, .op-approval label { min-height: 44px; }
 .op-approval input[type="checkbox"] { width: 1.15rem; min-height: 1.15rem; margin-inline-end: .5rem; }
 .op-approval :focus-visible { outline: 3px solid #385ba6; outline-offset: 3px; }
+
+.op-recovery { overflow-wrap: anywhere; }
+.op-recovery dd { min-width: 0; }
