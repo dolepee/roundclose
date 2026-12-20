@@ -86,6 +86,12 @@ test('timeout returns only the held tranche to the sponsor; cleared fixed claims
  a.deepEqual([refund.paid,refund.refunded,refund.remaining],[0n,3n*unit,6n*unit]);
  a.equal(payoutOperation(m,'claim_base',0).amount,6n*unit);
  m.ledger=150;a.equal(payoutOperation(m,'claim_base',0).status,'unsigned-operation-only');
+ const wait=fresh();
+ wait.ledger=150;
+ a.equal(payoutOperation(wait,'expire_dispute').status,'unsigned-operation-only');
+ wait.ledger=151;
+ a.throws(()=>payoutOperation(wait,'expire_dispute'),/does not allow/);
+
  m.ledger=151;a.throws(()=>payoutOperation(m,'claim_base',0),/does not allow/);
  const fixed=fake({ledger:150,seq:'101'});
  m.state.base_paid=1;m.state.total_paid=6n*unit;

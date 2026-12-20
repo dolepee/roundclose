@@ -121,7 +121,13 @@ A cleared recipient or an independent relay can preview the corresponding
 unsigned Testnet payout while the dispute stays held. After two matching votes,
 use the exact original award or fixed bonus offered by the desk. If no decision
 is reached at the cutoff, the desk can prepare the fixed refund of just the
-disputed award. Final close is not prepared in this desk.
+disputed award before the claim cutoff. Once all recipients' claim window is
+over, use **Final close** instead. It returns only the remaining committed units
+to the locked sponsor and records the round as closed even if no transfer was
+needed. If the sponsor cannot receive the exact asset, a positive refund cannot
+complete. Verify the final close and, if one was recorded separately, the
+earlier dispute refund with their own exact hashes. An earlier refund included
+in contract totals is not a second payment from the close transaction.
 
 Each unsigned preview uses the public, non-sponsor source account and simulates
 the exact action on the same checked ledger. Inspect the amount, recipient,

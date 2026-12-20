@@ -10,6 +10,7 @@ const {createOperatorHandler}=require('./operator-server.cjs');
 const {renderReview,renderReviewUnavailable,renderCustomReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
 const {preparePayout,checkPayoutReceipt}=require('./payout-proof.cjs');
+const {prepareClose,verifyClose}=require('./close-proof.cjs');
 const {parseChoice,renderPayout,unavailable:payoutUnavailable}=require('./payout-desk.cjs');
 const {prepareBallot,readBallotReceipt,ReviewError}=require('./reviewer-wallet.cjs');
 const file=path.resolve(__dirname,'../evidence',process.env.ROUND_PROOF_FILE||'issued-gate-01.json');
@@ -46,9 +47,11 @@ async function model({fresh=false}={}){
 
 const postPaths=new Set(['/review/assignment','/review/prepare','/review/receipt','/review/practice/prepare']);
 const CUSTOM_REVIEW=/^\/review\/round\/([a-f0-9]{32})(?:\/(assignment|prepare|receipt))?$/;
-const CUSTOM_PAYOUT=/^\/payouts\/round\/([a-f0-9]{32})(?:\/(prepare|receipt))?$/;
+const CUSTOM_PAYOUT=/^\/payouts\/round\/([a-f0-9]{32})(?:\/(prepare|receipt|close-prepare|close-receipt))?$/;
 const REVIEW_FIELDS=new Set(['reviewer','round','vote','hash','expected_hash']);
 const PAYOUT_FIELDS=new Set(['method','index','source','hash']);
+const CLOSE_PREPARE_FIELDS=new Set(['source']);
+const CLOSE_RECEIPT_FIELDS=new Set(['hash','expiry_hash']);
 const CUSTOM_REVIEW_TTL=60*60*1000, MAX_CUSTOM_REVIEWS=32;
 class BadForm extends Error{}
 async function form(req,allowed=REVIEW_FIELDS){
@@ -115,10 +118,46 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   if(payout){
    const path='/payouts/round/'+contextKey,action=payout[2];
    if((action&&req.method!=='POST')||(!action&&req.method!=='GET'))return html(405,payoutUnavailable());
-   let view;
+   let view,closeHashes;
    try {
     view=await readCustom();
     if(!action)return html(200,renderPayout(view,path));
+    if(action==='close-prepare'){
+     const f=await form(req,CLOSE_PREPARE_FIELDS);
+     if(!f.source)throw new BadForm();
+     const closeProof=await prepareClose(settlementApi,view,f.source);
+     if(contexts.get(contextKey)!==context||context.until<=Date.now())return html(404,payoutUnavailable());
+     return html(200,renderPayout(view,path,{closeProof}));
+    }
+    if(action==='close-receipt'){
+     const f=await form(req,CLOSE_RECEIPT_FIELDS);
+     const hash=(f.hash||'').toLowerCase(), earlierInput=f.expiry_hash||'';
+     const earlier=earlierInput.toLowerCase(), isHash=x=>/^[a-f0-9]{64}$/.test(x);
+     const earlierIssue=!earlier?'':!isHash(earlier)?'Enter 64 hexadecimal characters for the optional earlier refund hash.':
+      earlier===hash?'The optional earlier refund hash must be different from the final close hash.':'';
+     closeHashes={close:isHash(hash)?hash:'',earlier:earlierInput.slice(0,64),earlierIssue};
+     if(!closeHashes.close)throw new BadForm();
+     if((await settlementApi.getNetwork())?.passphrase!==Networks.TESTNET)return html(502,payoutUnavailable());
+     const meta=await settlementApi.getTransaction(hash);
+     let prior;
+     if(earlier&&!earlierIssue&&meta?.status==='SUCCESS'){
+      try{prior=await settlementApi.getTransaction(earlier);}catch{/* Optional receipt remains unverified. */}
+     }
+     view=undefined;
+     view=await readCustom();
+     if(meta?.status==='NOT_FOUND')return html(200,renderPayout(view,path,{closeHashes,notice:'No confirmed final close receipt yet. Check the same hash again; do not prepare another close just because a receipt is missing.'}));
+     const confirmed={hash,meta};
+     let closeReceipt=verifyClose(view,confirmed),notice;
+     if(earlier){
+      if(earlierIssue)notice='Final close is verified. The optional earlier refund hash was not checked.';
+      else if(!prior||prior.status==='NOT_FOUND')notice='Final close is verified. The optional earlier refund receipt is still unconfirmed.';
+      else{
+       try{closeReceipt=verifyClose(view,confirmed,{priorExpiry:{hash:earlier,meta:prior}});}
+       catch{notice='Final close is verified. The supplied earlier refund receipt did not match this round and close.';}
+      }
+     }
+     return html(200,renderPayout(view,path,{closeReceipt,closeHashes,notice}));
+    }
     const f=await form(req,PAYOUT_FIELDS), choice=parseChoice(f.method,f.index);
     if(action==='prepare'){
      if(!f.source||Object.hasOwn(f,'hash'))throw new BadForm();
@@ -138,7 +177,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
    }catch(e){
     if(!view||contexts.get(contextKey)!==context||context.until<=Date.now())return html(502,payoutUnavailable());
     // Never echo source inputs, uncertain provider text, or errors that could contain technical secrets.
-    return html(422,renderPayout(view,path,{notice:e instanceof BadForm?'Use the fields shown for this action. Nothing was sent.':
+    return html(422,renderPayout(view,path,{closeHashes,notice:e instanceof BadForm?'Use the fields shown for this action. Nothing was sent.':
      'That action or receipt could not be verified for this exact round. Check the inputs and current round before trying again. Nothing was sent.'}));
    }
   }

@@ -30,7 +30,7 @@ function expect(m, a, lane, i) {
 function payoutOperation(m, lane, i) {
  const a = scope(m), p = expect(m, a, lane, i), s = m.state;
  if (lane === 'expire_dispute'
-  ? s.closed || !a.pending || m.ledger <= m.policy.decision_end
+  ? s.closed || !a.pending || m.ledger <= m.policy.decision_end || m.ledger > m.policy.claim_end
   : !a.claimable || bit(lane === 'claim_base' ? s.base_paid : s.tranche_paid, i))
   stop('The current round does not allow that action');
  const op = new Contract(m.id).call(p.method, ...(p.index === undefined ? [] : [xdr.ScVal.scvU32(p.index)]));
@@ -82,8 +82,7 @@ module.exports = { payoutOperation, checkPayoutReceipt };
 // Requests to the injected API are read/simulate only. No signing or sending.
 const { rpc } = require('@stellar/stellar-sdk');
 const MAX_FEE_STROOPS = 1000000n; // 0.1 test XLM
-async function preparePayout(api, m, lane, i, source) {
- const op = payoutOperation(m, lane, i);
+async function prepareSettlement(api, m, op, source) {
  if (!StrKey.isValidEd25519PublicKey(source) || source === m.policy.sponsor)
   stop('Enter the public Testnet address of a recipient or independent relay, not the sponsor');
  if ((await api.getNetwork())?.passphrase !== Networks.TESTNET)
@@ -114,4 +113,5 @@ async function preparePayout(api, m, lane, i, source) {
  return {...op,source,fee,expires:new Date(Number(prepared.timeBounds.maxTime)*1000).toISOString(),
   hash:Buffer.from(prepared.hash()).toString('hex'),unsigned:prepared.toXDR()};
 }
-module.exports.preparePayout=preparePayout;
+module.exports.prepareSettlement=prepareSettlement;
+module.exports.preparePayout=(api,m,lane,i,source)=>prepareSettlement(api,m,payoutOperation(m,lane,i),source);
