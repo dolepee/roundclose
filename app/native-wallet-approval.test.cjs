@@ -149,3 +149,31 @@ test('concurrent clicks cannot open a second wallet approval',async()=>{
   a.equal((await started).kind,'signed-only-not-submitted');
   a.equal(t.count(),1);
 });
+
+test('wallet timeout keeps a different action locked until the old prompt actually settles',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=await make();
+  for(const providerRejects of [false,true]){
+    let settle;
+    const gate=controller(f,{respond:(x,n)=>n===1?new Promise((resolve,reject)=>{
+      settle=()=>providerRejects?reject(new Error('simulated wallet canceled the old prompt')):
+        resolve({signerAddress:f.key.publicKey(),signedTxXdr:signed(x,f.key)});
+    }):{signerAddress:f.key.publicKey(),signedTxXdr:signed(x,f.key)}});
+    const starts=gate.approval.approve(f.staged.deploy,options);
+    for(let i=0;i<15&&!settle;i++)await new Promise(resolve=>setImmediate(resolve));
+    a.equal(typeof settle,'function');
+    const timedOut=reject(starts,'wallet-timeout');
+    t.mock.timers.tick(45001);
+    await timedOut;
+    await reject(gate.approval.approve(f.staged.fund,options),'approval-in-progress');
+    a.deepEqual(gate.calls,[...beforeCalls,'wallet-approval']);
+    settle();
+    await new Promise(resolve=>setImmediate(resolve));
+    // Late approval never makes the previously timed-out promise successful.
+    a.deepEqual(gate.calls,[...beforeCalls,'wallet-approval']);
+    await reject(gate.approval.approve(f.staged.deploy,options),'already-requested');
+    const next=await gate.approval.approve(f.staged.fund,options);
+    a.equal(next.kind,'signed-only-not-submitted');
+    a.equal(gate.count(),2);
+  }
+});

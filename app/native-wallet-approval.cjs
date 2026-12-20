@@ -121,7 +121,7 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
  if(typeof readFreshHead!=='function'||typeof clock!=='function'||
     ['isConnected','getNetwork','getAddress','signTransaction'].some(k=>typeof wallet?.[k]!=='function'))
   throw new TypeError('Use explicit wallet and official Testnet head adapters.');
- let busy=false;
+ let busy=false,pendingWallet;
  const requested=new Set();
  const walletError='Varial could not confirm the selected Testnet organizer. Nothing was sent.';
  const ledgerError='A current official Stellar Testnet ledger could not be confirmed. Nothing was sent.';
@@ -134,7 +134,7 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
  }
  async function approve(raw,{confirmed=false,feeCapStroops}={}){
   if(confirmed!==true)stop('not-confirmed','Review the exact action and explicitly request wallet approval first.');
-  if(busy)stop('approval-in-progress','Wait for the current wallet approval. Nothing new was requested.');
+  if(busy||pendingWallet)stop('approval-in-progress','Wait for the current wallet approval. Nothing new was requested.');
   const payload=exactIntent(raw,feeCapStroops);
   if(requested.has(payload.hash))stop('already-requested','This exact request was already opened. Recheck the draft before a new approval.');
   if(requested.size>=128)stop('approval-limit','Restart this isolated approval session before requesting another transaction.');
@@ -148,8 +148,16 @@ function createOrganizerApproval({wallet,readFreshHead,clock=Date.now}={}){
    // Official Varial SDK signTransaction returns signed XDR only. Passing
    // networkPassphrase + address requests the exact reviewed Testnet signer.
    // This controller has no submission adapter and never calls any send API.
-   const r=await step(()=>wallet.signTransaction(payload.xdr,{networkPassphrase:Networks.TESTNET,address:payload.source}),
-     45000,'wallet-timeout','No wallet approval was confirmed. Nothing was sent.');
+   const request=Promise.resolve().then(()=>wallet.signTransaction(payload.xdr,{
+     networkPassphrase:Networks.TESTNET,address:payload.source,
+   }));
+   pendingWallet=request;
+   const clear=()=>{if(pendingWallet===request)pendingWallet=undefined;};
+   // Racing a timeout cannot cancel the wallet's existing prompt. Keep the
+   // approval gate locked until it actually settles, and discard a late result.
+   request.then(clear,clear);
+   const r=await step(()=>request,45000,'wallet-timeout',
+     'No wallet approval was confirmed. Close the outstanding wallet prompt before starting another action. Nothing was sent.');
    const signedXdr=checkedWalletResponse(r,payload);
    await active(payload.source);
    const after=checkedHead(await step(readFreshHead,5000,'ledger-unverified',ledgerError),payload,before,clock);
