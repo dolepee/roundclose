@@ -6,17 +6,11 @@
 const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
-const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
+const {checkedSettlementView}=require('./native-settlement-display.cjs');
 const {tokens}=require('./operator-model.cjs');
 const {NativeAttachError,nativeSettlementBinding,NATIVE_SETTLEMENT_LIMIT,isNativeSettlementFixtureReader}=require('./native-round-read.cjs');
 const ROUTE='/organizer/native-settlement';
 const LIMIT=NATIVE_SETTLEMENT_LIMIT;
-const HASH=/^[a-f0-9]{64}$/;
-const u32=n=>Number.isSafeInteger(n)&&n>0&&n<=0xffffffff;
-const max=(1n<<63n)-1n;
-const units=x=>typeof x==='string'&&/^(0|[1-9][0-9]{0,18})$/.test(x)&&BigInt(x)<=max;
-const decisions=new Set(['Pending','Approved','Rejected','Expired']);
-const methods=new Set(['claim_base','claim_tranche','expire_dispute','close']);
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const amount=x=>esc(tokens(BigInt(x)))+' fixture XLM';
 const headers={
@@ -38,48 +32,6 @@ const failures=new Map([
  ['ledger-drift',[422,'The fixture did not agree on one fresh pinned ledger.']],
 ]);
 
-function checkedView(bound,result){
- const p=result?.settlement,d=result?.decisionEvidence,t=p?.totals;
- if(result?.kind!=='native-settlement-fixture-adapter'||p?.kind!=='native-settlement-read-only'||
-    p.round!==bound.round||p.fundingReference?.hash!==bound.fund.hash||p.fundingReference.ledger!==bound.fund.ledger||
-    !Object.entries(NATIVE_TESTNET_XLM).every(([key,value])=>p.asset?.[key]===value)||
-    !u32(p.currentLedger)||p.currentLedger<bound.fund.ledger||!decisions.has(p.decision)||
-    d?.basis!=='pinned-contract-state'||d.state!==p.decision||
-    d.individualVoteReceiptsVerified!==false||d.voteOrderVerified!==false||
-    typeof p.closed!=='boolean'||typeof p.explicitExpiry!=='boolean'||
-    !t||t.funded!==bound.pool||!['funded','paid','refunded','remaining'].every(k=>units(t[k]))||
-    BigInt(t.paid)+BigInt(t.refunded)+BigInt(t.remaining)!==BigInt(t.funded)||
-    !Array.isArray(p.receipts)||p.receipts.length!==bound.refs.length)
-  throw Error('View did not receive a fully bound fixture proof.');
- const refs=new Map(bound.refs.map(r=>[r.hash,r.ledger]));
- let previous,paid=0n,refunded=0n,closed=false,expiry=false;
- const receipts=p.receipts.map(r=>{
-  if(!r||!HASH.test(r.hash??'')||refs.get(r.hash)!==r.ledger||r.ledger>p.currentLedger||
-     !u32(r.applicationOrder)||!u32(r.ledger)||!units(r.stroops)||!methods.has(r.method)||
-     (previous&&(r.ledger<previous.ledger||r.ledger===previous.ledger&&r.applicationOrder<=previous.applicationOrder))||closed)
-   throw Error('Fixture receipts do not bind to one complete verified history.');
-  refs.delete(r.hash);previous=r;
-  const n=BigInt(r.stroops), payout=r.method==='claim_base'||r.method==='claim_tranche';
-  if(payout){
-   if(!Number.isSafeInteger(r.index)||r.index<0||r.index>=bound.recipients.length||
-      r.destination!==bound.recipients[r.index]||n===0n)throw Error('Fixture payout labels did not bind.');
-   paid+=n;
-  }else{
-   if(r.index!==null||r.destination!==bound.source||r.method==='expire_dispute'&&(expiry||n===0n))
-    throw Error('Fixture refund labels did not bind.');
-   if(r.method==='close')closed=true;
-   else expiry=true;
-   refunded+=n;
-  }
-  return {hash:r.hash,ledger:r.ledger,order:r.applicationOrder,method:r.method,index:r.index,destination:r.destination,stroops:r.stroops};
- });
- const pending=p.decision==='Pending';
- if(refs.size||paid!==BigInt(t.paid)||refunded!==BigInt(t.refunded)||closed!==p.closed||expiry!==p.explicitExpiry||
-    closed&&(t.remaining!=='0'||pending)||pending&&(!units(bound.held)||BigInt(bound.held)>BigInt(t.remaining)))
-  throw Error('Fixture history and state did not reconcile for display.');
- return {round:p.round,ledger:p.currentLedger,closed,decision:p.decision,held:pending?bound.held:null,
-  totals:{funded:t.funded,paid:t.paid,refunded:t.refunded,remaining:t.remaining},receipts};
-}
 
 function row(r,decision){
  const name=r.method==='claim_base'?'Cleared payout':
@@ -162,7 +114,7 @@ async function startNativeSettlementFixtureDesk(reader,{port=0}={}){
   let raw;
   try{raw=await readPacket(req);}catch{return send(res,invalid[0],render({error:invalid[1]}));}
   try{
-   const bound=nativeSettlementBinding(raw),checked=checkedView(bound,await reader.reconcile(raw));
+   const bound=nativeSettlementBinding(raw),checked=checkedSettlementView(bound,await reader.reconcile(raw),'native-settlement-fixture-adapter');
    return send(res,200,render({checked}));
   }catch(error){
    const [status,message]=error instanceof NativeAttachError?failures.get(error.code)??unknown:unknown;

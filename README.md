@@ -64,3 +64,7 @@ See [Custom organizer handoff on Stellar Testnet](app/ORGANIZER-TESTNET-PLAN.md)
 for local opt-in planning, independently checked deployment and funding
 receipts, and how to verify a funded custom board. The implementation does
 not sign or submit transactions. The sample board is not custom-round proof.
+Native read-only settlement receipt verification is available through the
+organizer worksheet only with `ROUND_ENABLE_TESTNET_READS=1` and
+`ROUND_ENABLE_NATIVE_SETTLEMENT_READS=1`. It never submits a transaction.
+See the handoff guide.

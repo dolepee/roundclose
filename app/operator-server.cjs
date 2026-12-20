@@ -9,6 +9,8 @@ const {HANDOFF_LIMIT,publicHandoff,saveHandoff,reopenOrganizer}=require('./organ
 const { accounting } = require('./round-accounting.cjs');
 const { render } = require('./view.cjs');
 const { renderOrganizer } = require('./operator-view.cjs');
+const { NATIVE_LIVE_ROUTE,createNativeSettlementLiveDesk }=require('./native-settlement-live-desk.cjs');
+const { NATIVE_SETTLEMENT_LIMIT }=require('./native-round-read.cjs');
 
 const LIMIT = 16_384;
 const chainNames = new Set(['savedDraft','phase','assetIssuer','saltHex','deployHash','fundHash']);
@@ -39,11 +41,12 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
     require('./native-organizer-reopen.cjs').createNativeOrganizerReopen(readNativeReceipts):null;
+  const nativeLiveDesk=integrated&&nativeSettlement===true?createNativeSettlementLiveDesk():null;
   return async (req, res) => {
     if (!/^127\.0\.0\.1:[1-9]\d{0,4}$/.test(req.headers.host ?? ''))
       return send(res, 421, 'text/plain; charset=utf-8', 'Use the local 127.0.0.1 operator address.');
@@ -54,6 +57,28 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
       return send(res, 400, 'text/plain; charset=utf-8', 'Invalid origin.');
     const route = url.pathname;
     const nativeReceiptEnabled=Boolean(nativeReceiptDesk&&req.socket.remoteAddress==='127.0.0.1');
+    const nativeSettlementEnabled=Boolean(nativeLiveDesk&&req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort);
+    if(route===NATIVE_LIVE_ROUTE&&nativeLiveDesk){
+      if(!nativeSettlementEnabled)return send(res,421,'text/plain; charset=utf-8','Use the local 127.0.0.1 organizer address.');
+      let outcome;
+      if(req.method==='GET')outcome=nativeLiveDesk.form();
+      else if(req.method!=='POST')return send(res,405,'text/plain; charset=utf-8','Use the local receipt form.');
+      else{
+        if(req.headers.origin!==url.origin||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
+          return send(res,403,'text/plain; charset=utf-8','Use the same-origin local Testnet receipt form.');
+        if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))
+          return send(res,415,'text/plain; charset=utf-8','Submit a saved receipt packet from the local form.');
+        const limit=NATIVE_SETTLEMENT_LIMIT*3+64;
+        let values;
+        if(Number(req.headers['content-length'])>limit){req.resume();outcome=nativeLiveDesk.invalid();}
+        if(!outcome){
+          try{values=await readForm(req,new Set(['savedSettlementPacket']),limit);}
+          catch{outcome=nativeLiveDesk.invalid();}
+        }
+        if(!outcome)outcome=await nativeLiveDesk.check(values.savedSettlementPacket);
+      }
+      return send(res,outcome.status,'text/html; charset=utf-8',outcome.body);
+    }
     if (route === '/organizer/native-reopen' && nativeReceiptEnabled) {
       let outcome;
       if (req.method === 'GET') outcome=nativeReceiptDesk.form();
@@ -87,7 +112,7 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     }
     if (req.method === 'GET' && route === '/organizer') {
       const mode = url.searchParams.get('example') === '1' ? 'example' : '';
-      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated, nativeReceiptEnabled });
+      return organizerPage(res, 200, { data: mode ? sample : blank(), mode, integrated, nativeReceiptEnabled,nativeSettlementEnabled });
     }
     const chainEnabled=typeof executeChain==='function';
     if (req.method === 'POST' && ['/organizer/preview', '/organizer/reopen','/organizer/chain'].includes(route)) {
@@ -116,11 +141,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
               verifiedAttachment:true,organizerResume:saveHandoff(input,handoff),organizerSalt:handoff.saltHex,customReviewPath,
             }));
           }
-          return organizerPage(res,200,{...model,integrated,chainEnabled,handoff,chainResult:result});
+          return organizerPage(res,200,{...model,integrated,chainEnabled,nativeSettlementEnabled,handoff,chainResult:result});
         }catch(e){
           // Only checked public-shaped fields survive the response. Raw request data and RPC responses never do.
           const reason=e instanceof OrganizerGateError?e.message:'The exact Testnet evidence could not be verified. Review the current draft and receipts, then retry. Nothing was sent.';
-          return organizerPage(res,422,{...model,integrated,chainEnabled,handoff,chainError:reason});
+          return organizerPage(res,422,{...model,integrated,chainEnabled,nativeSettlementEnabled,handoff,chainError:reason});
         }
       }
       if (route === '/organizer/reopen') {
@@ -132,11 +157,11 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
         } catch {
           model = { data: blank(), draftError: 'The saved draft could not be read. Paste it again in the local form.' };
         }
-        return organizerPage(res, model.preview ? 200 : model.draftError ? 400 : 422, { ...model, integrated, chainEnabled });
+        return organizerPage(res, model.preview ? 200 : model.draftError ? 400 : 422, { ...model, integrated, chainEnabled,nativeSettlementEnabled });
       }
       try {
         const model = inspectDraft(await readForm(req));
-        return organizerPage(res, model.preview ? 200 : 422, { ...model, integrated, chainEnabled });
+        return organizerPage(res, model.preview ? 200 : 422, { ...model, integrated, chainEnabled,nativeSettlementEnabled });
       } catch (e) {
         return send(res, 400, 'text/plain; charset=utf-8', 'Draft could not be read. Paste it again in the local form.');
       }

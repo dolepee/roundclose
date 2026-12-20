@@ -1,7 +1,7 @@
 'use strict';
 
-// Hidden, read-only capability. Do not wire to a server, board or payout route
-// until native payout and close proof have passed integrated acceptance.
+// Read-only native evidence. The official settlement reader is explicitly
+// separate from the offline fixture reader, wallet and transaction routes.
 const {Account,Contract,Networks,TransactionBuilder,rpc,scValToNative,xdr}=require('@stellar/stellar-sdk');
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
@@ -15,6 +15,7 @@ const SCHEMA='roundclose/native-testnet-receipts/v1';
 const SETTLEMENT_SCHEMA='roundclose/native-testnet-settlement-references/v1';
 const MAX_SETTLEMENT_REFS=32, SETTLEMENT_READ_BATCH=4;
 const FIXTURE_SETTLEMENT=Symbol('fixture-settlement');
+const OFFICIAL_SETTLEMENT=Symbol('official-settlement');
 const LIMIT=DRAFT_LIMIT+1024;
 const NATIVE_SETTLEMENT_LIMIT=LIMIT+4096;
 const settlementFixtureReaders=new WeakSet();
@@ -112,11 +113,11 @@ function saveNativeSettlementReferences({nativeReceiptPacket,settlements}={}){
  },settlements:refs});
 }
 
-// Small public-data binding for the explicit offline rendering seam. The
+// Small public-data binding shared by the live and offline receipt views. The
 // reader still independently verifies every proof before rendering.
 function nativeSettlementBinding(raw){
  const {p,refs}=parseSettlementPacket(raw);
- return {round:deploymentId(p.sponsor,p.saltHex),source:p.sponsor,fund:p.fund,refs,pool:p.pool.toString(),
+ return {round:deploymentId(p.sponsor,p.saltHex),source:p.sponsor,deploy:p.deploy,fund:p.fund,refs,pool:p.pool.toString(),
   held:String(p.policy.baseline[p.policy.dispute]),contested:p.policy.dispute,recipients:[...p.policy.recipients]};
 }
 
@@ -292,11 +293,16 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
    if(!(error instanceof NativeSettlementEvidenceError))throw error;
    stop('settlement-'+error.code,'The submitted settlement receipts did not fully reconcile. No settlement history was verified.');
   }
-  return {kind:'native-settlement-fixture-adapter',settlement:proof,decisionEvidence:{
+  return {kind:permit===OFFICIAL_SETTLEMENT?'native-settlement-live-adapter':'native-settlement-fixture-adapter',settlement:proof,decisionEvidence:{
    state:proof.decision,basis:'pinned-contract-state',individualVoteReceiptsVerified:false,voteOrderVerified:false,
   }};
  }
- return permit===FIXTURE_SETTLEMENT?{reopen,reconcile}:{reopen};
+ return permit===FIXTURE_SETTLEMENT||permit===OFFICIAL_SETTLEMENT?{reopen,reconcile}:{reopen};
+}
+
+// No endpoint or transport is accepted from the live operator route.
+function createOfficialNativeSettlementReader(){
+ return Object.freeze({reconcile:createNativeReceiptReader({permit:OFFICIAL_SETTLEMENT}).reconcile});
 }
 
 // An offline integration seam only. All transports must be explicitly supplied
@@ -309,6 +315,6 @@ function createNativeSettlementFixtureReader({api,fetchImpl,read,clock,wait}={})
  settlementFixtureReaders.add(reader);
  return reader;
 }
-module.exports={createNativeReceiptReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
+module.exports={createNativeReceiptReader,createOfficialNativeSettlementReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
  createNativeSettlementFixtureReader,saveNativeSettlementReferences,nativeSettlementBinding,NATIVE_SETTLEMENT_LIMIT,
  isNativeSettlementFixtureReader:reader=>settlementFixtureReaders.has(reader)};
