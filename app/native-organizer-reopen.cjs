@@ -39,38 +39,46 @@ function checkedView(bound,result){
  return p;
 }
 
-function render({checked,error}={}){
+function render({checked,error,fixture=false,paired}={}){
+ const ledgerLabel=fixture?'Fixture ledger':'Testnet ledger',unit=fixture?'fixture XLM':'test XLM';
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<title>Native Testnet receipt check | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css"></head>'+
   '<body class="operator native-receipt-view"><a class="op-skip" href="#main">Skip to receipt check</a><header class="round-app-header">'+
-  '<a class="brand" href="/organizer"><span class="mark" aria-hidden="true">R</span>RoundClose</a><span class="network">Stellar Testnet / read only</span></header>'+
+  '<a class="brand" href="/organizer"><span class="mark" aria-hidden="true">R</span>RoundClose</a><span class="network">'+(fixture?'Synthetic Testnet fixture':'Stellar Testnet / read only')+'</span></header>'+
   '<main id="main"><h1>Reopen a native Testnet XLM round</h1><p class="lead">Check the saved deployment and funding receipts against the current round. This local view does not open the payout board.</p>'+
+  (fixture?'<p id="current-round-fixture">Isolated fixture. This page uses synthetic receipts and current state, not live Stellar Testnet.</p>':'')+
   (error?'<section class="op-errors" role="alert" aria-labelledby="receipt-unverified"><h2 id="receipt-unverified">Funding not verified</h2>'+
     '<p>'+escape(error)+'</p><p>No funded status or balance is shown. Nothing was signed or submitted.</p></section>':'')+
-  (checked?'<section class="op-notice native-receipt-summary" role="status" aria-labelledby="receipt-verified"><h2 id="receipt-verified">Native funding verified</h2>'+
-   '<p>Testnet ledger <strong>'+escape(checked.currentLedger)+'</strong> matched both saved receipts, the immutable policy and the contract’s grant accounting.</p>'+
-   '<dl class="op-lanes"><div><dt>Funded pool</dt><dd id="native-funded">'+escape(tokens(BigInt(checked.fundedStroops)))+' test XLM</dd></div>'+
-   '<div><dt>Remaining committed funds</dt><dd id="native-remaining">'+escape(tokens(BigInt(checked.remainingCommittedStroops)))+' test XLM</dd></div></dl>'+
+  (checked?'<section class="op-notice native-receipt-summary" role="status" aria-labelledby="receipt-verified"><h2 id="receipt-verified">'+(fixture?'Synthetic funding verified':'Native funding verified')+'</h2>'+
+   '<p>'+ledgerLabel+' <strong>'+escape(checked.currentLedger)+'</strong> matched both saved receipts, the immutable policy and the contract’s grant accounting.</p>'+
+   '<dl class="op-lanes"><div><dt>Funded pool</dt><dd id="native-funded">'+escape(tokens(BigInt(checked.fundedStroops)))+' '+unit+'</dd></div>'+
+   '<div><dt>Remaining committed funds</dt><dd id="native-remaining">'+escape(tokens(BigInt(checked.remainingCommittedStroops)))+' '+unit+'</dd></div></dl>'+
    '<p>Remaining funds are the pool less payouts and refunds recorded by the round. This is not a wallet or token contract balance, and it does not verify individual payouts.</p>'+
    '<dl class="native-receipt-details"><dt>Organizer</dt><dd><code>'+escape(checked.source)+'</code></dd><dt>Round</dt><dd><code>'+escape(checked.round)+'</code></dd>'+
    '<dt>Deployment receipt</dt><dd><code>'+escape(checked.deploy.hash)+'</code> · ledger '+escape(checked.deploy.ledger)+'</dd>'+
    '<dt>Funding receipt</dt><dd><code>'+escape(checked.fund.hash)+'</code> · ledger '+escape(checked.fund.ledger)+'</dd></dl></section>':'')+
-  '<form method="post" action="/organizer/native-reopen" class="op-form"><label for="savedNativeReceipts">Saved native receipt packet JSON</label>'+
+  (paired?'<form method="post" action="'+escape(paired.action)+'" class="op-form">'+
+   '<p id="phase-reference-help">Paste the two saved phase references from receipt recovery. Keep them private because they include your draft and recipient names. RoundClose checks both against one '+(fixture?'synthetic fixture ledger':'current Testnet ledger')+' before showing amounts. Do not paste signatures, wallet XDR or private keys.</p>'+
+   '<label for="deployReference">Verified deploy reference</label><textarea id="deployReference" name="deployReference" rows="4" required maxlength="'+paired.limit+'" autocomplete="off" spellcheck="false" aria-describedby="phase-reference-help"></textarea>'+
+   '<label for="fundReference">Verified funding reference</label><textarea id="fundReference" name="fundReference" rows="4" required maxlength="'+paired.limit+'" autocomplete="off" spellcheck="false" aria-describedby="phase-reference-help"></textarea>'+
+   '<button type="submit">Verify current round</button></form>':
+   '<form method="post" action="/organizer/native-reopen" class="op-form"><label for="savedNativeReceipts">Saved native receipt packet JSON</label>'+
   '<p id="native-receipt-help">Paste only the saved receipt packet, not a signing request or secret key. Its references are checked afresh each time. This page does not save or reprint the packet.</p>'+
   '<textarea id="savedNativeReceipts" name="savedNativeReceipts" rows="7" required maxlength="'+LIMIT+'" autocomplete="off" spellcheck="false" aria-describedby="native-receipt-help"></textarea>'+
-  '<button type="submit">Check saved receipts</button></form>'+
+  '<button type="submit">Check saved receipts</button></form>')+
   '<p>No signing, payout, close or ledger writes are available here. <a href="/organizer">Return to the draft worksheet</a>.</p></main></body></html>';
 }
-function createNativeOrganizerReopen(read){
- const failure=([status,error])=>({status,body:render({error})});
+function createNativeOrganizerReopen(read,{fixture=false,paired}={}){
+ const view=attrs=>render({...attrs,fixture,paired});
+ const failure=([status,error])=>({status,body:view({error})});
  return {
-  form:()=>({status:200,body:render()}),
-  invalid:()=>failure(failures['invalid-packet']),
+  form:()=>({status:200,body:view()}),
+  invalid:()=>failure(paired?[400,'Use distinct deploy and funding references for the same native Testnet round and grant policy. No evidence was read.']:failures['invalid-packet']),
   async check(raw){
    try{
     const expected=nativeReceiptBinding(raw);
     const checked=checkedView(expected,await read(raw));
-    return {status:200,body:render({checked})};
+    return {status:200,body:view({checked})};
    }catch(error){
     const known=error instanceof NativeAttachError&&Object.hasOwn(failures,error.code);
     return failure(known?failures[error.code]:fallback);

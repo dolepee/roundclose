@@ -7,6 +7,8 @@ const {FUND_FEE_CAP}=require('./organizer-readiness.cjs');
 const {exactIntent}=require('./native-wallet-approval.cjs');
 const {recoverNativeOrganizerReceipt,NativeOrganizerReceiptError}=require('./native-organizer-receipt-recovery.cjs');
 const {createOfficialReadRpc}=require('./organizer-testnet-evidence.cjs');
+const {createNativeReceiptReader}=require('./native-round-read.cjs');
+const {NATIVE_CURRENT_ROUND_ROUTE,saveNativePhaseReference}=require('./native-current-round-desk.cjs');
 const NATIVE_RECOVERY_ROUTE='/organizer/native-receipt-recovery';
 const NATIVE_RECOVERY_LIMIT=DRAFT_LIMIT+26_048;
 const SCHEMA='roundclose/native-organizer-receipt-checkpoint/v1';
@@ -51,7 +53,7 @@ const texts=Object.freeze({
  'receipt-failed':['Exact transaction failed','A receipt for this exact transaction reported failure. This does not authorize a replacement.'],
  'receipt-confirmed':['Exact transaction confirmed','The original transaction’s receipt matches. This does not verify the round’s current funding, grant terms, payouts or balance.'],
 });
-function render({fixture=false,result,problem,checkpoint}={}){
+function render({fixture=false,result,problem,checkpoint,phaseReference}={}){
  const resultText=result&&texts[result.status];
  const lookupMode=fixture?'Synthetic Testnet receipts':'Stellar Testnet receipt lookup';
  const actionName=result?.phase==='deploy'?'Deploy round':'Fund round';
@@ -78,9 +80,10 @@ function render({fixture=false,result,problem,checkpoint}={}){
     (result.ledger?'<dt>Receipt ledger</dt><dd>'+e(result.ledger)+'</dd>':'')+
     (result.feeChargedStroops?'<dt>Recorded network fee</dt><dd>'+e(tokens(BigInt(result.feeChargedStroops)))+' test XLM</dd>':'')+
     '</dl></section>':'')+
+  (phaseReference?'<details class="op-notice"><summary>Save the verified '+(result.phase==='deploy'?'deploy':'funding')+' reference</summary><label for="current-round-reference">Keep this private alongside the other phase reference. A saved receipt is not proof of the current round.</label><textarea id="current-round-reference" readonly rows="6" spellcheck="false">'+e(phaseReference)+'</textarea><p><a href="'+NATIVE_CURRENT_ROUND_ROUTE+'">Verify the current funded round</a>.</p></details>':'')+
   form+'<p><a href="/organizer">Return to organizer worksheet</a>. Returning does not resubmit a transaction.</p></main></body></html>';
 }
-function createNativeOrganizerRecoveryDesk({reader,deployFeeCap,fixture=false}={}){
+function createNativeOrganizerRecoveryDesk({reader,deployFeeCap,fixture=false,readCurrentRound}={}){
  if(typeof deployFeeCap!=='bigint'||deployFeeCap<=0n||typeof reader?.getNetwork!=='function'||typeof reader?.getTransaction!=='function')
   throw new TypeError('An explicit read-only Testnet receipt adapter and deploy cap are required.');
  const page=(status,model)=>({status,body:render({...model,fixture})});
@@ -96,7 +99,9 @@ function createNativeOrganizerRecoveryDesk({reader,deployFeeCap,fixture=false}={
    checking=true;
    try{
     const result=await recoverNativeOrganizerReceipt({envelope:bound.envelope,feeCapStroops:bound.cap,expectedHash:bound.expectedHash,reader});
-    return page(200,{result,checkpoint:result.recheckSameHash===true?bound.canonical:undefined});
+    const phaseReference=typeof readCurrentRound==='function'&&result.status==='receipt-confirmed'?
+     saveNativePhaseReference({checkpoint:JSON.parse(bound.canonical),result,fixture}):undefined;
+    return page(200,{result,phaseReference,checkpoint:result.recheckSameHash===true?bound.canonical:undefined});
    }catch(error){
     if(error instanceof NativeOrganizerReceiptError&&error.code==='rpc-unavailable')
      return page(503,{problem:['Receipt source unavailable','No result was verified. Check this same hash again; do not prepare a replacement.'],checkpoint:bound.canonical});
@@ -105,9 +110,14 @@ function createNativeOrganizerRecoveryDesk({reader,deployFeeCap,fixture=false}={
   },
  };
 }
-function createOfficialOrganizerRecoveryOptions(deployFeeCap,{fetchImpl=globalThis.fetch}={}){
+function createOfficialOrganizerRecoveryOptions(deployFeeCap,{fetchImpl,currentRound=false}={}){
+ // A receipt-only transport double cannot substitute for the native
+ // inspector's separate RPC adapter. The integrated fixture injects both.
+ if(currentRound&&fetchImpl!==undefined)
+  throw new TypeError('Use a complete offline current-round fixture, not a partial official transport override.');
  const read=createOfficialReadRpc(fetchImpl);
  return {deployFeeCap,reader:{getNetwork:()=>read('getNetwork',{}),
-  getTransaction:hash=>read('getTransaction',{hash,xdrFormat:'base64'})}};
+  getTransaction:hash=>read('getTransaction',{hash,xdrFormat:'base64'})},
+  ...(currentRound?{readCurrentRound:createNativeReceiptReader().reopen}:{})};
 }
 module.exports={NATIVE_RECOVERY_ROUTE,NATIVE_RECOVERY_LIMIT,createNativeOrganizerRecoveryDesk,createOfficialOrganizerRecoveryOptions};

@@ -9,6 +9,7 @@ const {deployFeeCapFromSetting}=require('./organizer-readiness.cjs');
 const {createOperatorHandler,isNativeWalletAsset}=require('./operator-server.cjs');
 const {NATIVE_LIVE_ROUTE}=require('./native-settlement-live-desk.cjs');
 const {NATIVE_RECOVERY_ROUTE,createOfficialOrganizerRecoveryOptions}=require('./native-organizer-recovery-desk.cjs');
+const {NATIVE_CURRENT_ROUND_ROUTE}=require('./native-current-round-desk.cjs');
 const {renderReview,renderReviewUnavailable,renderCustomReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
 const {preparePayout,checkPayoutReceipt}=require('./payout-proof.cjs');
@@ -92,7 +93,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const u=new URL(req.url,'http://localhost');
-  if(isNativeWalletAsset(u.pathname)||['/organizer','/organizer/guide','/organizer/preview','/organizer/reopen','/organizer/chain','/organizer/native-qa-approval.js','/organizer/native-qa-stellar.js','/organizer/native-qa-read',NATIVE_LIVE_ROUTE,NATIVE_RECOVERY_ROUTE,'/operator.css'].includes(u.pathname))return organizer(req,res);
+  if(isNativeWalletAsset(u.pathname)||['/organizer','/organizer/guide','/organizer/preview','/organizer/reopen','/organizer/chain','/organizer/native-qa-approval.js','/organizer/native-qa-stellar.js','/organizer/native-qa-read',NATIVE_LIVE_ROUTE,NATIVE_RECOVERY_ROUTE,NATIVE_CURRENT_ROUND_ROUTE,'/operator.css'].includes(u.pathname))return organizer(req,res);
   if(req.method==='GET'&&u.pathname==='/style.css'){res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});return res.end(css);}
   if(u.pathname==='/'&&req.method==='GET'){
    if(localOnly)return html(200,render(practice('reject-held').model,{example:true}));
@@ -241,7 +242,7 @@ if(require.main===module){
   draft=>organizerRound(draft,createOfficialOrganizerReader(draft.assetIssuer,{deployFeeCap})):undefined;
  const nativeSettlement=live&&process.env.ROUND_ENABLE_NATIVE_SETTLEMENT_READS==='1';
  const nativeOrganizerRecovery=handoff&&process.env.ROUND_ENABLE_NATIVE_RECEIPT_RECOVERY==='1'?
-  createOfficialOrganizerRecoveryOptions(deployFeeCap):undefined;
+  createOfficialOrganizerRecoveryOptions(deployFeeCap,{currentRound:process.env.ROUND_ENABLE_NATIVE_CURRENT_ROUND==='1'}):undefined;
  const nativeWalletSetup=handoff&&process.env.ROUND_ENABLE_NATIVE_WALLET_SETUP==='1';
  const nativeApprovalReadiness=nativeWalletSetup&&process.env.ROUND_ENABLE_NATIVE_APPROVAL_READ==='1'?
   require('./native-wallet-freshness.cjs').createNativeOrganizerReadiness():undefined;

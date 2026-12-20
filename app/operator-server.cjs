@@ -14,6 +14,7 @@ const { renderOrganizer, canRenderNativeWallet } = require('./operator-view.cjs'
 const { NATIVE_LIVE_ROUTE,createNativeSettlementLiveDesk }=require('./native-settlement-live-desk.cjs');
 const { NATIVE_SETTLEMENT_LIMIT }=require('./native-round-read.cjs');
 const {NATIVE_RECOVERY_ROUTE,NATIVE_RECOVERY_LIMIT,createNativeOrganizerRecoveryDesk}=require('./native-organizer-recovery-desk.cjs');
+const {NATIVE_CURRENT_ROUND_ROUTE,NATIVE_PHASE_REFERENCE_LIMIT,createNativeCurrentRoundDesk}=require('./native-current-round-desk.cjs');
 
 const LIMIT = 16_384;
 const WALLET_ASSETS=Object.freeze({
@@ -62,6 +63,8 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
   const nativeLiveDesk=integrated&&nativeSettlement===true?createNativeSettlementLiveDesk():null;
   const recovery=integrated&&typeof executeChain==='function'&&nativeOrganizerRecovery?
     createNativeOrganizerRecoveryDesk(nativeOrganizerRecovery):null;
+  const currentRound=recovery&&typeof nativeOrganizerRecovery.readCurrentRound==='function'?
+    createNativeCurrentRoundDesk({read:nativeOrganizerRecovery.readCurrentRound,fixture:nativeOrganizerRecovery.fixture===true}):null;
   const qa=integrated&&typeof nativeApprovalReadiness==='function'&&nativeApprovalQa?
     require('./native-organizer-approval-qa.cjs').createApprovalQa(nativeApprovalQa):null;
   return async (req, res) => {
@@ -78,7 +81,8 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
     const onLoopback=req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     const qaEnabled=Boolean(qa&&onLoopback);
     const nativeRecoveryEnabled=Boolean(recovery&&onLoopback);
-    const pageOpts={integrated,nativeWalletSetup:walletEnabled,qaEnabled,nativeRecoveryEnabled};
+    const nativeCurrentRoundEnabled=Boolean(currentRound&&onLoopback);
+    const pageOpts={integrated,nativeWalletSetup:walletEnabled,qaEnabled,nativeRecoveryEnabled,nativeCurrentRoundEnabled};
     const runApprovalRead=integrated&&typeof nativeApprovalReadiness==='function'&&
       req.socket.remoteAddress==='127.0.0.1'&&req.headers.host==='127.0.0.1:'+req.socket.localPort;
     if(['/organizer/native-qa-read','/organizer/native-qa-approval.js','/organizer/native-qa-stellar.js'].includes(route)){
@@ -96,10 +100,12 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
         return send(res,200,'application/json; charset=utf-8',JSON.stringify(await qa.observe(session)));
       }catch{return send(res,422,'application/json; charset=utf-8',JSON.stringify({kind:'qa-read-unavailable'}));}
     }
-    if(route===NATIVE_RECOVERY_ROUTE){
-      if(!nativeRecoveryEnabled)return send(res,404,'text/plain; charset=utf-8','Organizer receipt recovery is unavailable.');
+    if([NATIVE_RECOVERY_ROUTE,NATIVE_CURRENT_ROUND_ROUTE].includes(route)){
+      const paired=route===NATIVE_CURRENT_ROUND_ROUTE;
+      const desk=paired?(nativeCurrentRoundEnabled?currentRound:null):(nativeRecoveryEnabled?recovery:null);
+      if(!desk)return send(res,404,'text/plain; charset=utf-8','This organizer receipt check is unavailable.');
       let result;
-      if(req.method==='GET')result=recovery.form();
+      if(req.method==='GET')result=desk.form();
       else if(req.method!=='POST')return send(res,405,'text/plain; charset=utf-8','Use the local receipt recovery form.');
       else{
         if(req.headers.origin!==url.origin||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
@@ -107,9 +113,14 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
         if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']??''))
           return send(res,415,'text/plain; charset=utf-8','Use the local unsigned checkpoint form.');
         try{
-          const {checkpoint}=await readForm(req,new Set(['checkpoint']),NATIVE_RECOVERY_LIMIT*3+32);
-          result=await recovery.check(checkpoint);
-        }catch{result=recovery.invalid();}
+          if(paired){
+            const {deployReference,fundReference}=await readForm(req,new Set(['deployReference','fundReference']),NATIVE_PHASE_REFERENCE_LIMIT*6+64);
+            result=await desk.checkReferences(deployReference,fundReference);
+          }else{
+            const {checkpoint}=await readForm(req,new Set(['checkpoint']),NATIVE_RECOVERY_LIMIT*3+32);
+            result=await desk.check(checkpoint);
+          }
+        }catch{result=desk.invalid();}
       }
       return send(res,result.status,'text/html; charset=utf-8',result.body);
     }
