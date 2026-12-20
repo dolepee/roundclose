@@ -59,7 +59,11 @@ and entered receipt references, not verification or signing material; keep
 it private because it includes draft labels. Pasting it under **Reopen saved
 draft or organizer handoff** does not call Stellar. Run the selected phase
 again to recheck. The custom board is a one-time checked view, not a stored
-round. **Default payout board** goes elsewhere. Use **Return to this
+round. **Default payout board** goes elsewhere. **Review this exact round**
+uses a temporary link in this running local preview, kept in memory for up to
+one hour. Every review request rechecks both receipts and the current funded
+state. It never falls back to the default round. Recheck step 3 to renew a link
+if it expires or the server restarts. Use **Return to this
 organizer handoff** while you are on the checked custom board, or paste its
 saved JSON in the worksheet and reverify both receipts later.
 

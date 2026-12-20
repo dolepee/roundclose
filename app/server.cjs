@@ -1,12 +1,13 @@
 'use strict';
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+const {randomBytes}=require('node:crypto');
 const {rpc,Networks,TransactionBuilder,Contract,Asset,scValToNative}=require('@stellar/stellar-sdk');
 const {render,renderUnavailable}=require('./view.cjs');
 const {organizerRound}=require('./organizer-round.cjs');
 const {createOfficialOrganizerReader}=require('./organizer-round-reader.cjs');
 const {deployFeeCapFromSetting}=require('./organizer-readiness.cjs');
 const {createOperatorHandler}=require('./operator-server.cjs');
-const {renderReview,renderReviewUnavailable,account,ballot}=require('./reviewer.cjs');
+const {renderReview,renderReviewUnavailable,renderCustomReviewUnavailable,account,ballot}=require('./reviewer.cjs');
 const {practice}=require('./reviewer-practice.cjs');
 const {prepareBallot,readBallotReceipt,ReviewError}=require('./reviewer-wallet.cjs');
 const file=path.resolve(__dirname,'../evidence',process.env.ROUND_PROOF_FILE||'issued-gate-01.json');
@@ -42,6 +43,8 @@ async function model({fresh=false}={}){
 }
 
 const postPaths=new Set(['/review/assignment','/review/prepare','/review/receipt','/review/practice/prepare']);
+const CUSTOM_REVIEW=/^\/review\/round\/([a-f0-9]{32})(?:\/(assignment|prepare|receipt))?$/;
+const CUSTOM_REVIEW_TTL=60*60*1000, MAX_CUSTOM_REVIEWS=32;
 class BadForm extends Error{}
 async function form(req){
  if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw new BadForm();
@@ -59,7 +62,17 @@ async function form(req){
 }
 
 function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain}={}){
- const organizer=createOperatorHandler({integrated:true,executeChain:organizerChain});
+ // Expiring, process-local handle only. Never let the browser supply the verification proof to a reviewer route.
+ const contexts=new Map();
+ const register=typeof organizerChain==='function'&&!localOnly?(proof,result)=>{
+  const stamp=Date.now();
+  for(const [key,value] of contexts)if(value.until<=stamp)contexts.delete(key);
+  if(contexts.size>=MAX_CUSTOM_REVIEWS)contexts.delete(contexts.keys().next().value);
+  const key=randomBytes(16).toString('hex');
+  contexts.set(key,{proof,round:result.id,sponsor:result.policy.sponsor,asset:result.asset.sac,until:stamp+CUSTOM_REVIEW_TTL});
+  return '/review/round/'+key;
+ }:undefined;
+ const organizer=createOperatorHandler({integrated:true,executeChain:organizerChain,registerVerifiedReview:register});
  return http.createServer(async(req,res)=>{
   const html=(status,body)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(body);};
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -77,14 +90,31 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
    const p=practice(u.searchParams.get('phase'),u.searchParams.get('case')==='assigned');
    return html(200,renderReview(p.model,{...p,sample:true,localOnly}));
   }
-  if(req.method==='GET'&&u.pathname==='/review'){
-   if(localOnly){res.writeHead(302,{Location:'/review/practice'});return res.end();}
-   try{return html(200,renderReview(await readModel()));}catch{return html(502,renderReviewUnavailable());}
+  const custom=CUSTOM_REVIEW.exec(u.pathname);
+  const customPath=custom?'/review/round/'+custom[1]:undefined;
+  const context=custom?contexts.get(custom[1]):undefined;
+  const route=custom?.[2]?'/review/'+custom[2]:u.pathname;
+  if(custom&&(localOnly||!context||context.until<=Date.now())){
+   if(context)contexts.delete(custom[1]);
+   return html(localOnly?403:404,renderCustomReviewUnavailable(customPath));
   }
-  if(localOnly&&['/review/assignment','/review/prepare','/review/receipt'].includes(u.pathname)){
+  const readReviewModel=custom?async()=>{
+   if(contexts.get(custom[1])!==context||context.until<=Date.now())throw Error('Review context expired');
+   const checked=await organizerChain(context.proof);
+   if(checked.id!==context.round||checked.policy?.sponsor!==context.sponsor||
+    checked.asset?.sac!==context.asset||checked.state?.funded!==true)throw Error('Custom round changed');
+   return checked;
+  }:readModel;
+  const review=(data,opts)=>renderReview(data,{...opts,customReviewPath:customPath});
+  const unavailable=()=>custom?renderCustomReviewUnavailable(customPath):renderReviewUnavailable();
+  if(req.method==='GET'&&(u.pathname==='/review'||custom&&!custom[2])){
+   if(localOnly){res.writeHead(302,{Location:'/review/practice'});return res.end();}
+   try{return html(200,review(await readReviewModel()));}catch{return html(502,unavailable());}
+  }
+  if(localOnly&&['/review/assignment','/review/prepare','/review/receipt'].includes(route)){
    res.writeHead(403);return res.end('Use reviewer practice in the local preview. No vote was prepared.');
   }
-  if(!postPaths.has(u.pathname)){
+  if(!postPaths.has(route)){
    res.writeHead(req.method==='GET'?404:405);return res.end('Not found');
   }
   if(req.method!=='POST'){res.setHeader('Allow','POST');res.writeHead(405);return res.end('POST required');}
@@ -99,26 +129,25 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   }
   let view;
   const address=account(f.reviewer)?f.reviewer:'';
-  const route=u.pathname;
   try{
-   view=await readModel({fresh:true});
+   view=await readReviewModel({fresh:true});
    const assigned=address&&view.policy?.reviewers?.includes(address);
-   if(!assigned) return html(400,renderReview(view,{error:'Enter a public Stellar wallet address assigned to this dispute.',errorField:'reviewer'}));
-   if(route==='/review/assignment')return html(200,renderReview(view,{address}));
-   if(f.round!==view.id)return html(409,renderReview(view,{address,error:'The selected round is not current. Reopen the assigned dispute before continuing.'}));
-   if(route==='/review/prepare')return html(200,renderReview(view,{address,ballotProof:await prepare(view,address,f.vote)}));
+   if(!assigned) return html(400,review(view,{error:'Enter a public Stellar wallet address assigned to this dispute.',errorField:'reviewer'}));
+   if(route==='/review/assignment')return html(200,review(view,{address}));
+   if(f.round!==view.id)return html(409,review(view,{address,error:'The selected round is not current. Reopen the assigned dispute before continuing.'}));
+   if(route==='/review/prepare')return html(200,review(view,{address,ballotProof:await prepare(view,address,f.vote)}));
    if(route==='/review/receipt'){
     const exactHash=(f.hash||'').toLowerCase(), expected=(f.expected_hash||'').toLowerCase();
     if(expected&&(!/^[a-f0-9]{64}$/.test(expected)||expected!==exactHash)){
-     return html(400,renderReview(view,{address,error:'This hash does not match the prepared vote. No receipt was looked up.',errorField:'receipt'}));
+     return html(400,review(view,{address,error:'This hash does not match the prepared vote. No receipt was looked up.',errorField:'receipt'}));
     }
-    const found=await receipt(readModel,address,exactHash);
-    if(found.model.id!==f.round)return html(409,renderReview(found.model,{address,error:'The round changed while checking the receipt. Reopen the assigned dispute.'}));
-    return html(200,renderReview(found.model,{address,receipt:found.receipt,receiptHash:exactHash,expectedHash:expected}));
+    const found=await receipt(readReviewModel,address,exactHash);
+    if(found.model.id!==f.round)return html(409,review(found.model,{address,error:'The round changed while checking the receipt. Reopen the assigned dispute.'}));
+    return html(200,review(found.model,{address,receipt:found.receipt,receiptHash:exactHash,expectedHash:expected}));
    }
   }catch(e){
-   if(view&&e instanceof ReviewError)return html(400,renderReview(view,{address,error:e.message,errorField:route==='/review/receipt'?'receipt':''}));
-   return html(502,renderReviewUnavailable());
+   if(view&&e instanceof ReviewError)return html(400,review(view,{address,error:e.message,errorField:route==='/review/receipt'?'receipt':''}));
+   return html(502,unavailable());
   }
  });
 }

@@ -1,6 +1,13 @@
 # Reviewer desk
 
-The payout board links to `/review`. Use an assigned **public** Stellar Testnet reviewer address. Opening the dispute is not authorization. The round’s immutable reviewer set, live ledger and vote masks determine whether a decision can be prepared.
+On the default payout board, **Reviewer desk** opens the configured default
+round. On a newly verified custom board, use **Review this exact round** for
+the organizer's round. Its local link expires after at most one hour and
+requires rechecking both receipts and the live funded state on every request.
+If it expires, reopen the saved organizer handoff and recheck step 3. A custom
+link cannot open the default round or the fictional practice round instead.
+
+Use an assigned **public** Stellar Testnet reviewer address. Opening the dispute is not authorization. The round’s immutable reviewer set, live ledger and vote masks determine whether a decision can be prepared.
 
 1. Select **Approve this award** or **Reject this award**, then **Review exact vote**. The reviewed action has one named method, one matching reviewer argument, an exact round, a Testnet fingerprint, a fee cap and a short time bound. Only a fresh Testnet simulation can produce the unsigned request.
 2. The preview does not take secrets, use a wallet automatically, sign or broadcast. The reviewer can take the unsigned request to an ordinary Stellar Testnet wallet, verify every displayed field and leave automatic submission off. An authorized Testnet submitter must independently verify the signed contents before submitting it. The standalone desk itself does not ingest signed envelopes.
