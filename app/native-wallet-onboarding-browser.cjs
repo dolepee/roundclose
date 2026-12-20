@@ -117,7 +117,7 @@ async function main(){
     a.equal(await p.locator('.op-wallet-panel, script').count(),0);
     await p.goto(base+'/organizer?example=1');
     a.equal(await p.locator('.op-wallet-panel, script').count(),0);
-    a.deepEqual(f.metrics(),{chainReads:6,simulations:6,attempts:3});
+    a.deepEqual(f.metrics(),{chainReads:6,simulations:6,attempts:6});
     console.log(JSON.stringify({browser:browser.version(),validAndNegativeBrowserScenarios:passed,additionalIsolationCases:2,
       viewportWidths:[320,390,1440],fixtureOnlyUnsignedPreviews:6,realWalletRequests:0,signed:0,submitted:0}));
   }finally{

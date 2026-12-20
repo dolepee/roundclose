@@ -39,7 +39,7 @@ test('native organizer derives only the canonical Testnet SAC without issuer and
    a.deepEqual(transfer.args.map(scValToNative),[r.sponsor,r.round,9000000n]);
   }
  }
- a.deepEqual(f.metrics(),{chainReads:2,simulations:2,attempts:1});
+ a.deepEqual(f.metrics(),{chainReads:2,simulations:2,attempts:2});
 });
 
 test('native pool and network fees share the post-reserve budget; injected negative controls cannot export',async()=>{

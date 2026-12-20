@@ -4,6 +4,7 @@ const {Account,Address,Asset,Contract,Networks,StrKey,TransactionBuilder,Soroban
 const {createApp}=require('./server.cjs');
 const {inspectDraft,plannerInput}=require('./operator-model.cjs');
 const {organizerRound}=require('./organizer-round.cjs');
+const {NativeDeploymentLedgerDrift}=require('./organizer-gate-error.cjs');
 const {createOfficialOrganizerReader}=require('./organizer-round-reader.cjs');
 const {deploymentId,deploymentOperation,normalizePolicy,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
 const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
@@ -21,7 +22,8 @@ const {policy}=inspectDraft(fields).preview,input=plannerInput(fields);
 const dOp=deploymentOperation(normalizePolicy(policy),salt), gFn=dOp.body.invokeHostFunctionOp.hostFunction;
 const receipt=new TransactionBuilder(new Account(sponsor,'100'),{fee:'1000',networkPassphrase:Networks.TESTNET,
  timebounds:{minTime:'0',maxTime:'1900000000'}}).addOperation(dOp).build();
-const deployHash=Buffer.from(receipt.hash()).toString('hex'),ledgerHash='fe'.repeat(32),ledger=112;
+const deployHash=Buffer.from(receipt.hash()).toString('hex'),ledgerHash='fe'.repeat(32);
+let ledger=112,nativeDeployReads=0;
 const u64=n=>nativeToScVal(n,{type:'u64'}), address=x=>new Address(x).toScVal();
 const insVal=state=>{
  const v={approvals:xdr.ScVal.scvU32(0),base_paid:xdr.ScVal.scvU32(0),closed:xdr.ScVal.scvBool(false),
@@ -95,7 +97,10 @@ const simulatedAuth=(host,mode)=>{
    if(mode==='simulation-denied')return {latestLedger:ledger,error:'simulated refusal'};
    const auth=simulatedAuth(host,mode);
    const retval=deploy?address(mode==='wrong-deploy-return'?c(55):round):u64(mode==='wrong-fund-return'?pool+1n:pool);
-   return {_parsed:true,id:'synthetic',events:[],minResourceFee:fee,latestLedger:mode==='stale'?ledger+1:ledger,
+   const forward=mode==='stale'||(deploy&&(mode==='native-deploy-forward-always'||
+     mode==='native-deploy-forward-then-backward'||(mode==='native-deploy-forward-once'&&simulations===1)));
+   const reported=mode==='native-deploy-invalid-ledger'?0x100000001:forward?ledger+1:ledger;
+   return {_parsed:true,id:'synthetic',events:[],minResourceFee:fee,latestLedger:reported,
     transactionData:new SorobanDataBuilder().setResourceFee(BigInt(mode==='unexpected-assembled-fee'?'1':fee)),
     result:{retval,auth},...(mode==='restore'?{restorePreamble:{}}:{})};
   },
@@ -103,6 +108,15 @@ const simulatedAuth=(host,mode)=>{
  const readers=createOfficialOrganizerReader(fixtureIssuer,{api,deployFeeCap:40_000_000n,wait:async()=>{},
   read:async({round:r,assetContract})=>{assert.equal(assetContract,native?asset:undefined);chainReads++;return snapshot(r,mode==='duplicate-deploy'?'live-pinned-instance':'not-returned-by-live-ledger');},
   readPlanning:async({round:r,assetContract},keys)=>{assert.equal(assetContract,native?asset:undefined);chainReads++;attempts++;return {...snapshot(r,'live-pinned-instance'),planningRecord:{latestLedger:ledger,entries:rows(keys)}};},
+  readNativeDeployment:async({round:r,assetContract},keys)=>{
+   assert.equal(assetContract,asset);assert(native);chainReads++;attempts++;nativeDeployReads++;
+   if(mode==='native-deploy-batch-forward-once'&&nativeDeployReads===1){
+    ledger++;throw new NativeDeploymentLedgerDrift('Synthetic known forward ledger',ledger);
+   }
+   if(nativeDeployReads>1&&['native-deploy-forward-once','native-deploy-forward-always'].includes(mode))ledger++;
+   return {...snapshot(r,mode==='duplicate-deploy'?'live-pinned-instance':'not-returned-by-live-ledger'),
+    planningRecord:{latestLedger:ledger,entries:rows(keys)}};
+  },
  });
  const chain=attrs=>organizerRound(attrs,readers);
  return {app:createApp({readModel:()=>assert.fail('No default or external chain reader'),organizerChain:chain,nativeWalletSetup,nativeApprovalReadiness}),

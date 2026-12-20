@@ -1,17 +1,17 @@
 
 'use strict';
-const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
+const {OrganizerGateError,TestnetLedgerDrift,NativeDeploymentLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {Account,Contract,Networks,TransactionBuilder,rpc,scValToNative}=require('@stellar/stellar-sdk');
 const {readPlanningLedger,planningLedgerKeys}=require('./organizer-readiness.cjs');
-const {readOfficialEvidence,readOfficialPlanningEvidence}=require('./organizer-testnet-evidence.cjs');
+const {readOfficialEvidence,readOfficialPlanningEvidence,readOfficialNativeDeploymentEvidence}=require('./organizer-testnet-evidence.cjs');
 
 const ROOT='https://soroban-testnet.stellar.org';
-const FUND_READ_ATTEMPTS=4;
+const FUND_READ_ATTEMPTS=4,NATIVE_DEPLOY_READ_ATTEMPTS=3;
 const stop=msg=>{throw new OrganizerGateError(msg);};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const {nativeTestnetAsset}=require('./organizer-asset.cjs');
 function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{timeout:8000}),read=readOfficialEvidence,
- readPlanning=readOfficialPlanningEvidence,wait=sleep,deployFeeCap}={}){
+ readPlanning=readOfficialPlanningEvidence,readNativeDeployment=readOfficialNativeDeploymentEvidence,wait=sleep,deployFeeCap}={}){
  async function inspect({round,sponsor,proof,account}){
   if(proof?.network!==Networks.TESTNET||proof?.roundObservation!=='live-pinned-instance'||
      !proof?.observedAccounts?.some(a=>a.account===sponsor&&a.active===true))
@@ -45,11 +45,28 @@ function createOfficialOrganizerReader(assetIssuer,{api=new rpc.Server(ROOT,{tim
    if(!operation)stop('The exact unsigned operation is missing.');
    const accounts=[...new Set([p.sponsor,...p.recipients,...p.reviewers])],args={round:p.round,assetIssuer,accounts,...(nativeTestnetAsset(p.asset)?{assetContract:p.asset}:{})};
    if(p.phase==='deploy'){
-    const proof=await read(args);
-    if(proof.roundObservation!=='not-returned-by-live-ledger')
-     stop('That deployment salt already resolves to a live contract. Never deploy over it.');
-    const snapshot=await readPlanningLedger(api,p,proof,operation,{deployFeeCap});
-    return {...snapshot,deploymentSlot:{salt:p.saltHex,source:p.sponsor,contract:p.round,available:true}};
+    const native=nativeTestnetAsset(p.asset);
+    const max=native?NATIVE_DEPLOY_READ_ATTEMPTS:1;
+    let minFreshLedger=0;
+    for(let attempt=1;attempt<=max;attempt++){
+     try{
+      const proof=native?await readNativeDeployment(args,planningLedgerKeys(p)):await read(args);
+      if(proof?.roundObservation!=='not-returned-by-live-ledger')
+       stop('That deployment salt already resolves to a live contract. Never deploy over it.');
+      if(native&&(!proof.planningRecord||proof.planningRecord.latestLedger!==proof.ledger||proof.ledger<minFreshLedger))
+       stop('The complete native Testnet deployment snapshot did not agree with the current ledger. Nothing was sent.');
+      const snapshot=await readPlanningLedger(api,p,proof,operation,{deployFeeCap});
+      return {...snapshot,deploymentSlot:{salt:p.saltHex,source:p.sponsor,contract:p.round,available:true}};
+     }catch(error){
+      if(!native||!(error instanceof NativeDeploymentLedgerDrift))throw error;
+      if(!Number.isSafeInteger(error.latestObservedLedger)||error.latestObservedLedger<1||error.latestObservedLedger>0xffffffff||
+         error.latestObservedLedger<minFreshLedger)
+       stop('The native Testnet deployment check moved backward or returned an invalid ledger. Nothing was sent.');
+      minFreshLedger=error.latestObservedLedger;
+      if(attempt===max)stop('Stellar Testnet advanced during all three deployment checks. The draft is unchanged; check the same phase again. Nothing was sent.');
+      await wait(100+attempt*73);
+     }
+    }
    }
    if(p.phase!=='fund'||!deploy)stop('Funding requires the exact verified deployment receipt.');
    for(let attempt=1;attempt<=FUND_READ_ATTEMPTS;attempt++){

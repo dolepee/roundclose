@@ -46,6 +46,9 @@ the entire pool and fees in spendable test XLM after reserves and liabilities.
 1. **Check unsigned deployment.** Enter and keep one 32-byte deploy salt.
    Deployment itself does not transfer pool funds or pay grants, but a
    submitted transaction can incur a network fee. The preview charges nothing.
+   If a ledger closes mid-check, RoundClose retries a complete, valid forward
+   Testnet observation up to twice with the same draft and salt. It does not
+   retry missing or invalid records, an occupied slot, or a fee-cap refusal.
 2. **Verify deployment and check unsigned funding.** This requires a separate,
    already confirmed deployment receipt for the exact draft and salt. The
    funding check only simulates the exact account, round and amount.

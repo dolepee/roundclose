@@ -1,5 +1,5 @@
 'use strict';
-const {OrganizerGateError,requireCurrentLedger}=require('./organizer-gate-error.cjs');
+const {OrganizerGateError,NativeDeploymentLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {createHash}=require('node:crypto');
 const {Address,Asset,Networks,StrKey,xdr}=require('@stellar/stellar-sdk');
 const {exactTestnetAsset,nativeTestnetAsset}=require('./organizer-asset.cjs');
@@ -53,15 +53,17 @@ function requireFreshHeader(before,after,now){
  if(before.id!==after.id||String(before.closeTime)!==String(after.closeTime)||before.protocolVersion!==after.protocolVersion)
   stop(ledgerAgreement);
 }
-function checkedEntries({params,before,result,after,now,planningKeys,nativeSettlement=false}){
+function checkedEntries({params,before,result,after,now,planningKeys,nativeSettlement=false,nativeDeployment=false}){
  const {round,asset,accounts,wasmHash}=params;
  const planning=planningKeys!==undefined;
+ const strictNative=nativeSettlement||nativeDeployment;
  requireFreshHeader(before,undefined,now);
  if(!Array.isArray(result?.entries))stop(ledgerAgreement);
- if(nativeSettlement){
+ if(strictNative){
   requireNativeHeader(before,now);
   requireNativeHeader(after,now);
-  if(planning||!uint32Positive(result.latestLedger))stop(ledgerAgreement);
+  if((nativeSettlement&&planning)||(nativeDeployment&&(!planning||nativeSettlement))||
+     !uint32Positive(result.latestLedger))stop(ledgerAgreement);
   requireNativeProgression(before,after,result.latestLedger);
  }else{
   requireCurrentLedger(result.latestLedger,before.sequence,ledgerAgreement);
@@ -69,7 +71,7 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
  }
  // A native batch must be complete and valid at its own reported ledger
  // before it can be classified as true forward drift. Keep existing paths unchanged.
- const observationLedger=nativeSettlement?result.latestLedger:before.sequence;
+ const observationLedger=strictNative?result.latestLedger:before.sequence;
  const keys=roundEvidenceKeys(params), allowed=new Set([...keys,...(planningKeys??[])]), rows=new Map();
  if(nativeSettlement&&result.entries.length!==keys.length)stop('The native Testnet ledger batch is incomplete.');
  for(const e of result.entries){
@@ -82,7 +84,7 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
   rows.set(e.key,{...e,data});
  }
  const live=e=>e&&Number.isInteger(e.liveUntilLedgerSeq)&&e.liveUntilLedgerSeq>=observationLedger&&
-  (!nativeSettlement||uint32Positive(e.liveUntilLedgerSeq));
+  (!strictNative||uint32Positive(e.liveUntilLedgerSeq));
  const code=rows.get(keys[0]);
  if(!live(code)||code.data.type!=='contractCode'||Buffer.from(code.data.contractCode.hash.value??code.data.contractCode.hash).toString('hex')!==wasmHash||
     sha(code.data.contractCode.code)!==wasmHash)stop('Pinned WASM is absent, expired or does not hash to the expected bytes.');
@@ -109,14 +111,35 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
   if(!row)return {account,active:false};
   if(row.data.type!=='account'||Address.fromScAddress(xdr.ScAddress.scAddressTypeAccount(row.data.account.accountId)).toString()!==account)
    stop('Account record does not match its requested key.');
-  if(!nativeSettlement)return {account,active:true};
-  // Bind the unsigned inspector source sequence to the same XDR ledger batch.
-  const sequence=String(row.data.account.seqNum);
+  if(!strictNative)return {account,active:true};
+  const entry=row.data.account;
+  if(nativeDeployment){
+   const v1=entry.ext?.v1,sponsorship=v1?.ext?.v2;
+   const selling=v1?.liabilities?.selling??0n,buying=v1?.liabilities?.buying??0n;
+   const reserve=2+entry.numSubEntries+(sponsorship?.numSponsoring??0)-(sponsorship?.numSponsored??0);
+   if(typeof entry.balance!=='bigint'||entry.balance<0n||typeof selling!=='bigint'||selling<0n||selling>entry.balance||
+      typeof buying!=='bigint'||buying<0n||entry.balance+buying>(1n<<63n)-1n||
+      !Number.isSafeInteger(reserve)||reserve<0)stop('The native deployment account reserves or liabilities were incomplete.');
+  }
+  // Bind the exact public account sequence to the same XDR ledger batch.
+  const sequence=String(entry.seqNum);
   if(!/^(0|[1-9]\d{0,18})$/.test(sequence)||BigInt(sequence)>=(1n<<63n)-1n)
    stop('The organizer sequence was not usable on the pinned ledger.');
   return {account,active:true,sequence};
  });
- if(nativeSettlement)requireCurrentLedger(after.sequence,before.sequence,ledgerAgreement);
+ if(nativeDeployment){
+  // Deployment is the only strict native read in which the round instance must
+  // be absent. Do not classify occupied, missing, or malformed proof as drift.
+  if(observedRound)stop('That deployment salt already resolves to a live contract. Never deploy over it.');
+  if(observedAccounts.some(a=>!a.active))stop('Every organizer, reviewer and recipient account must exist on Testnet.');
+  const configuration=planningKeys.filter(key=>!keys.includes(key));
+  const cfg=configuration.length===1?rows.get(configuration[0])?.data:null;
+  const ttl=cfg?.configSetting?.stateArchivalSettings?.maxEntryTtl;
+  if(cfg?.type!=='configSetting'||cfg.configSetting.type!=='configSettingStateArchival'||
+     !uint32Positive(ttl)||ttl<=120961)stop('Network storage horizon was not verified.');
+  if(after.sequence>before.sequence)throw new NativeDeploymentLedgerDrift(ledgerAgreement,after.sequence);
+ }
+ if(strictNative)requireCurrentLedger(after.sequence,before.sequence,ledgerAgreement);
  return {kind:'partial-read-only-evidence',network:Networks.TESTNET,ledger:before.sequence,ledgerHash:before.id,
   codeHash:wasmHash,codeLiveUntil:code.liveUntilLedgerSeq,asset,assetKind:'stellar-asset-contract',
   round,roundObservation,observedAccounts,plannerReady:false,
@@ -140,7 +163,7 @@ function createOfficialReadRpc(fetchImpl=globalThis.fetch){
   return t.result;
  };
 }
-async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys,inspectNative){
+async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetchImpl=globalThis.fetch,clock=Date.now}={},planningKeys,inspectNative,nativeDeployment=false){
  const expected=assetContract??(StrKey.isValidEd25519PublicKey(assetIssuer)?new Asset('RCUSD',assetIssuer).contractId(Networks.TESTNET):null);
  if(!StrKey.isValidContract(round)||!expected||!exactTestnetAsset(expected,assetIssuer)||!Array.isArray(accounts)||accounts.length>20||
     new Set(accounts).size!==accounts.length||accounts.some(a=>!StrKey.isValidEd25519PublicKey(a)))
@@ -154,7 +177,8 @@ async function readEvidence({round,assetIssuer,assetContract,accounts=[]},{fetch
   if(network.passphrase!==Networks.TESTNET)stop('Official endpoint did not report Stellar Testnet.');
   const keys=[...new Set([...roundEvidenceKeys(params),...planningKeys])];
   const result=await rpc('getLedgerEntries',{keys,xdrFormat:'base64'});
-  return checkedEntries({params,before,result,now:clock(),planningKeys});
+  const after=nativeDeployment?await rpc('getLatestLedger',{}):undefined;
+  return checkedEntries({params,before,result,after,now:clock(),planningKeys,nativeDeployment});
  }
  return readPinnedLedger({rpc,params,clock,inspectNative});
 }
@@ -188,4 +212,19 @@ function readOfficialPlanningEvidence(args,keys,deps){
  if(new Set(requested).size!==requested.length)stop('Duplicate local Testnet planning keys.');
  return readEvidence(args,deps,requested);
 }
-module.exports={readOfficialEvidence,readOfficialPlanningEvidence,readOfficialNativeInspection,checkedEntries,roundEvidenceKeys,createOfficialReadRpc,readPinnedLedger};
+function readOfficialNativeDeploymentEvidence(args,keys,deps){
+ if(!nativeTestnetAsset(args?.assetContract)||(args.assetIssuer!==undefined&&args.assetIssuer!=='')||
+    !StrKey.isValidContract(args.round)||args.round===args.assetContract||
+    !Array.isArray(args.accounts)||args.accounts.length<1||args.accounts.length>20||
+    new Set(args.accounts).size!==args.accounts.length||args.accounts.some(a=>!StrKey.isValidEd25519PublicKey(a))||!Array.isArray(keys)||keys.length!==args.accounts.length+1||
+    !keys.every(k=>['account','configSetting'].includes(k?.type)))
+  stop('Use only canonical Testnet XLM and exact native deployment planning keys.');
+ const configuration=keys.filter(k=>k.type==='configSetting');
+ const expected=roundEvidenceKeys({round:args.round,asset:args.assetContract,wasmHash:WASM,accounts:args.accounts}).slice(3);
+ const requested=keys.map(k=>k.toXDR('base64'));
+ if(configuration.length!==1||configuration[0].configSetting.configSettingId.name!=='configSettingStateArchival'||
+    new Set(requested).size!==requested.length||!expected.every(k=>requested.includes(k)))
+  stop('Native deployment planning keys do not match all exact accounts and storage settings.');
+ return readEvidence(args,deps,requested,undefined,true);
+}
+module.exports={readOfficialEvidence,readOfficialPlanningEvidence,readOfficialNativeInspection,readOfficialNativeDeploymentEvidence,checkedEntries,roundEvidenceKeys,createOfficialReadRpc,readPinnedLedger};
