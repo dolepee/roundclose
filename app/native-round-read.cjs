@@ -12,6 +12,9 @@ const {verifyNativeFunding}=require('./native-funding-proof.cjs');
 
 const ROOT='https://soroban-testnet.stellar.org';
 const SCHEMA='roundclose/native-testnet-receipts/v1';
+const SETTLEMENT_SCHEMA='roundclose/native-testnet-settlement-references/v1';
+const MAX_SETTLEMENT_REFS=32, SETTLEMENT_READ_BATCH=4;
+const FIXTURE_SETTLEMENT=Symbol('fixture-settlement');
 const LIMIT=DRAFT_LIMIT+1024;
 const ATTEMPTS=4;
 const HASH=/^[a-f0-9]{64}$/;
@@ -60,6 +63,53 @@ function saveNativeReceiptPacket(values){
  return JSON.stringify({schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund});
 }
 
+function parseSettlementPacket(raw){
+ const fail=()=>stop('invalid-settlement-packet','Use the original native receipt packet and a distinct bounded list of exact settlement receipt references.');
+ if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>LIMIT+4096)fail();
+ let x,p;
+ try{
+  x=JSON.parse(raw);
+  if(!exact(x,['schema','nativeReceiptPacket','settlements'])||x.schema!==SETTLEMENT_SCHEMA||
+     !Array.isArray(x.settlements)||x.settlements.length>MAX_SETTLEMENT_REFS||!x.settlements.every(reference))throw Error();
+  p=parsePacket(JSON.stringify(x.nativeReceiptPacket));
+ }catch{fail();}
+ const hashes=[p.deploy.hash,p.fund.hash,...x.settlements.map(r=>r.hash)];
+ if(new Set(hashes).size!==hashes.length||x.settlements.some(r=>r.ledger<p.fund.ledger))fail();
+ return {p,refs:x.settlements};
+}
+
+// Reject malformed execution positions before any pinned read can classify a
+// forward ledger. The verifier still replays accounting and rechecks position
+// integrity against the final pinned snapshot.
+function checkSettlementReceiptPositions(deploy,fund,actions){
+ const fail=()=>stop('settlement-receipt-reference',
+  'Settlement ledger positions are incomplete, duplicated or out of order. No settlement history was verified.');
+ const position=r=>{
+  const {ledger,applicationOrder:order}=r?.meta??{};
+  if(!validLedger(ledger)||!validLedger(order)||(r.ledger!==undefined&&r.ledger!==ledger))fail();
+  return {ledger,order};
+ };
+ const before=(a,b)=>a.ledger<b.ledger||(a.ledger===b.ledger&&a.order<b.order);
+ const d=position(deploy),f=position(fund);
+ if(!before(d,f))fail();
+ const occupied=new Set();
+ for(const ref of actions){
+  const p=position(ref),key=String(p.ledger)+':'+String(p.order);
+  if(!before(f,p)||occupied.has(key))fail();
+  occupied.add(key);
+ }
+}
+
+function saveNativeSettlementReferences({nativeReceiptPacket,settlements}={}){
+ let raw;
+ try{raw=JSON.stringify({schema:SETTLEMENT_SCHEMA,nativeReceiptPacket:
+  typeof nativeReceiptPacket==='string'?JSON.parse(nativeReceiptPacket):nativeReceiptPacket,settlements});}catch{raw='';}
+ const {p,refs}=parseSettlementPacket(raw);
+ return JSON.stringify({schema:SETTLEMENT_SCHEMA,nativeReceiptPacket:{
+  schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund,
+ },settlements:refs});
+}
+
 function nativeReceiptBinding(raw){
  const p=parsePacket(raw);
  return {round:deploymentId(p.sponsor,p.saltHex),source:p.sponsor,deploy:p.deploy,fund:p.fund,pool:p.pool.toString()};
@@ -89,7 +139,7 @@ function readInspector(value,expectedPolicy){
 }
 
 function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetchImpl=globalThis.fetch,clock=Date.now,
- read=(request,inspect)=>readOfficialNativeInspection(request,inspect,{fetchImpl,clock}),wait=sleep}={}){
+ read=(request,inspect)=>readOfficialNativeInspection(request,inspect,{fetchImpl,clock}),wait=sleep,permit}={}){
  const receiptRpc=createOfficialReadRpc(fetchImpl);
  async function receipt(ref){
   let meta;
@@ -118,10 +168,13 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   }catch{stop('receipt-incomplete','The receipt did not contain canonical successful invocation result and metadata.');}
  }
 
- async function current({round,assetContract,sponsor,minLedger,expectedPolicy,verifySnapshot}){
+ async function current({round,assetContract,sponsor,minLedger,expectedPolicy,verifySnapshot,requireCallback=false}){
   for(let attempt=1;attempt<=ATTEMPTS;attempt++){
    try{
-    return await read({round,assetContract,sponsor},async proof=>{
+    let inspected=0, callbackOutput;
+    const pinned=await read({round,assetContract,sponsor},async proof=>{
+     if(requireCallback&&++inspected!==1)
+      stop('state-incomplete','The pinned native fixture read must perform exactly one inspection per attempt.');
      const account=proof?.observedAccounts?.[0];
      if(proof?.network!==Networks.TESTNET||proof.round!==round||proof.asset!==NATIVE_TESTNET_XLM.sac||
         proof.assetKind!=='stellar-asset-contract'||proof.codeHash!==TESTED_WASM||
@@ -151,8 +204,12 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
      const verified=verifySnapshot({id:round,network:Networks.TESTNET,wasmHash:proof.codeHash,policy,state,bonuses,pool,
       ledger:sim.latestLedger,asset:NATIVE_TESTNET_XLM});
      requireCurrentLedger(sim.latestLedger,proof.ledger,stateError);
+     if(requireCallback)callbackOutput=verified;
      return verified;
     });
+    if(requireCallback&&(inspected!==1||callbackOutput===undefined||pinned!==callbackOutput))
+     stop('state-incomplete','The pinned reader did not return the exact verified inspection result.');
+    return pinned;
    }catch(error){
     if(error instanceof TestnetLedgerDrift){
      if(attempt===ATTEMPTS)stop('ledger-drift','Stellar Testnet advanced during all four inspection attempts. No funded state was accepted.');
@@ -185,6 +242,60 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   // This is deliberately not a board or an attestation to individual payouts.
   return {kind:'native-funding-read-only',funding:proof};
  }
- return {reopen};
+
+ async function reconcile(raw){
+  const {p,refs}=parseSettlementPacket(raw),round=deploymentId(p.sponsor,p.saltHex);
+  let network;
+  try{network=await receiptRpc('getNetwork',{});}
+  catch{stop('rpc-unavailable','Official Stellar Testnet identity could not be checked.');}
+  if(network?.passphrase!==Networks.TESTNET)stop('wrong-network','The receipt service did not report Stellar Testnet.');
+  const deploy=await receipt(p.deploy),fund=await receipt(p.fund),actions=[];
+  for(let i=0;i<refs.length;i+=SETTLEMENT_READ_BATCH){
+   try{
+    const batch=await Promise.all(refs.slice(i,i+SETTLEMENT_READ_BATCH).map(async ref=>({...await receipt(ref),ledger:ref.ledger})));
+    actions.push(...batch);
+   }catch(error){
+    if(error instanceof NativeAttachError)
+     stop('settlement-'+error.code,'An exact settlement receipt is unavailable or invalid. No settlement history was verified.');
+    throw error;
+   }
+  }
+  checkSettlementReceiptPositions(deploy,fund,actions);
+  const ctor=deploymentOperation(p.policy,p.saltHex).body.invokeHostFunctionOp.hostFunction.createContractV2;
+  const snapshot=await current({round,assetContract:p.assetContract,sponsor:p.sponsor,
+   expectedPolicy:symbolMap(ctor.constructorArgs[0]),requireCallback:true,
+   minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger,...actions.map(r=>r.meta.latestLedger)),
+   verifySnapshot:snapshot=>{
+    try{verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});}
+    catch(error){
+     if(!(error instanceof OrganizerGateError))throw error;
+     stop('proof-mismatch','The original funding and current native policy/accounting do not agree.');
+    }
+    return snapshot;
+   }});
+  // Do not replay against the candidate snapshot passed to the callback.
+  // The trusted reader has now enforced the returned, fresh pinned head.
+  const {verifyNativeSettlement,NativeSettlementEvidenceError}=require('./native-settlement-proof.cjs');
+  let proof;
+  try{proof=verifyNativeSettlement({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot,actions});}
+  catch(error){
+   if(!(error instanceof NativeSettlementEvidenceError))throw error;
+   stop('settlement-'+error.code,'The submitted settlement receipts did not fully reconcile. No settlement history was verified.');
+  }
+  return {kind:'native-settlement-fixture-adapter',settlement:proof,decisionEvidence:{
+   state:proof.decision,basis:'pinned-contract-state',individualVoteReceiptsVerified:false,voteOrderVerified:false,
+  }};
+ }
+ return permit===FIXTURE_SETTLEMENT?{reopen,reconcile}:{reopen};
 }
-module.exports={createNativeReceiptReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError};
+
+// An offline integration seam only. All transports must be explicitly supplied
+// by the fixture owner. The normal reader, app and server cannot opt in through
+// a form, environment flag or runtime configuration.
+function createNativeSettlementFixtureReader({api,fetchImpl,read,clock,wait}={}){
+ if(typeof api?.simulateTransaction!=='function'||typeof fetchImpl!=='function'||typeof read!=='function')
+  throw new TypeError('The offline settlement fixture requires explicit receipt, inspection and pinned-read adapters.');
+ return {reconcile:createNativeReceiptReader({api,fetchImpl,read,clock,wait,permit:FIXTURE_SETTLEMENT}).reconcile};
+}
+module.exports={createNativeReceiptReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
+ createNativeSettlementFixtureReader,saveNativeSettlementReferences};
