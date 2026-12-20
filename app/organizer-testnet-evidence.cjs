@@ -33,6 +33,15 @@ function requireNativeHeader(header,now){
     age< -2||age>MAX_LEDGER_AGE)
   stop(ledgerAgreement);
 }
+function requireNativeProgression(before,after,entryLedger=before.sequence){
+ // A valid forward header must not contradict the preceding observations.
+ if(entryLedger<before.sequence||after.sequence<entryLedger||
+    (after.sequence===before.sequence&&(after.id!==before.id||after.closeTime!==before.closeTime||
+      after.protocolVersion!==before.protocolVersion))||
+    (after.sequence>before.sequence&&(after.id===before.id||Number(after.closeTime)<Number(before.closeTime)||
+      after.protocolVersion<before.protocolVersion)))
+  stop(ledgerAgreement);
+}
 function requireFreshHeader(before,after,now){
  const age=Math.floor(now/1000)-Number(before?.closeTime);
  if(!before||!Number.isSafeInteger(before.sequence)||before.sequence<1||!HASH.test(before.id||'')||
@@ -50,25 +59,30 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
  requireFreshHeader(before,undefined,now);
  if(!Array.isArray(result?.entries))stop(ledgerAgreement);
  if(nativeSettlement){
-  // Only complete, fresh and bounded native responses may trigger drift retries.
   requireNativeHeader(before,now);
-  if(!planning)requireNativeHeader(after,now);
-  if(!uint32Positive(result.latestLedger))stop(ledgerAgreement);
+  requireNativeHeader(after,now);
+  if(planning||!uint32Positive(result.latestLedger))stop(ledgerAgreement);
+  requireNativeProgression(before,after,result.latestLedger);
+ }else{
+  requireCurrentLedger(result.latestLedger,before.sequence,ledgerAgreement);
+  if(!planning)requireFreshHeader(before,after??null,now);
  }
- requireCurrentLedger(result.latestLedger,before.sequence,ledgerAgreement);
- if(!planning)requireFreshHeader(before,after??null,now);
- // Planning separately checks an authenticated header and both unsigned simulations at this same head.
+ // A native batch must be complete and valid at its own reported ledger
+ // before it can be classified as true forward drift. Keep existing paths unchanged.
+ const observationLedger=nativeSettlement?result.latestLedger:before.sequence;
  const keys=roundEvidenceKeys(params), allowed=new Set([...keys,...(planningKeys??[])]), rows=new Map();
+ if(nativeSettlement&&result.entries.length!==keys.length)stop('The native Testnet ledger batch is incomplete.');
  for(const e of result.entries){
   if(!allowed.has(e?.key)||rows.has(e.key)||!Number.isInteger(e.lastModifiedLedgerSeq)||
-     e.lastModifiedLedgerSeq<1||e.lastModifiedLedgerSeq>before.sequence||typeof e.xdr!=='string')
+     e.lastModifiedLedgerSeq<1||e.lastModifiedLedgerSeq>observationLedger||typeof e.xdr!=='string')
    stop('Testnet returned an unexpected, duplicated or future ledger record.');
   let data;
   try{data=xdr.LedgerEntryData.fromXDR(e.xdr,'base64');}catch{stop('Testnet ledger record could not be decoded.');}
   if(data.toXDR('base64')!==e.xdr)stop('Testnet ledger record is not canonical XDR.');
   rows.set(e.key,{...e,data});
  }
- const live=e=>e&&Number.isInteger(e.liveUntilLedgerSeq)&&e.liveUntilLedgerSeq>=before.sequence;
+ const live=e=>e&&Number.isInteger(e.liveUntilLedgerSeq)&&e.liveUntilLedgerSeq>=observationLedger&&
+  (!nativeSettlement||uint32Positive(e.liveUntilLedgerSeq));
  const code=rows.get(keys[0]);
  if(!live(code)||code.data.type!=='contractCode'||Buffer.from(code.data.contractCode.hash.value??code.data.contractCode.hash).toString('hex')!==wasmHash||
     sha(code.data.contractCode.code)!==wasmHash)stop('Pinned WASM is absent, expired or does not hash to the expected bytes.');
@@ -102,6 +116,7 @@ function checkedEntries({params,before,result,after,now,planningKeys,nativeSettl
    stop('The organizer sequence was not usable on the pinned ledger.');
   return {account,active:true,sequence};
  });
+ if(nativeSettlement)requireCurrentLedger(after.sequence,before.sequence,ledgerAgreement);
  return {kind:'partial-read-only-evidence',network:Networks.TESTNET,ledger:before.sequence,ledgerHash:before.id,
   codeHash:wasmHash,codeLiveUntil:code.liveUntilLedgerSeq,asset,assetKind:'stellar-asset-contract',
   round,roundObservation,observedAccounts,plannerReady:false,
@@ -156,6 +171,7 @@ async function readPinnedLedger({rpc,params,clock,inspectNative}){
  const final=await rpc('getLatestLedger',{});
  const now=clock();
  requireNativeHeader(final,now);
+ requireNativeProgression(before,final);
  requireFreshHeader(before,final,now);
  return inspection;
 }

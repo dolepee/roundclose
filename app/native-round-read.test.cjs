@@ -6,7 +6,7 @@ const {inspectDraft,plannerInput,sample}=require('./operator-model.cjs');
 const {TESTED_WASM,deploymentOperation,normalizePolicy}=require('./organizer-testnet-plan.cjs');
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {NativeAttachError,createNativeReceiptReader,saveNativeReceiptPacket}=require('./native-round-read.cjs');
-const {TestnetLedgerDrift}=require('./organizer-gate-error.cjs');
+const {OrganizerGateError,TestnetLedgerDrift}=require('./organizer-gate-error.cjs');
 const {createOfficialReadRpc,readOfficialNativeInspection,readPinnedLedger,roundEvidenceKeys}=require('./organizer-testnet-evidence.cjs');
 
 const {registry:r}=fixture('',{native:true}),draft=plannerInput(r.fields);
@@ -48,17 +48,17 @@ function makePacket(m=binding()){
   deploy:{hash:m.deploy.txHash,ledger:m.deploy.ledger},fund:{hash:m.fund.txHash,ledger:m.fund.ledger}};
 }
 const encode=p=>saveNativeReceiptPacket(p);
-function stateOutput({funded=true,paid=false,wrongPool=false}={}){
+function stateOutput({funded=true,paid=false,wrongPool=false,expired=false,paidOverride}={}){
  const encodedPolicy=deploymentOperation(policy,r.salt).body.invokeHostFunctionOp.hostFunction.createContractV2.constructorArgs[0];
  const state={approvals:xdr.ScVal.scvU32(0),base_paid:xdr.ScVal.scvU32(paid?1:0),closed:xdr.ScVal.scvBool(false),
-  decision:xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Pending')]),funded:xdr.ScVal.scvBool(funded),
-  rejections:xdr.ScVal.scvU32(0),total_paid:u64(paid?6000000n:0n),total_refunded:u64(0n),tranche_paid:xdr.ScVal.scvU32(0)};
+  decision:xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(expired?'Expired':'Pending')]),funded:xdr.ScVal.scvBool(funded),
+  rejections:xdr.ScVal.scvU32(0),total_paid:u64(paidOverride??(paid?6000000n:0n)),total_refunded:u64(expired?3000000n:0n),tranche_expired:xdr.ScVal.scvBool(expired),tranche_paid:xdr.ScVal.scvU32(0)};
  return xdr.ScVal.scvVec([encodedPolicy,xdr.ScVal.scvMap(Object.entries(state).map(([k,val])=>
   new xdr.ScMapEntry({key:xdr.ScVal.scvSymbol(k),val}))),xdr.ScVal.scvVec(preview.grants.map(g=>u64(g.bonus))),u64(wrongPool?pool+1n:pool)]);
 }
-function fake({receiptEdit,simEdit,proofEdit,beforeInspect,afterInspect,network=Networks.TESTNET}={}){
+function fake({receiptEdit,simEdit,proofEdit,beforeInspect,afterInspect,network=Networks.TESTNET,initialLedger=115,advanceOnWait=false}={}){
  const m=binding(), packet=makePacket(m), reads=[], waits=[], simulations=[];
- let inspections=0,ledger=115;
+ let inspections=0,ledger=initialLedger;
  const api={async simulateTransaction(tx,resources,auth){
   assert.equal(auth,'enforce');assert.equal(resources,undefined);
   assert.equal(tx.source,r.sponsor);assert.equal(tx.sequence,'124');assert.equal(tx.signatures.length,0);
@@ -97,7 +97,7 @@ function fake({receiptEdit,simEdit,proofEdit,beforeInspect,afterInspect,network=
   }
   return {ok:true,json:async()=>({jsonrpc:'2.0',id:req.id,result})};
  };
- const reader=createNativeReceiptReader({api,read,fetchImpl,wait:async ms=>waits.push(ms)});
+ const reader=createNativeReceiptReader({api,read,fetchImpl,wait:async ms=>{waits.push(ms);if(advanceOnWait)ledger++;}});
  return {packet,reads,simulations,waits,metrics:()=>inspections,reopen:(p=packet)=>reader.reopen(typeof p==='string'?p:encode(p)),
   next:()=>{ledger++;}};
 }
@@ -179,6 +179,7 @@ test('unsigned read rejects weak or changing state, retries only proved forward 
   [{simEdit:s=>({...s,stateChanges:[{}]})},'state-incomplete'],
   [{simEdit:s=>({...s,result:{...s.result,auth:[{}]}})},'state-incomplete'],
   [{simEdit:s=>({...s,result:{...s.result,retval:xdr.ScVal.scvVoid()}})},'state-incomplete'],
+  [{simEdit:s=>({...s,latestLedger:116,result:{...s.result,retval:xdr.ScVal.scvVoid()}})},'state-incomplete'],
   [{simEdit:s=>({...s,result:{...s.result,retval:stateOutput({wrongPool:true})}})},'proof-mismatch'],
   [{simEdit:s=>({...s,result:{...s.result,retval:stateOutput({funded:false})}})},'proof-mismatch'],
   [{receiptEdit:(phase,m)=>{if(phase==='fund')Object.assign(m,metadata([transfer(pool-1n)],u64(pool)));}},'proof-mismatch'],
@@ -187,6 +188,48 @@ test('unsigned read rejects weak or changing state, retries only proved forward 
   const f=fake(options);
   await assert.rejects(()=>f.reopen(),code(kind));assert.equal(f.metrics(),1);assert.deepEqual(f.waits,[]);
  }
+});
+test('forward native inspection must be semantically complete before retry, with no stale successful second attempt',async()=>{
+ const editMap=(value,index,transform)=>{
+  const v=[...value.vec];
+  v[index]=xdr.ScVal.scvMap(transform([...v[index].map]));
+  return xdr.ScVal.scvVec(v);
+ };
+ const field=(k,val)=>new xdr.ScMapEntry({key:xdr.ScVal.scvSymbol(k),val});
+ const fieldName=entry=>Buffer.from(entry.key.sym.bytes).toString();
+ function replace(value,index,key,val){
+  return editMap(value,index,entries=>entries.map(e=>fieldName(e)===key?field(key,val):e));
+ }
+ for(const [convert,kind] of [
+  [v=>editMap(editMap(v,0,()=>[]),1,()=>[]),'state-incomplete'],
+  [v=>editMap(v,1,entries=>entries.filter(e=>fieldName(e)!=='tranche_expired')),'state-incomplete'],
+  [v=>editMap(v,1,entries=>[...entries,entries[0]]),'state-incomplete'],
+  [v=>replace(v,1,'total_paid',xdr.ScVal.scvU32(0)),'state-incomplete'],
+  [v=>replace(v,1,'decision',xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Pending'),xdr.ScVal.scvSymbol('Pending')])),'state-incomplete'],
+  [v=>replace(v,0,'decision_end',xdr.ScVal.scvU32(159)),'proof-mismatch'],
+  [v=>replace(v,0,'baseline',xdr.ScVal.scvVec([u64(5999999n),u64(3000001n)])),'proof-mismatch'],
+  [v=>replace(v,1,'tranche_expired',xdr.ScVal.scvBool(true)),'proof-mismatch'],
+  [()=>stateOutput({paidOverride:1n}),'proof-mismatch'],
+  [()=>stateOutput({expired:true}),'proof-mismatch'],
+  [()=>stateOutput({funded:false}),'proof-mismatch'],
+  [()=>stateOutput({wrongPool:true}),'proof-mismatch'],
+  [v=>xdr.ScVal.scvVec([v.vec[0],v.vec[1],xdr.ScVal.scvVec([u64(2999999n),u64(0n)]),v.vec[3]]),'proof-mismatch'],
+ ]){
+  const f=fake({advanceOnWait:true,simEdit:(sim,attempt)=>attempt===1?
+   {...sim,latestLedger:116,result:{...sim.result,retval:convert(sim.result.retval)}}:sim});
+  await assert.rejects(()=>f.reopen(),code(kind));assert.equal(f.metrics(),1);assert.deepEqual(f.waits,[]);
+ }
+ // At ledger 158 expiry is not allowed yet. The forward observation at
+ // 159 is valid at 159, but is returned only after a fresh read pinned to 159.
+ const advancing=fake({initialLedger:158,advanceOnWait:true,simEdit:sim=>({
+  ...sim,latestLedger:159,result:{...sim.result,retval:stateOutput({expired:true})},
+ })});
+ const verified=(await advancing.reopen()).funding;
+ assert.equal(verified.currentLedger,159);assert.equal(verified.remainingCommittedStroops,'6000000');
+ assert.deepEqual(advancing.simulations,[158,159]);assert.deepEqual(advancing.waits,[173]);
+ const stalled=fake({afterInspect:()=>{throw new OrganizerGateError('Final ledger check failed.');}});
+ await assert.rejects(()=>stalled.reopen(),code('state-incomplete'));
+ assert.equal(stalled.metrics(),1);assert.deepEqual(stalled.waits,[]);
 });
 test('official evidence orchestrator brackets native inspector with ledger XDR, same account and final fresh head',async()=>{
  // Synthetic WASM bytes, not the production pin. Exercise the actual raw
@@ -239,7 +282,10 @@ test('official evidence orchestrator brackets native inspector with ledger XDR, 
  assert.deepEqual(await f.run(),{standIn:true});
  assert.deepEqual(f.timeline,['getNetwork','getLatestLedger','getLedgerEntries','getLatestLedger','unsigned inspect','getLatestLedger']);
  const forward=h=>({...h,sequence:116,id:'fe'.repeat(32),closeTime:'2005'});
- for(const options of [{entryHead:116},{editAfter:forward},{editFinal:forward}]){
+ for(const options of [
+  {entryHead:116,editAfter:forward,editRows:entries=>{entries[3].lastModifiedLedgerSeq=116;}},
+  {editAfter:forward},{editFinal:forward},
+ ]){
   await assert.rejects(harness(options).run,TestnetLedgerDrift);
  }
  const malformedForward=[
@@ -258,11 +304,48 @@ test('official evidence orchestrator brackets native inspector with ledger XDR, 
  for(const entryHead of [null,0,-1,116.5,'116',0x100000000])
   await assert.rejects(harness({entryHead}).run,ordinaryMalformed);
  await assert.rejects(harness({entryHead:116,editAfter:()=>({sequence:116})}).run,ordinaryMalformed);
- // Run malformed after/final/entry responses through the high-level retry loop.
- for(const options of [{editAfter:()=>({sequence:116})},{editFinal:()=>({sequence:116})},{entryHead:0x100000000}]){
-  const f=fake({beforeInspect:()=>harness(options).run()});
-  await assert.rejects(()=>f.reopen(),code('state-incomplete'));assert.equal(f.metrics(),1);assert.deepEqual(f.waits,[]);
+ // Ordinary malformed or incomplete data must stop even when one or
+ // more ledger numbers advanced; a later valid response must not mask it.
+ const backward=h=>({...h,sequence:114,id:'fc'.repeat(32),closeTime:'1999'});
+ const brokenProgress=[
+  {entryHead:116},
+  {entryHead:116,editAfter:backward},
+  {entryHead:117,editAfter:forward},
+  {entryHead:114,editAfter:forward},
+  {editAfter:h=>({...forward(h),closeTime:'1999'})},
+  {editAfter:h=>({...forward(h),protocolVersion:29})},
+  {editFinal:h=>({...forward(h),id:h.id})},
+ ];
+ for(const options of brokenProgress)await assert.rejects(harness(options).run,ordinaryMalformed);
+ const brokenBatch=[
+  {editRows:rows=>{rows[2].xdr='AAAA';}},
+  {editRows:rows=>{rows[2].xdr+='=';}},
+  {editRows:rows=>rows.pop()},
+  {editRows:rows=>rows.splice(2,1)},
+  {editRows:rows=>{rows[2].key=rows[1].key;}},
+  {editRows:rows=>{rows[2].key='AAAA';}},
+  {editRows:rows=>{rows[2].xdr=rows[1].xdr;}},
+  {editRows:rows=>{rows[3].xdr=rows[2].xdr;}},
+  {editRows:rows=>{rows[1].liveUntilLedgerSeq=115;}},
+  {editRows:rows=>{rows[0].liveUntilLedgerSeq=0x100000000;}},
+  {editRows:rows=>{rows[0].lastModifiedLedgerSeq=117;}},
+ ].map(options=>({...options,entryHead:116,editAfter:forward}));
+ for(const options of brokenBatch){
+  const trial=harness(options);
+  await assert.rejects(trial.run,e=>(e instanceof OrganizerGateError)&&!(e instanceof TestnetLedgerDrift));
+  assert.ok(!trial.timeline.includes('unsigned inspect'));
  }
+ // In the actual retry loop, attempt two would pass if it were run.
+ for(const options of [
+  {editAfter:()=>({sequence:116})},{editFinal:()=>({sequence:116})},{entryHead:0x100000000},...brokenProgress,...brokenBatch,
+ ]){
+  const f=fake({beforeInspect:attempt=>attempt===1?harness(options).run():undefined});
+  await assert.rejects(()=>f.reopen(),code('state-incomplete'));assert.equal(f.metrics(),1);assert.deepEqual(f.waits,[]);
+  assert.deepEqual(f.simulations,[]);
+ }
+ const goodRetry=fake({beforeInspect:attempt=>attempt===1?harness({entryHead:116,editAfter:forward}).run():undefined});
+ assert.equal((await goodRetry.reopen()).funding.currentLedger,115);
+ assert.equal(goodRetry.metrics(),2);assert.deepEqual(goodRetry.waits,[173]);
  for(const options of [
   {editFinal:h=>{h.sequence--;}},{editFinal:h=>{h.id='ef'.repeat(32);}},{editFinal:h=>{h.protocolVersion++;}},
   {editFinal:h=>{h.closeTime='1999';}},{ageAfter:31000},

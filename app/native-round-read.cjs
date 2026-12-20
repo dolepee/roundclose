@@ -6,7 +6,7 @@ const {Account,Contract,Networks,TransactionBuilder,rpc,scValToNative,xdr}=requi
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {DRAFT_LIMIT,plannerInput,reopenDraft}=require('./operator-model.cjs');
-const {deploymentId,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
+const {deploymentId,deploymentOperation,normalizePolicy,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
 const {readOfficialNativeInspection,createOfficialReadRpc}=require('./organizer-testnet-evidence.cjs');
 const {verifyNativeFunding}=require('./native-funding-proof.cjs');
 
@@ -16,6 +16,11 @@ const LIMIT=DRAFT_LIMIT+1024;
 const ATTEMPTS=4;
 const HASH=/^[a-f0-9]{64}$/;
 const HEADER_MAX=4294967295;
+const STATE_FIELDS=Object.freeze({
+ funded:'scvBool',decision:'scvVec',approvals:'scvU32',rejections:'scvU32',base_paid:'scvU32',
+ tranche_paid:'scvU32',total_paid:'scvU64',total_refunded:'scvU64',tranche_expired:'scvBool',closed:'scvBool',
+});
+const DECISIONS=new Set(['Pending','Approved','Rejected','Expired']);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const validLedger=n=>Number.isSafeInteger(n)&&n>0&&n<=HEADER_MAX;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&
@@ -44,7 +49,7 @@ function parsePacket(raw){
  const reopened=reopenDraft(JSON.stringify(p.draft));
  if(!reopened.preview||reopened.draftError||reopened.preview.policy.asset!==p.assetContract||
     p.draft?.provenance!=='entered-draft')packetError();
- return {...p,draft:plannerInput(reopened.data),sponsor:reopened.preview.policy.sponsor};
+ return {...p,draft:plannerInput(reopened.data),policy:normalizePolicy(reopened.preview.policy),sponsor:reopened.preview.policy.sponsor};
 }
 function saveNativeReceiptPacket(values){
  if(!exact(values,['draft','assetContract','saltHex','deploy','fund']))packetError();
@@ -53,6 +58,29 @@ function saveNativeReceiptPacket(values){
  try{raw=JSON.stringify({schema:SCHEMA,draft,assetContract,saltHex,deploy,fund});}catch{packetError();}
  const p=parsePacket(raw);
  return JSON.stringify({schema:SCHEMA,draft:p.draft,assetContract:p.assetContract,saltHex:p.saltHex,deploy:p.deploy,fund:p.fund});
+}
+
+function symbolMap(value){
+ if(value?.type!=='scvMap'||!Array.isArray(value.map))throw Error();
+ const out=new Map();
+ for(const entry of value.map){
+  if(entry.key?.type!=='scvSymbol'||out.has(scValToNative(entry.key)))throw Error();
+  out.set(scValToNative(entry.key),entry.val);
+ }
+ return out;
+}
+
+function readInspector(value,expectedPolicy){
+ const v=value.type==='scvVec'?value.vec:null;
+ if(v?.length!==4||v[2].type!=='scvVec'||!Array.isArray(v[2].vec)||
+  !v[2].vec.every(n=>n.type==='scvU64')||v[3].type!=='scvU64')throw Error();
+ const polity=symbolMap(v[0]),state=symbolMap(v[1]);
+ if(polity.size!==expectedPolicy.size||[...expectedPolicy.keys()].some(k=>!polity.has(k))||
+    state.size!==Object.keys(STATE_FIELDS).length||Object.entries(STATE_FIELDS).some(([k,type])=>state.get(k)?.type!==type))
+  throw Error();
+ const decision=state.get('decision').vec;
+ if(decision?.length!==1||decision[0].type!=='scvSymbol'||!DECISIONS.has(scValToNative(decision[0])))throw Error();
+ return {decoded:scValToNative(value),exactPolicy:[...expectedPolicy].every(([k,v])=>polity.get(k).toXDR('base64')===v.toXDR('base64'))};
 }
 
 function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetchImpl=globalThis.fetch,clock=Date.now,
@@ -85,7 +113,7 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   }catch{stop('receipt-incomplete','The receipt did not contain canonical successful invocation result and metadata.');}
  }
 
- async function current({round,assetContract,sponsor,minLedger}){
+ async function current({round,assetContract,sponsor,minLedger,expectedPolicy,verifySnapshot}){
   for(let attempt=1;attempt<=ATTEMPTS;attempt++){
    try{
     return await read({round,assetContract,sponsor},async proof=>{
@@ -107,15 +135,18 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
         !Array.isArray(sim.result.auth)||sim.result.auth.length!==0||
         (sim.stateChanges!==undefined&&(!Array.isArray(sim.stateChanges)||sim.stateChanges.length)))
       stop('state-incomplete',stateError);
+     let inspection;
+     try{inspection=readInspector(sim.result.retval,expectedPolicy);}
+     catch{stop('state-incomplete',stateError);}
+     const [policy,state,bonuses,pool]=inspection.decoded;
+     if(!inspection.exactPolicy||state.tranche_expired!==(state.decision[0]==='Expired'))
+      stop('proof-mismatch','Testnet returned a different native policy or inconsistent expiry state.');
+     // Use the actual response ledger for semantics (including cutoff tests)
+     // before considering a retry. It is never promoted to a pinned result.
+     const verified=verifySnapshot({id:round,network:Networks.TESTNET,wasmHash:proof.codeHash,policy,state,bonuses,pool,
+      ledger:sim.latestLedger,asset:NATIVE_TESTNET_XLM});
      requireCurrentLedger(sim.latestLedger,proof.ledger,stateError);
-     try{
-      const value=sim.result.retval, v=value.type==='scvVec'?value.vec:null;
-      if(v?.length!==4||v[0].type!=='scvMap'||v[1].type!=='scvMap'||v[2].type!=='scvVec'||v[3].type!=='scvU64'||
-        !v[2].vec?.every(n=>n.type==='scvU64'))stop('state-incomplete',stateError);
-      const [policy,state,bonuses,pool]=scValToNative(value);
-      return {id:round,network:Networks.TESTNET,wasmHash:proof.codeHash,policy,state,bonuses,pool,
-       ledger:proof.ledger,asset:NATIVE_TESTNET_XLM};
-     }catch{stop('state-incomplete',stateError);}
+     return verified;
     });
    }catch(error){
     if(error instanceof TestnetLedgerDrift){
@@ -135,17 +166,19 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   try{network=await receiptRpc('getNetwork',{});}catch{stop('rpc-unavailable','Official Stellar Testnet identity could not be checked.');}
   if(network?.passphrase!==Networks.TESTNET)stop('wrong-network','The receipt service did not report Stellar Testnet.');
   const deploy=await receipt(p.deploy),fund=await receipt(p.fund);
-  const snapshot=await current({round,assetContract:p.assetContract,sponsor:p.sponsor,
-   minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger)});
-  try{
-   const proof=verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});
-   // Deliberately does not return a board-shaped model or mark individual
-   // payouts, claims or close as verified by this funding evidence.
-   return {kind:'native-funding-read-only',funding:proof};
-  }catch(error){
-   if(!(error instanceof OrganizerGateError))throw error;
-   stop('proof-mismatch','The exact native funding event and independently read current policy/accounting did not agree.');
-  }
+  const ctor=deploymentOperation(p.policy,p.saltHex).body.invokeHostFunctionOp.hostFunction.createContractV2;
+  const expectedPolicy=symbolMap(ctor.constructorArgs[0]);
+  const proof=await current({round,assetContract:p.assetContract,sponsor:p.sponsor,expectedPolicy,
+   minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger),verifySnapshot:snapshot=>{
+    try{return verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});}
+    catch(error){
+     if(!(error instanceof OrganizerGateError))throw error;
+     stop('proof-mismatch','The exact native funding event and independently read current policy/accounting did not agree.');
+    }
+   }});
+  // current only returns after the inspect and pinned read agree.
+  // This is deliberately not a board or an attestation to individual payouts.
+  return {kind:'native-funding-read-only',funding:proof};
  }
  return {reopen};
 }
