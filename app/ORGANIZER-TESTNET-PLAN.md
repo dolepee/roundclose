@@ -55,6 +55,28 @@ a trusted Testnet wallet, then choose **Reject or Cancel. Do not sign or
 submit.** There is no native step 3: funded-board attachment, payout and
 close are not supported for native XLM in this preview.
 
+## Read-only native Testnet settlement check
+
+For a round that already exists, start the normal local app on 127.0.0.1 with
+`ROUND_ENABLE_TESTNET_READS=1 ROUND_ENABLE_NATIVE_SETTLEMENT_READS=1 node --use-env-proxy app/server.cjs`.
+From **Organizer worksheet**, choose **Check live Testnet settlement receipts**.
+This separate opt-in does not enable the organizer signing or handoff workflow.
+
+Paste the saved native settlement references JSON: the original native
+receipt packet (the exact saved draft, native asset contract, salt, verified
+deployment and funding hash/ledger) plus the recorded payout and refund
+hash/ledger references. Use the existing `saveNativeReceiptPacket` and
+`saveNativeSettlementReferences` helpers in `app/native-round-read.cjs`
+when preparing the packet from a receipt journal. Do not add vote hashes as
+settlement transfers, or include wallet XDR, secrets, or signatures.
+
+The screen matches exact public Testnet receipts against a fresh, pinned
+round state before it shows amounts. It shows the recorded decision, not
+independently verified vote receipts or vote order. Missing, expired, pruned,
+mismatched or unavailable evidence shows no partial amounts. It does not save
+the packet, read wallet balances, prepare claims, issue refunds, or close a
+round. The separate offline fixture desk remains fixture-only.
+
 ## RCUSD: work through the three phases
 
 1. **Check unsigned deploy.** Enter the issuer and salt. The app checks

@@ -152,7 +152,7 @@ function verifyNativeSettlement({draft,saltHex,deploy,fund,snapshot,actions}={})
     baseMask!==s.base_paid||trancheMask!==s.tranche_paid||closed!==s.closed||
     (!closed&&expiry!==a.expired))
   mismatch();
- return {kind:'native-settlement-read-only',round:funding.round,asset:funding.asset,fundingReference:funding.fund,
+ return {kind:'native-settlement-read-only',round:funding.round,asset:funding.asset,deploymentReference:funding.deploy,fundingReference:funding.fund,
   currentLedger:snapshot.ledger,decision:a.status,closed,explicitExpiry:expiry,
   totals:{funded:a.total.toString(),paid:paid.toString(),refunded:refunded.toString(),remaining:a.remaining.toString()},receipts:verified};
 }
