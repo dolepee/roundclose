@@ -5,6 +5,7 @@ const { navigation } = require('./navigation.cjs');
 const { NATIVE_TESTNET_SAC, nativeTestnetAsset } = require('./organizer-asset.cjs');
 const {HANDOFF_LIMIT,publicHandoff,saveHandoff,hash}=require('./organizer-resume.cjs');
 const {NATIVE_RECOVERY_ROUTE}=require('./native-organizer-recovery-desk.cjs');
+const {NATIVE_CURRENT_ROUND_ROUTE}=require('./native-current-round-desk.cjs');
 
 const escape = v => String(v).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -142,7 +143,7 @@ function renderReopen(draftError) {
 }
 const canRenderNativeWallet=({data,mode,nativeWalletSetup})=>
   nativeWalletSetup===true&&mode!=='example'&&(!data.asset||nativeTestnetAsset(data.asset));
-function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness,qaEnabled=false,qaApproval,nativeRecoveryEnabled=false,recoveryCheckpoint }) {
+function renderOrganizer({ data, errors = [], preview = null, mode = '', draftError = '', integrated = false, chainEnabled = false, nativeReceiptEnabled = false,nativeSettlementEnabled = false, nativeWalletSetup = false, handoff, chainResult, chainError, readiness,qaEnabled=false,qaApproval,nativeRecoveryEnabled=false,nativeCurrentRoundEnabled=false,recoveryCheckpoint }) {
   const field = k => input(k, data[k], errors);
   const importErrors = errors.some(x => x.field === 'csv');
   const walletSetup=canRenderNativeWallet({data,mode,nativeWalletSetup});
@@ -166,6 +167,7 @@ function renderOrganizer({ data, errors = [], preview = null, mode = '', draftEr
    '<a href="/organizer?example=1">Load fictional round</a></div>' +
    (nativeSettlementEnabled?'<p class="op-notice"><a href="/organizer/native-live-settlement">Check live Testnet settlement receipts</a>. Read-only verification of a saved native XLM settlement packet. This is not the payout board.</p>':'') +
    (nativeRecoveryEnabled?'<p class="op-notice"><a href="'+NATIVE_RECOVERY_ROUTE+'">Recover an original organizer receipt</a>. Checks a saved native XLM deploy or fund checkpoint without submitting a transaction.</p>':'')+
+   (nativeCurrentRoundEnabled?'<p class="op-notice"><a href="'+NATIVE_CURRENT_ROUND_ROUTE+'">Verify the current funded round</a>. Checks both saved receipt references and the current native Testnet state.</p>':'')+
    (nativeReceiptEnabled?'<p class="op-notice"><a href="/organizer/native-reopen">Check saved native Testnet XLM receipts</a>. Local read-only inspection. This is not the payout board.</p>':'') +
    '<details id="testnet-setup" class="op-notice"><summary>Optional Testnet checks: prerequisites and how to stop</summary>'+
    '<p>To keep this draft only, use Preview draft and Reopen. The worksheet does not read Stellar until you submit a Testnet phase. To turn the feature off at its source, stop the local server and restart it without the two Testnet enable settings in the organizer guide. It is off by default.</p>'+

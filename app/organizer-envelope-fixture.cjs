@@ -11,7 +11,7 @@ const g=n=>StrKey.encodeEd25519PublicKey(Buffer.alloc(32,n));
 const c=n=>StrKey.encodeContract(Buffer.alloc(32,n));
 const fixtureSponsor=g(41),issuer=g(42),reviewers=[g(43),g(44),g(45)],recipients=[g(46),g(47)],salt='44'.repeat(32);
 const pool=9_000_000n;
-function fixture(initial='',{native=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery,sponsor=fixtureSponsor}={}){
+function fixture(initial='',{native=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery,sponsor=fixtureSponsor,priorNativeDeployment,initialLedger=112,sourceSequence='101'}={}){
  const round=deploymentId(sponsor,salt);
  const asset=native?Asset.native().contractId(Networks.TESTNET):new Asset('RCUSD',issuer).contractId(Networks.TESTNET);
  const fixtureIssuer=native?'':issuer;
@@ -22,8 +22,8 @@ const {policy}=inspectDraft(fields).preview,input=plannerInput(fields);
 const dOp=deploymentOperation(normalizePolicy(policy),salt), gFn=dOp.body.invokeHostFunctionOp.hostFunction;
 const receipt=new TransactionBuilder(new Account(sponsor,'100'),{fee:'1000',networkPassphrase:Networks.TESTNET,
  timebounds:{minTime:'0',maxTime:'1900000000'}}).addOperation(dOp).build();
-const deployHash=Buffer.from(receipt.hash()).toString('hex'),ledgerHash='fe'.repeat(32);
-let ledger=112,nativeDeployReads=0;
+const deployHash=priorNativeDeployment?.txHash??Buffer.from(receipt.hash()).toString('hex'),ledgerHash='fe'.repeat(32);
+let ledger=initialLedger,nativeDeployReads=0;
 const nativeDeployFloors=[];
 const u64=n=>nativeToScVal(n,{type:'u64'}), address=x=>new Address(x).toScVal();
 const insVal=state=>{
@@ -65,7 +65,7 @@ const simulatedAuth=(host,mode)=>{
   if(native&&type==='trustline')assert.fail('Native planning must not ask for a trustline');
   if(type==='account')val={type,account:{
    accountId:mode==='wrong-source'?new Address(g(63)).toScAddress().accountId:key.account.accountId,
-   numSubEntries:2,seqNum:101n,
+   numSubEntries:2,seqNum:BigInt(sourceSequence),
    balance:native&&new Address(sponsor).toScAddress().accountId.toXDR('base64')===key.account.accountId.toXDR('base64')
     ? (mode==='insufficient-native-pool'?12_766_712n:mode==='native-deploy-fund-reserve'?45_857_937n:60_000_000n)
     :native&&mode==='no-native-headroom'?(1n<<63n)-1n:50_000_000n,
@@ -79,12 +79,12 @@ const simulatedAuth=(host,mode)=>{
   getNetwork:async()=>({passphrase:mode==='mainnet'?Networks.PUBLIC:Networks.TESTNET}),
   getTransaction:async h=>{
    if(h!==deployHash||mode==='receipt-missing')return {status:'NOT_FOUND'};
-   return {status:'SUCCESS',ledger:111,envelopeXdr:receipt.toXDR()};
+   return priorNativeDeployment??{status:'SUCCESS',ledger:111,envelopeXdr:receipt.toXDR()};
   },
   getLedgers:async()=>({latestLedger:ledger,ledgers:[{sequence:ledger,headerXdr:{hash:Buffer.from(ledgerHash,'hex'),header:{ledgerSeq:ledger,baseReserve:500000}}}]}),
   getLedgerEntries:async (...keys)=>({latestLedger:ledger,entries:rows(keys)}),
   async simulateTransaction(t,_leeway,record){
-   assert.equal(t.source,sponsor);assert.equal(t.signatures.length,0);assert.equal(t.sequence,'102');
+   assert.equal(t.source,sponsor);assert.equal(t.signatures.length,0);assert.equal(t.sequence,String(BigInt(sourceSequence)+1n));
    assert.equal(t.operations.length,1);
    const host=t.operations[0].func;
    if(host.type==='hostFunctionTypeInvokeContract'&&Buffer.from(host.invokeContract.functionName.bytes).toString()==='inspect'){
