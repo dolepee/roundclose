@@ -72,7 +72,7 @@
    const pasted=linkField.value.trim();
    if(!pasted)throw Error();
    const input=new URL(pasted,window.location.href);
-   const localOrganizer=input.protocol==='http:'&&input.hostname==='127.0.0.1';
+   const localOrganizer=!form.hasAttribute('data-strict-link-origin')&&input.protocol==='http:'&&input.hostname==='127.0.0.1';
    if(input.username||input.password||input.search||!(input.origin===window.location.origin||localOrganizer)||
       input.pathname!==formRoute||!valid(input.hash))throw Error();
    hash=input.hash;

@@ -5,7 +5,7 @@
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {nativeReceiptBinding,NativeAttachError}=require('./native-round-read.cjs');
 const {liveParticipantLocator,createNativeParticipantFixtureLocator}=require('./native-participant-locator.cjs');
-const {localShareUrl,PARTICIPANT_PATH,FIXTURE_PATH}=require('./native-round-share-link.cjs');
+const {localShareUrl,canonicalParticipantOrigin,publicShareUrl,PARTICIPANT_PATH,FIXTURE_PATH}=require('./native-round-share-link.cjs');
 const {DRAFT_LIMIT,tokens}=require('./operator-model.cjs');
 
 const LIMIT=DRAFT_LIMIT+1024;
@@ -41,7 +41,7 @@ function checkedView(bound,result){
  return p;
 }
 
-function render({checked,error,fixture=false,paired,locator,shareUrl,sharing}={}){
+function render({checked,error,fixture=false,paired,locator,shareUrl,sharing,publicShare}={}){
  const ledgerLabel=fixture?'Fixture ledger':'Testnet ledger',unit=fixture?'fixture XLM':'test XLM';
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<title>Native Testnet receipt check | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css"></head>'+
@@ -61,7 +61,9 @@ function render({checked,error,fixture=false,paired,locator,shareUrl,sharing}={}
    '<dt>Funding receipt</dt><dd><code>'+escape(checked.fund.hash)+'</code> · ledger '+escape(checked.fund.ledger)+'</dd></dl></section>':'')+
   (shareUrl?'<section class="op-notice" aria-labelledby="participant-share-heading"><h2 id="participant-share-heading">'+
    (fixture?'Share a simulated round':'Share this round with participants')+'</h2>'+
-   '<p>This local link contains the round and two public receipt references only. It does not include your draft, recipient list, amounts, or credentials. It works on this computer while the local desk is open.</p>'+
+   '<p>The link contains the round and two public receipt references only. It does not include your draft, recipient list, amounts, or credentials. '+
+   (publicShare?'It opens the configured read-only participant address. Your organizer desk stays private.':
+    'This local link works on this computer while the local desk is open.')+'</p>'+
    '<label for="participant-share-url">Participant link</label><textarea id="participant-share-url" readonly rows="4" spellcheck="false">'+escape(shareUrl)+'</textarea>'+
    '<p><a id="participant-share-open" href="'+escape(shareUrl)+'">Open the participant view</a></p></section>':'')+
   (locator?'<details class="op-notice"><summary>Share the Testnet participant locator</summary><label for="participant-locator">Copy this locator for another browser running the Testnet participant desk. It includes only public ledger references, not your draft, recipients, or keys.</label><textarea id="participant-locator" readonly rows="4" spellcheck="false">'+escape(locator)+'</textarea></details>':'')+
@@ -78,8 +80,9 @@ function render({checked,error,fixture=false,paired,locator,shareUrl,sharing}={}
    '<a href="'+(fixture?FIXTURE_PATH:PARTICIPANT_PATH)+'">Return to the participant view</a>':
    '<a href="/organizer">Return to the draft worksheet</a>')+'.</p></main></body></html>';
 }
-function createNativeOrganizerReopen(read,{fixture=false,paired,participantShareOrigin}={}){
- const view=attrs=>render({...attrs,fixture,paired,sharing:Boolean(participantShareOrigin)});
+function createNativeOrganizerReopen(read,{fixture=false,paired,participantShareOrigin,participantPublicOrigin}={}){
+ const publicOrigin=participantPublicOrigin===undefined?undefined:canonicalParticipantOrigin(participantPublicOrigin);
+ const view=attrs=>render({...attrs,fixture,paired,sharing:Boolean(participantShareOrigin),publicShare:Boolean(publicOrigin)});
  const failure=([status,error])=>({status,body:view({error})});
  return {
   form:()=>({status:200,body:view()}),
@@ -89,9 +92,10 @@ function createNativeOrganizerReopen(read,{fixture=false,paired,participantShare
     const expected=nativeReceiptBinding(raw);
     const data=await read(raw),checked=checkedView(expected,data);
     const locator=!fixture&&paired?liveParticipantLocator(raw,data):undefined;
-    const shareLocator=paired&&participantShareOrigin?(fixture?
+    const shareLocator=paired&&(publicOrigin||participantShareOrigin)?(fixture?
      await createNativeParticipantFixtureLocator({readFunding:async()=>data})(raw):locator):undefined;
-    const shareUrl=shareLocator?localShareUrl(shareLocator,fixture,participantShareOrigin):undefined;
+    const shareUrl=!shareLocator?undefined:publicOrigin?publicShareUrl(shareLocator,fixture,publicOrigin):
+     localShareUrl(shareLocator,fixture,participantShareOrigin);
     return {status:200,body:view({checked,locator,shareUrl})};
    }catch(error){
     const known=error instanceof NativeAttachError&&Object.hasOwn(failures,error.code);

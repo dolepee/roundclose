@@ -8,7 +8,7 @@ const {createNativeParticipantFixtureReader}=require('./native-round-read.cjs');
 const {startNativePublicParticipantFixture}=require('./native-participant-fixture-desk.cjs');
 const {pathFor}=require('./native-round-share-link.cjs');
 
-async function publicParticipantFixture(){
+async function publicParticipantFixture({participantPublicOrigin}={}){
  const all=await Promise.all([participantFixture(),participantFixture(),participantFixture()]);
  const [sample,...ordinary]=all;
  const byRound=new Map(all.map(item=>[item.f.r.round,item.f.participantTransports]));
@@ -30,7 +30,7 @@ async function publicParticipantFixture(){
    return byRound.get(address).api.simulateTransaction(tx,...args);
   }},
  });
- const server=await startNativePublicParticipantFixture({reader,sample:{locator:sample.locator,address:sample.recipient}});
+ const server=await startNativePublicParticipantFixture({reader,participantPublicOrigin,sample:{locator:sample.locator,address:sample.recipient}});
  for(const item of all)item.url=server.origin+pathFor(item.locator,true);
  return {server,sample,ordinary,readCount:()=>reads};
 }

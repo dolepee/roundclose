@@ -72,7 +72,7 @@ async function form(req,allowed=REVIEW_FIELDS){
  return fields;
 }
 
-function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain,settlementApi=api,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery}={}){
+function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),receipt=(read,a,h)=>readBallotReceipt(api,read,a,h),localOnly=false,organizerChain,settlementApi=api,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery,participantPublicOrigin}={}){
  const recovery=typeof organizerChain==='function'&&Boolean(nativeOrganizerRecovery?.fixture)===localOnly?nativeOrganizerRecovery:undefined;
  const qa=localOnly&&typeof organizerChain==='function'&&typeof nativeApprovalReadiness==='function'?nativeApprovalQa:undefined;
  // Expiring, process-local handle only. Never let the browser supply the verification proof to a reviewer route.
@@ -85,7 +85,7 @@ function createApp({readModel=model,prepare=(m,a,v)=>prepareBallot(api,m,a,v),re
   contexts.set(key,{proof,round:result.id,sponsor:result.policy.sponsor,asset:result.asset.sac,until:stamp+CUSTOM_REVIEW_TTL});
   return '/review/round/'+key;
  }:undefined;
- const organizer=createOperatorHandler({integrated:true,executeChain:organizerChain,registerVerifiedReview:register,nativeSettlement:!localOnly&&nativeSettlement===true, nativeWalletSetup:!localOnly&&nativeWalletSetup===true,nativeApprovalReadiness:localOnly&&!qa?undefined:nativeApprovalReadiness,nativeApprovalQa:qa,nativeOrganizerRecovery:recovery});
+ const organizer=createOperatorHandler({integrated:true,executeChain:organizerChain,registerVerifiedReview:register,nativeSettlement:!localOnly&&nativeSettlement===true, nativeWalletSetup:!localOnly&&nativeWalletSetup===true,nativeApprovalReadiness:localOnly&&!qa?undefined:nativeApprovalReadiness,nativeApprovalQa:qa,nativeOrganizerRecovery:recovery,participantPublicOrigin});
  return http.createServer(async(req,res)=>{
   const html=(status,body)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(body);};
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -246,6 +246,7 @@ if(require.main===module){
  const nativeWalletSetup=handoff&&process.env.ROUND_ENABLE_NATIVE_WALLET_SETUP==='1';
  const nativeApprovalReadiness=nativeWalletSetup&&process.env.ROUND_ENABLE_NATIVE_APPROVAL_READ==='1'?
   require('./native-wallet-freshness.cjs').createNativeOrganizerReadiness():undefined;
- createApp({localOnly:!live,organizerChain,nativeSettlement,nativeWalletSetup,nativeApprovalReadiness,nativeOrganizerRecovery}).listen(port,'127.0.0.1',()=>console.log('RoundClose local preview: http://127.0.0.1:'+port));
+ createApp({localOnly:!live,organizerChain,nativeSettlement,nativeWalletSetup,nativeApprovalReadiness,nativeOrganizerRecovery,
+  participantPublicOrigin:process.env.ROUND_PUBLIC_PARTICIPANT_ORIGIN}).listen(port,'127.0.0.1',()=>console.log('RoundClose local preview: http://127.0.0.1:'+port));
 }
 module.exports={createApp};

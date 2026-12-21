@@ -50,10 +50,10 @@ function bindNativePhasePair(deployRaw,fundRaw,fixture=false){
   throw Error();
  return saveNativeReceiptPacket({draft:f.draft,assetContract:f.assetContract,saltHex:f.saltHex,deploy:d.receipt,fund:f.receipt});
 }
-function createNativeCurrentRoundDesk({read,fixture=false,participantShareOrigin}={}){
+function createNativeCurrentRoundDesk({read,fixture=false,participantShareOrigin,participantPublicOrigin}={}){
  if(typeof read!=='function')throw new TypeError('A read-only native funding verifier is required.');
  const paired={action:NATIVE_CURRENT_ROUND_ROUTE,limit:NATIVE_PHASE_REFERENCE_LIMIT};
- const desk=createNativeOrganizerReopen(read,{fixture,paired,participantShareOrigin});
+ const desk=createNativeOrganizerReopen(read,{fixture,paired,participantShareOrigin,participantPublicOrigin});
  return {form:desk.form,invalid:desk.invalid,checkReferences:(deploy,fund)=>{
   let packet;
   try{packet=bindNativePhasePair(deploy,fund,fixture);}catch{return desk.invalid();}

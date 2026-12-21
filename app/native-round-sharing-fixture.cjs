@@ -5,8 +5,7 @@ const {recoverNativeOrganizerReceipt}=require('./native-organizer-receipt-recove
 const {saveNativePhaseReference,NATIVE_CURRENT_ROUND_ROUTE}=require('./native-current-round-desk.cjs');
 const {startNativeRoundSharingFixtureDesk}=require('./native-participant-fixture-desk.cjs');
 
-async function shareFixture(){
- const {f,locator,recipient,reviewer}=await participantFixture();
+async function verifiedReferences(f){
  const refs={};
  for(const phase of ['deploy','fund']){
   const checkpoint=JSON.parse(f.checkpoints[phase]);
@@ -14,8 +13,13 @@ async function shareFixture(){
    feeCapStroops:phase==='deploy'?f.config.deployFeeCap:1_000_000n,reader:f.config.reader});
   refs[phase+'Reference']=saveNativePhaseReference({checkpoint,result,fixture:true});
  }
+ return refs;
+}
+async function shareFixture(){
+ const {f,locator,recipient,reviewer}=await participantFixture();
+ const refs=await verifiedReferences(f);
  const desk=await startNativeRoundSharingFixtureDesk({reader:f.participantReader,readOrganizer:f.config.readCurrentRound});
  f.calls.splice(0);
  return {f,locator,recipient,reviewer,refs,desk,organizer:desk.origin+NATIVE_CURRENT_ROUND_ROUTE};
 }
-module.exports={shareFixture};
+module.exports={shareFixture,verifiedReferences};
