@@ -8,7 +8,7 @@ const {fixture}=require('./organizer-envelope-fixture.cjs');
 const {plannerInput,inspectDraft}=require('./operator-model.cjs');
 const {deploymentOperation,normalizePolicy,TESTED_WASM}=require('./organizer-testnet-plan.cjs');
 const {syntheticOrganizerReceipt}=require('./native-organizer-recovery-fixture.cjs');
-const {createNativeReceiptReader}=require('./native-round-read.cjs');
+const {createNativeReceiptReader,createNativeParticipantFixtureReader}=require('./native-round-read.cjs');
 const {createNativeOrganizerRecoveryDesk}=require('./native-organizer-recovery-desk.cjs');
 const {createApp}=require('./server.cjs');
 const CAP=40_000_000n;
@@ -30,7 +30,7 @@ async function currentRoundFixture(){
  const receipts=new Map([[deploy.hash,dReceipt],[fund.hash,fReceipt]]);
  let mode='exact';
  const calls=[],inspections=[],sims=[];
- const network=()=>({passphrase:Networks.TESTNET});
+ const network=()=>({passphrase:mode==='network'?Networks.PUBLIC:Networks.TESTNET});
  const currentLedger=121;
  const ledgerFor=()=>mode==='closed'?200:mode==='advanced'?122:currentLedger;
  function lookup(hash){
@@ -45,12 +45,15 @@ async function currentRoundFixture(){
   network:Networks.TESTNET,round:r.round,asset:r.asset,assetKind:'stellar-asset-contract',codeHash:TESTED_WASM,ledger:currentLedger,
   roundObservation:'live-pinned-instance',observedAccounts:[{account:sponsor,active:true,sequence:fund.sequence}],
  };
- const reader=createNativeReceiptReader({
+ const transports={
   fetchImpl:async(url,options)=>{
    a.equal(url,'https://soroban-testnet.stellar.org');a.equal(options.redirect,'error');
    const call=JSON.parse(options.body);let result;
    if(call.method==='getNetwork'){calls.push(['pair','network']);result=network();}
-   else{a.equal(call.method,'getTransaction');a.equal(call.params.xdrFormat,'base64');calls.push(['pair',call.params.hash]);result=lookup(call.params.hash);}
+   else{a.equal(call.method,'getTransaction');a.equal(call.params.xdrFormat,'base64');calls.push(['pair',call.params.hash]);
+    if(mode==='unavailable')throw new Error('Synthetic transport unavailable');
+    result=lookup(call.params.hash);
+   }
    return {ok:true,json:async()=>({jsonrpc:'2.0',id:call.id,result})};
   },
   read:async(request,inspect)=>{
@@ -78,14 +81,15 @@ async function currentRoundFixture(){
     new xdr.ScMapEntry({key:SYMBOL(name),val}))),xdr.ScVal.scvVec(preview.grants.map(g=>u64(g.bonus))),u64(preview.total)]);
    return {latestLedger:ledger,transactionData:{},result:{auth:[],retval}};
   }},
- });
+ };
+ const reader=createNativeReceiptReader(transports),participantReader=createNativeParticipantFixtureReader(transports);
  const config={fixture:true,deployFeeCap:CAP,reader:readReceipt,readCurrentRound:reader.reopen};
  const maker=createNativeOrganizerRecoveryDesk(config);
  const terms={draft,saltHex:r.salt};
  const checkpoints={deploy:maker.checkpoint({...terms,phase:'deploy',envelope:deploy}),fund:maker.checkpoint({...terms,phase:'fund',envelope:fund})};
  a.ok(checkpoints.deploy&&checkpoints.fund);
  const app=()=>createApp({localOnly:true,organizerChain:()=>a.fail('These receipt pages cannot re-plan a transaction.'),nativeOrganizerRecovery:config});
- return {app,config,checkpoints,draft,r,receipts,calls,inspections,sims,
+ return {app,config,checkpoints,draft,r,receipts,calls,inspections,sims,participantReader,
   mode:value=>{mode=value;},expected:{deploy:deploy.hash,fund:fund.hash}};
 }
 module.exports={currentRoundFixture};
