@@ -2,7 +2,7 @@
 
 // Read-only native evidence. The official settlement reader is explicitly
 // separate from the offline fixture reader, wallet and transaction routes.
-const {Account,Contract,Networks,TransactionBuilder,rpc,scValToNative,xdr}=require('@stellar/stellar-sdk');
+const {Account,Address,Contract,Networks,StrKey,TransactionBuilder,rpc,scValToNative,xdr}=require('@stellar/stellar-sdk');
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {OrganizerGateError,TestnetLedgerDrift,requireCurrentLedger}=require('./organizer-gate-error.cjs');
 const {DRAFT_LIMIT,plannerInput,reopenDraft}=require('./operator-model.cjs');
@@ -16,9 +16,10 @@ const SETTLEMENT_SCHEMA='roundclose/native-testnet-settlement-references/v1';
 const MAX_SETTLEMENT_REFS=32, SETTLEMENT_READ_BATCH=4;
 const FIXTURE_SETTLEMENT=Symbol('fixture-settlement');
 const OFFICIAL_SETTLEMENT=Symbol('official-settlement');
+const FIXTURE_PARTICIPANT=Symbol('fixture-participant');
 const LIMIT=DRAFT_LIMIT+1024;
 const NATIVE_SETTLEMENT_LIMIT=LIMIT+4096;
-const settlementFixtureReaders=new WeakSet();
+const settlementFixtureReaders=new WeakSet(),participantFixtureReaders=new WeakSet();
 const ATTEMPTS=4;
 const HASH=/^[a-f0-9]{64}$/;
 const HEADER_MAX=4294967295;
@@ -233,15 +234,15 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   }
  }
 
- async function reopen(raw){
-  const p=parsePacket(raw),round=deploymentId(p.sponsor,p.saltHex);
+ async function verifyNetwork(){
   let network;
   try{network=await receiptRpc('getNetwork',{});}catch{stop('rpc-unavailable','Official Stellar Testnet identity could not be checked.');}
   if(network?.passphrase!==Networks.TESTNET)stop('wrong-network','The receipt service did not report Stellar Testnet.');
-  const deploy=await receipt(p.deploy),fund=await receipt(p.fund);
+ }
+
+ async function pinnedFunding(p,round,deploy,fund,requireCallback=false){
   const ctor=deploymentOperation(p.policy,p.saltHex).body.invokeHostFunctionOp.hostFunction.createContractV2;
-  const expectedPolicy=symbolMap(ctor.constructorArgs[0]);
-  const proof=await current({round,assetContract:p.assetContract,sponsor:p.sponsor,expectedPolicy,
+  return current({round,assetContract:p.assetContract,sponsor:p.sponsor,expectedPolicy:symbolMap(ctor.constructorArgs[0]),requireCallback,
    minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger),verifySnapshot:snapshot=>{
     try{return verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});}
     catch(error){
@@ -249,9 +250,37 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
      stop('proof-mismatch','The exact native funding event and independently read current policy/accounting did not agree.');
     }
    }});
+ }
+
+ async function reopen(raw){
+  const p=parsePacket(raw),round=deploymentId(p.sponsor,p.saltHex);
+  await verifyNetwork();
+  const deploy=await receipt(p.deploy),fund=await receipt(p.fund);
+  const proof=await pinnedFunding(p,round,deploy,fund);
   // current only returns after the inspect and pinned read agree.
   // This is deliberately not a board or an attestation to individual payouts.
   return {kind:'native-funding-read-only',funding:proof};
+ }
+
+ async function openParticipantFixture(raw,account){
+  const invalid=()=>stop('invalid-participant','Use only the portable synthetic locator and one public Stellar G address.');
+  if(typeof account!=='string'||account.length!==56||!StrKey.isValidEd25519PublicKey(account))invalid();
+  let locator;
+  try{
+   // Lazy import: the independent fixture issuer uses nativeReceiptBinding.
+   const {parseNativeParticipantLocator}=require('./native-participant-locator.cjs');
+   locator=parseNativeParticipantLocator(raw,{expectedProvenance:'synthetic-fixture'});
+  }catch{invalid();}
+  await verifyNetwork();
+  const deploy=await receipt(locator.deploy),fund=await receipt(locator.fund);
+  const p=participantFixturePacket(locator,deploy);
+  const proof=await pinnedFunding(p,locator.round,deploy,fund,true);
+  // The input address does not authenticate the visitor. Even the simulated
+  // assignment derives from the independently pinned constructor/state.
+  const assignment=p.policy.reviewers.includes(account)?'reviewer':
+   p.policy.recipients.includes(account)?'recipient':'unassigned';
+  return Object.freeze({kind:'native-participant-fixture',round:proof.round,account,assignment,
+   ledger:proof.currentLedger,fundedStroops:proof.fundedStroops,remainingStroops:proof.remainingCommittedStroops});
  }
 
  async function reconcile(raw){
@@ -297,7 +326,62 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
    state:proof.decision,basis:'pinned-contract-state',individualVoteReceiptsVerified:false,voteOrderVerified:false,
   }};
  }
+ if(permit===FIXTURE_PARTICIPANT)return {open:openParticipantFixture};
  return permit===FIXTURE_SETTLEMENT||permit===OFFICIAL_SETTLEMENT?{reopen,reconcile}:{reopen};
+}
+
+// Rebuild only a technical validation packet, without importing a private
+// organizer draft. Exact constructor XDR, source/salt derived round, funding
+// event and snapshot proof still have to agree in the existing readers.
+function participantFixturePacket(locator,deploy){
+ try{
+  const env=deploy.meta.envelopeXdr,tx=TransactionBuilder.fromXDR(env.toXDR('base64'),Networks.TESTNET);
+  if(Buffer.from(tx.hash()).toString('hex')!==locator.deploy.hash||!StrKey.isValidEd25519PublicKey(tx.source))throw Error();
+  const [op]=env.v1.tx.operations;
+  const host=op.body?.type==='invokeHostFunction'?op.body.invokeHostFunctionOp?.hostFunction:null;
+  if(op.sourceAccount||host?.type!=='hostFunctionTypeCreateContractV2')throw Error();
+  const ctor=host.createContractV2;
+  const origin=ctor.contractIdPreimage?.type==='contractIdPreimageFromAddress'&&ctor.contractIdPreimage.fromAddress;
+  if(!origin||Address.fromScAddress(origin.address).toString()!==tx.source||
+     ctor.executable?.type!=='contractExecutableWasm'||ctor.constructorArgs?.length!==1)throw Error();
+  const wasm=ctor.executable.wasmHash,salt=origin.salt;
+  if(Buffer.from(wasm.value??wasm).toString('hex')!==TESTED_WASM)throw Error();
+  const saltHex=Buffer.from(salt.value??salt).toString('hex');
+  if(deploymentId(tx.source,saltHex)!==locator.round)throw Error();
+  const value=ctor.constructorArgs[0];
+  symbolMap(value);
+  const policy=scValToNative(value);
+  if(policy.sponsor!==tx.source||policy.asset!==locator.assetContract||!Array.isArray(policy.reviewers)||policy.reviewers.length!==3||
+     !Array.isArray(policy.recipients)||policy.recipients.length<2||policy.recipients.length>16||
+     !Array.isArray(policy.baseline)||policy.baseline.length!==policy.recipients.length)throw Error();
+  // Keep decimal worksheet inputs ungrouped; the display formatter uses commas.
+  const decimal=n=>{
+   if(typeof n!=='bigint'||n<=0n)throw Error();
+   const tail=String(n%10_000_000n).padStart(7,'0').replace(/0+$/,'');
+   return String(n/10_000_000n)+(tail?'.'+tail:'');
+  };
+  const parts={title:'Public fixture grant terms',sponsor:policy.sponsor,asset:policy.asset,cap:decimal(policy.recipient_cap),
+   now:String(locator.deploy.ledger),decision:String(policy.decision_end),claim:String(policy.claim_end),
+   reviewer1:policy.reviewers[0],reviewer2:policy.reviewers[1],reviewer3:policy.reviewers[2],
+   csv:'name,address,amount,lane\n'+policy.recipients.map((address,i)=>[
+    'Award '+(i+1),address,decimal(policy.baseline[i]),i===policy.dispute?'hold':'clear',
+   ].join(',')).join('\n')};
+  const p=parsePacket(saveNativeReceiptPacket({draft:plannerInput(parts),assetContract:locator.assetContract,saltHex,
+   deploy:locator.deploy,fund:locator.fund}));
+  const expected=deploymentOperation(p.policy,saltHex).body.invokeHostFunctionOp.hostFunction.createContractV2.constructorArgs[0];
+  if(value.toXDR('base64')!==expected.toXDR('base64'))throw Error();
+  return p;
+ }catch{
+  stop('proof-mismatch','The fixture deployment did not prove the exact native round and public constructor terms.');
+ }
+}
+
+function createNativeParticipantFixtureReader({api,fetchImpl,read,clock,wait}={}){
+ if(typeof api?.simulateTransaction!=='function'||typeof fetchImpl!=='function'||typeof read!=='function')
+  throw new TypeError('The offline participant fixture requires explicit receipt, inspection and pinned-read adapters.');
+ const reader=Object.freeze({open:createNativeReceiptReader({api,fetchImpl,read,clock,wait,permit:FIXTURE_PARTICIPANT}).open});
+ participantFixtureReaders.add(reader);
+ return reader;
 }
 
 // No endpoint or transport is accepted from the live operator route.
@@ -317,4 +401,5 @@ function createNativeSettlementFixtureReader({api,fetchImpl,read,clock,wait}={})
 }
 module.exports={createNativeReceiptReader,createOfficialNativeSettlementReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
  createNativeSettlementFixtureReader,saveNativeSettlementReferences,nativeSettlementBinding,NATIVE_SETTLEMENT_LIMIT,
- isNativeSettlementFixtureReader:reader=>settlementFixtureReaders.has(reader)};
+ isNativeSettlementFixtureReader:reader=>settlementFixtureReaders.has(reader),
+ createNativeParticipantFixtureReader,isNativeParticipantFixtureReader:reader=>participantFixtureReaders.has(reader)};
