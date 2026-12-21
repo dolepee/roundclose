@@ -27,6 +27,20 @@ function localShareUrl(locator,fixture,origin){
  if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin)||Number(origin.split(':').at(-1))>65535)throw Error('Use a loopback origin.');
  return origin+pathFor(locator,fixture);
 }
+// Trusted startup configuration, never derived from request headers or form data.
+function canonicalParticipantOrigin(value){
+ const invalid=()=>{throw new TypeError('Use a canonical HTTPS participant origin without credentials, path, query, hash, or trailing slash.');};
+ if(typeof value!=='string'||value.length>260||!value.startsWith('https://'))invalid();
+ let url;
+ try{url=new URL(value);}catch{invalid();}
+ if(url.protocol!=='https:'||url.origin!==value||url.pathname!=='/'||url.port==='0'||url.username||url.password||url.search||url.hash||
+   !url.hostname.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))
+  invalid();
+ return url.origin;
+}
+function publicShareUrl(locator,fixture,value){
+ return canonicalParticipantOrigin(value)+pathFor(locator,fixture);
+}
 const SAMPLE_LOCATOR=JSON.stringify({
  schema:'roundclose/native-participant-locator/v1',network:'Stellar Testnet',provenance:'stellar-testnet-receipt',
  round:'CCNCRDHMWMHGPBV4XCPSS2ZFE3A6B3WZIDRPD4LZUNHIVFHDUF7J3PF4',
@@ -38,4 +52,4 @@ const PUBLIC_SAMPLE=Object.freeze({
  path:pathFor(SAMPLE_LOCATOR,false),
  address:'GCWO4IQZD27PUUPGNCWC5FGSDHI2UPA2UVQPYVIJQCF4JOKJYBAPT6ZM',
 });
-module.exports={PARTICIPANT_PATH,FIXTURE_PATH,localShareUrl,pathFor,locatorFromCompact,PUBLIC_SAMPLE};
+module.exports={PARTICIPANT_PATH,FIXTURE_PATH,localShareUrl,canonicalParticipantOrigin,publicShareUrl,pathFor,locatorFromCompact,PUBLIC_SAMPLE};

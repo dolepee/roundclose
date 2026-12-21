@@ -55,7 +55,7 @@ function readForm(req, names = formNames, limit = LIMIT) {
   });
 }
 
-function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery } = {}) {
+function createOperatorHandler({ integrated = false, executeChain, registerVerifiedReview, readNativeReceipts,nativeSettlement=false,nativeWalletSetup=false,nativeApprovalReadiness,nativeApprovalQa,nativeOrganizerRecovery,participantPublicOrigin } = {}) {
   // Explicit dependency injection for a standalone loopback operator only.
   // Neither normal startup nor the integrated public app enables it.
   const nativeReceiptDesk=!integrated&&typeof readNativeReceipts==='function'?
@@ -64,7 +64,9 @@ function createOperatorHandler({ integrated = false, executeChain, registerVerif
   const recovery=integrated&&typeof executeChain==='function'&&nativeOrganizerRecovery?
     createNativeOrganizerRecoveryDesk(nativeOrganizerRecovery):null;
   const currentRound=recovery&&typeof nativeOrganizerRecovery.readCurrentRound==='function'?
-    createNativeCurrentRoundDesk({read:nativeOrganizerRecovery.readCurrentRound,fixture:nativeOrganizerRecovery.fixture===true}):null;
+    createNativeCurrentRoundDesk({read:nativeOrganizerRecovery.readCurrentRound,fixture:nativeOrganizerRecovery.fixture===true,participantPublicOrigin}):null;
+  if(participantPublicOrigin!==undefined&&!currentRound)
+    throw new TypeError('Enable the private native current round check before configuring HTTPS participant links.');
   const qa=integrated&&typeof nativeApprovalReadiness==='function'&&nativeApprovalQa?
     require('./native-organizer-approval-qa.cjs').createApprovalQa(nativeApprovalQa):null;
   return async (req, res) => {
