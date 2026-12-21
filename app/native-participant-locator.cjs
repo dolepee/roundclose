@@ -1,9 +1,7 @@
 'use strict';
 
-// Prototype only: caller must provide the trusted, independently verified
-// native-funding reader. This module never opens a wallet or sends writes.
-// A locator contains only ledger-public identifiers. It is not proof of
-// account control or the current state; a receiving view must reverify.
+// A locator is public routing data, not proof. The receiving reader must
+// verify both receipts and a fresh pinned state before showing a result.
 const {StrKey}=require('@stellar/stellar-sdk');
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {nativeReceiptBinding}=require('./native-round-read.cjs');
@@ -31,25 +29,29 @@ function parseNativeParticipantLocator(raw,{expectedProvenance}={}){
   deploy:Object.freeze({hash:x.deploy.hash,ledger:x.deploy.ledger}),fund:Object.freeze({hash:x.fund.hash,ledger:x.fund.ledger})});
 }
 
-// Live issuance is intentionally absent from the prototype. A future live
-// factory must instantiate its own official verifier with no fixture seam.
 function createNativeParticipantFixtureLocator(options){
  if(!exact(options,['readFunding'])||typeof options.readFunding!=='function')
   throw new TypeError('Use an explicit isolated native funding fixture.');
  const {readFunding}=options;
  return async rawPacket=>{
-  const b=nativeReceiptBinding(rawPacket); // Reject malformed saved evidence without a read.
-  const checked=await readFunding(rawPacket);
-  const p=checked?.funding;
+  nativeReceiptBinding(rawPacket); // Reject malformed saved evidence without a read.
+  return fromCheckedFunding(rawPacket,await readFunding(rawPacket),FIXTURE);
+ };
+}
+
+// Both locator types contain only public identifiers. Production issuer
+// calls this after the independent official funding check already completed.
+function fromCheckedFunding(rawPacket,checked,provenance){
+  const b=nativeReceiptBinding(rawPacket),p=checked?.funding;
   if(checked?.kind!=='native-funding-read-only'||p?.round!==b.round||p.source!==b.source||
      !Object.entries(NATIVE_TESTNET_XLM).every(([k,v])=>p.asset?.[k]===v)||
      !same(p.deploy,b.deploy)||!same(p.fund,b.fund)||!ledger(p.currentLedger)||p.currentLedger<b.fund.ledger||
      p.fundedStroops!==b.pool||typeof p.remainingCommittedStroops!=='string'||
      !INTEGER.test(p.remainingCommittedStroops)||BigInt(p.remainingCommittedStroops)>BigInt(b.pool))stop();
-  const raw=JSON.stringify({schema:SCHEMA,network:'Stellar Testnet',provenance:FIXTURE,round:b.round,
+  const raw=JSON.stringify({schema:SCHEMA,network:'Stellar Testnet',provenance,round:b.round,
    assetContract:NATIVE_TESTNET_XLM.sac,deploy:{hash:b.deploy.hash,ledger:b.deploy.ledger},fund:{hash:b.fund.hash,ledger:b.fund.ledger}});
-  parseNativeParticipantLocator(raw,{expectedProvenance:FIXTURE});
+  parseNativeParticipantLocator(raw,{expectedProvenance:provenance});
   return raw; // No draft, names, roster, amounts, proof status, signature, or temporary handle.
- };
 }
-module.exports={createNativeParticipantFixtureLocator,parseNativeParticipantLocator};
+const liveParticipantLocator=(packet,checked)=>fromCheckedFunding(packet,checked,LIVE);
+module.exports={createNativeParticipantFixtureLocator,parseNativeParticipantLocator,liveParticipantLocator};

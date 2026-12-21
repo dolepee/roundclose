@@ -17,6 +17,7 @@ const MAX_SETTLEMENT_REFS=32, SETTLEMENT_READ_BATCH=4;
 const FIXTURE_SETTLEMENT=Symbol('fixture-settlement');
 const OFFICIAL_SETTLEMENT=Symbol('official-settlement');
 const FIXTURE_PARTICIPANT=Symbol('fixture-participant');
+const OFFICIAL_PARTICIPANT=Symbol('official-participant');
 const LIMIT=DRAFT_LIMIT+1024;
 const NATIVE_SETTLEMENT_LIMIT=LIMIT+4096;
 const settlementFixtureReaders=new WeakSet(),participantFixtureReaders=new WeakSet();
@@ -186,7 +187,7 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
     let inspected=0, callbackOutput;
     const pinned=await read({round,assetContract,sponsor},async proof=>{
      if(requireCallback&&++inspected!==1)
-      stop('state-incomplete','The pinned native fixture read must perform exactly one inspection per attempt.');
+      stop('state-incomplete','The pinned native read must perform exactly one inspection per attempt.');
      const account=proof?.observedAccounts?.[0];
      if(proof?.network!==Networks.TESTNET||proof.round!==round||proof.asset!==NATIVE_TESTNET_XLM.sac||
         proof.assetKind!=='stellar-asset-contract'||proof.codeHash!==TESTED_WASM||
@@ -240,11 +241,14 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   if(network?.passphrase!==Networks.TESTNET)stop('wrong-network','The receipt service did not report Stellar Testnet.');
  }
 
- async function pinnedFunding(p,round,deploy,fund,requireCallback=false){
+ async function pinnedFunding(p,round,deploy,fund,requireCallback=false,includeStatus=false){
   const ctor=deploymentOperation(p.policy,p.saltHex).body.invokeHostFunctionOp.hostFunction.createContractV2;
   return current({round,assetContract:p.assetContract,sponsor:p.sponsor,expectedPolicy:symbolMap(ctor.constructorArgs[0]),requireCallback,
    minLedger:Math.max(deploy.meta.latestLedger,fund.meta.latestLedger),verifySnapshot:snapshot=>{
-    try{return verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});}
+    try{
+     const proof=verifyNativeFunding({draft:p.draft,saltHex:p.saltHex,deploy,fund,snapshot});
+     return includeStatus?{...proof,closed:snapshot.state.closed}:proof;
+    }
     catch(error){
      if(!(error instanceof OrganizerGateError))throw error;
      stop('proof-mismatch','The exact native funding event and independently read current policy/accounting did not agree.');
@@ -262,25 +266,27 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
   return {kind:'native-funding-read-only',funding:proof};
  }
 
- async function openParticipantFixture(raw,account){
-  const invalid=()=>stop('invalid-participant','Use only the portable synthetic locator and one public Stellar G address.');
+ async function openParticipant(raw,account){
+  const live=permit===OFFICIAL_PARTICIPANT;
+  const invalid=()=>stop('invalid-participant','Use the matching participant locator and one public Stellar G address.');
   if(typeof account!=='string'||account.length!==56||!StrKey.isValidEd25519PublicKey(account))invalid();
   let locator;
   try{
    // Lazy import: the independent fixture issuer uses nativeReceiptBinding.
    const {parseNativeParticipantLocator}=require('./native-participant-locator.cjs');
-   locator=parseNativeParticipantLocator(raw,{expectedProvenance:'synthetic-fixture'});
+   locator=parseNativeParticipantLocator(raw,{expectedProvenance:live?'stellar-testnet-receipt':'synthetic-fixture'});
   }catch{invalid();}
   await verifyNetwork();
   const deploy=await receipt(locator.deploy),fund=await receipt(locator.fund);
-  const p=participantFixturePacket(locator,deploy);
-  const proof=await pinnedFunding(p,locator.round,deploy,fund,true);
-  // The input address does not authenticate the visitor. Even the simulated
-  // assignment derives from the independently pinned constructor/state.
+  const p=participantPacket(locator,deploy);
+  const proof=await pinnedFunding(p,locator.round,deploy,fund,true,live);
+  // The input address does not authenticate the visitor. Assignment
+  // derives from the independently pinned constructor/state.
   const assignment=p.policy.reviewers.includes(account)?'reviewer':
    p.policy.recipients.includes(account)?'recipient':'unassigned';
-  return Object.freeze({kind:'native-participant-fixture',round:proof.round,account,assignment,
-   ledger:proof.currentLedger,fundedStroops:proof.fundedStroops,remainingStroops:proof.remainingCommittedStroops});
+  return Object.freeze({kind:live?'native-participant-testnet':'native-participant-fixture',round:proof.round,account,assignment,
+   ledger:proof.currentLedger,fundedStroops:proof.fundedStroops,remainingStroops:proof.remainingCommittedStroops,
+   ...(live?{closed:proof.closed,deploy:Object.freeze(proof.deploy),fund:Object.freeze(proof.fund)}:{})});
  }
 
  async function reconcile(raw){
@@ -326,14 +332,14 @@ function createNativeReceiptReader({api=new rpc.Server(ROOT,{timeout:8000}),fetc
    state:proof.decision,basis:'pinned-contract-state',individualVoteReceiptsVerified:false,voteOrderVerified:false,
   }};
  }
- if(permit===FIXTURE_PARTICIPANT)return {open:openParticipantFixture};
+ if(permit===FIXTURE_PARTICIPANT||permit===OFFICIAL_PARTICIPANT)return {open:openParticipant};
  return permit===FIXTURE_SETTLEMENT||permit===OFFICIAL_SETTLEMENT?{reopen,reconcile}:{reopen};
 }
 
 // Rebuild only a technical validation packet, without importing a private
 // organizer draft. Exact constructor XDR, source/salt derived round, funding
 // event and snapshot proof still have to agree in the existing readers.
-function participantFixturePacket(locator,deploy){
+function participantPacket(locator,deploy){
  try{
   const env=deploy.meta.envelopeXdr,tx=TransactionBuilder.fromXDR(env.toXDR('base64'),Networks.TESTNET);
   if(Buffer.from(tx.hash()).toString('hex')!==locator.deploy.hash||!StrKey.isValidEd25519PublicKey(tx.source))throw Error();
@@ -360,7 +366,7 @@ function participantFixturePacket(locator,deploy){
    const tail=String(n%10_000_000n).padStart(7,'0').replace(/0+$/,'');
    return String(n/10_000_000n)+(tail?'.'+tail:'');
   };
-  const parts={title:'Public fixture grant terms',sponsor:policy.sponsor,asset:policy.asset,cap:decimal(policy.recipient_cap),
+  const parts={title:'Public native grant terms',sponsor:policy.sponsor,asset:policy.asset,cap:decimal(policy.recipient_cap),
    now:String(locator.deploy.ledger),decision:String(policy.decision_end),claim:String(policy.claim_end),
    reviewer1:policy.reviewers[0],reviewer2:policy.reviewers[1],reviewer3:policy.reviewers[2],
    csv:'name,address,amount,lane\n'+policy.recipients.map((address,i)=>[
@@ -372,7 +378,7 @@ function participantFixturePacket(locator,deploy){
   if(value.toXDR('base64')!==expected.toXDR('base64'))throw Error();
   return p;
  }catch{
-  stop('proof-mismatch','The fixture deployment did not prove the exact native round and public constructor terms.');
+  stop('proof-mismatch','The deployment did not prove the exact native round and public constructor terms.');
  }
 }
 
@@ -382,6 +388,11 @@ function createNativeParticipantFixtureReader({api,fetchImpl,read,clock,wait}={}
  const reader=Object.freeze({open:createNativeReceiptReader({api,fetchImpl,read,clock,wait,permit:FIXTURE_PARTICIPANT}).open});
  participantFixtureReaders.add(reader);
  return reader;
+}
+
+// Do not accept endpoint, receipt or simulation overrides in the live path.
+function createOfficialNativeParticipantReader(){
+ return Object.freeze({open:createNativeReceiptReader({permit:OFFICIAL_PARTICIPANT}).open});
 }
 
 // No endpoint or transport is accepted from the live operator route.
@@ -402,4 +413,5 @@ function createNativeSettlementFixtureReader({api,fetchImpl,read,clock,wait}={})
 module.exports={createNativeReceiptReader,createOfficialNativeSettlementReader,saveNativeReceiptPacket,nativeReceiptBinding,NativeAttachError,
  createNativeSettlementFixtureReader,saveNativeSettlementReferences,nativeSettlementBinding,NATIVE_SETTLEMENT_LIMIT,
  isNativeSettlementFixtureReader:reader=>settlementFixtureReaders.has(reader),
+ createOfficialNativeParticipantReader,
  createNativeParticipantFixtureReader,isNativeParticipantFixtureReader:reader=>participantFixtureReaders.has(reader)};

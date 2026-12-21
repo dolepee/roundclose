@@ -4,6 +4,7 @@
 // receipt data, redirects to external sites, wallet actions or write methods.
 const {NATIVE_TESTNET_XLM}=require('./organizer-asset.cjs');
 const {nativeReceiptBinding,NativeAttachError}=require('./native-round-read.cjs');
+const {liveParticipantLocator}=require('./native-participant-locator.cjs');
 const {DRAFT_LIMIT,tokens}=require('./operator-model.cjs');
 
 const LIMIT=DRAFT_LIMIT+1024;
@@ -39,7 +40,7 @@ function checkedView(bound,result){
  return p;
 }
 
-function render({checked,error,fixture=false,paired}={}){
+function render({checked,error,fixture=false,paired,locator}={}){
  const ledgerLabel=fixture?'Fixture ledger':'Testnet ledger',unit=fixture?'fixture XLM':'test XLM';
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<title>Native Testnet receipt check | RoundClose</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operator.css"></head>'+
@@ -57,6 +58,7 @@ function render({checked,error,fixture=false,paired}={}){
    '<dl class="native-receipt-details"><dt>Organizer</dt><dd><code>'+escape(checked.source)+'</code></dd><dt>Round</dt><dd><code>'+escape(checked.round)+'</code></dd>'+
    '<dt>Deployment receipt</dt><dd><code>'+escape(checked.deploy.hash)+'</code> · ledger '+escape(checked.deploy.ledger)+'</dd>'+
    '<dt>Funding receipt</dt><dd><code>'+escape(checked.fund.hash)+'</code> · ledger '+escape(checked.fund.ledger)+'</dd></dl></section>':'')+
+  (locator?'<details class="op-notice"><summary>Share the Testnet participant locator</summary><label for="participant-locator">Copy this locator for another browser running the Testnet participant desk. It includes only public ledger references, not your draft, recipients, or keys.</label><textarea id="participant-locator" readonly rows="4" spellcheck="false">'+escape(locator)+'</textarea></details>':'')+
   (paired?'<form method="post" action="'+escape(paired.action)+'" class="op-form">'+
    '<p id="phase-reference-help">Paste the two saved phase references from receipt recovery. Keep them private because they include your draft and recipient names. RoundClose checks both against one '+(fixture?'synthetic fixture ledger':'current Testnet ledger')+' before showing amounts. Do not paste signatures, wallet XDR or private keys.</p>'+
    '<label for="deployReference">Verified deploy reference</label><textarea id="deployReference" name="deployReference" rows="4" required maxlength="'+paired.limit+'" autocomplete="off" spellcheck="false" aria-describedby="phase-reference-help"></textarea>'+
@@ -77,8 +79,9 @@ function createNativeOrganizerReopen(read,{fixture=false,paired}={}){
   async check(raw){
    try{
     const expected=nativeReceiptBinding(raw);
-    const checked=checkedView(expected,await read(raw));
-    return {status:200,body:view({checked})};
+    const data=await read(raw),checked=checkedView(expected,data);
+    const locator=!fixture&&paired?liveParticipantLocator(raw,data):undefined;
+    return {status:200,body:view({checked,locator})};
    }catch(error){
     const known=error instanceof NativeAttachError&&Object.hasOwn(failures,error.code);
     return failure(known?failures[error.code]:fallback);
