@@ -80,3 +80,8 @@
 
 .op-recovery { overflow-wrap: anywhere; }
 .op-recovery dd { min-width: 0; }
+
+/* Local public participant entry only. */
+.native-public-choices{display:block;max-width:56rem}
+.native-public-choices .op-form{margin-top:.75rem}
+.native-public-choices h2{margin-top:1.2rem}

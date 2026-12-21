@@ -89,7 +89,7 @@ async function currentRoundFixture(){
  const checkpoints={deploy:maker.checkpoint({...terms,phase:'deploy',envelope:deploy}),fund:maker.checkpoint({...terms,phase:'fund',envelope:fund})};
  a.ok(checkpoints.deploy&&checkpoints.fund);
  const app=()=>createApp({localOnly:true,organizerChain:()=>a.fail('These receipt pages cannot re-plan a transaction.'),nativeOrganizerRecovery:config});
- return {app,config,checkpoints,draft,r,receipts,calls,inspections,sims,participantReader,
+ return {app,config,checkpoints,draft,r,receipts,calls,inspections,sims,participantReader,participantTransports:transports,
   mode:value=>{mode=value;},expected:{deploy:deploy.hash,fund:fund.hash}};
 }
 module.exports={currentRoundFixture};

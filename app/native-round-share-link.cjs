@@ -38,4 +38,4 @@ const PUBLIC_SAMPLE=Object.freeze({
  path:pathFor(SAMPLE_LOCATOR,false),
  address:'GCWO4IQZD27PUUPGNCWC5FGSDHI2UPA2UVQPYVIJQCF4JOKJYBAPT6ZM',
 });
-module.exports={PARTICIPANT_PATH,FIXTURE_PATH,localShareUrl,locatorFromCompact,PUBLIC_SAMPLE};
+module.exports={PARTICIPANT_PATH,FIXTURE_PATH,localShareUrl,pathFor,locatorFromCompact,PUBLIC_SAMPLE};
