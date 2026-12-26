@@ -60,7 +60,7 @@ test('product fixture routes, origin + per-session CSRF, replay and old routes r
  a.equal((await post({action:'fund',csrf:c})).status,303);
  a.equal((await post({action:'fund',csrf:c})).status,403);
  res=await fetch(origin+'/workspace',{headers:{cookie}});html=await res.text();a.match(html,/Practice pool funded/);
- const other=await fetch(origin+'/workspace');a.match(await other.text(),/Fund practice pool/);
+ const other=await fetch(origin+'/workspace');a.match(await other.text(),/Fund last validated plan \(ignores unsaved edits\)/);
  a.equal((await fetch(origin+'/evidence',{method:'POST'})).status,405);
  a.equal((await fetch(origin+'/private-cap66')).status,404);
  a.equal((await fetch(origin+'/organizer')).status,404);

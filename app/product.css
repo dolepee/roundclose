@@ -200,3 +200,6 @@ button:disabled{opacity:1;color:#626c62;background:#efeee6;border-color:#d5d8c9}
  .hero{grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:48px}
  .hero h1{font-size:clamp(2.45rem,4.15vw,3.75rem);max-width:none}
 }
+
+/* Preserve the pristine draft warning hidden state against .feedback layout. */
+#draft-dirty[hidden]{display:none}

@@ -70,7 +70,7 @@ try:
  assert 'No held claim available' not in ev and 'Practice ledger' not in ev
  assert ev.index('Closed and reconciled.') < ev.index('Funding verified.') < ev.index('Simulated, not deployed.')
  assert 'Simulated, not deployed.' in ev and '0.3533193 XLM' in ev and 'No fee was paid, no contract was deployed, and no held award was paid' in ev
- assert 'did not complete the fresh public-state check' in ev and 'Unsigned envelope hash (not a transaction receipt)' in ev
+ assert 'fresh public-state check was not completed' in ev and 'Unsigned envelope hash (not a transaction receipt)' in ev
  checks.append({'step':'Historic proof remains distinct from completed fictional workflow','receiptRefs':refs,'recordedHeldReceiptVerified':True,'newRoundCloseVerified':True})
  old=get('/proof/recorded-timeout')
  assert ('<a href="/">Home</a><a href="/evidence">Back to evidence</a>' in old or ('aria-label="RoundClose home"' in old and 'Back to evidence</a>' in old))

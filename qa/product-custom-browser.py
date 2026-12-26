@@ -54,7 +54,7 @@ try:
             if width in (390,1440):
                 page.get_by_text('Role addresses, asset and ledger cutoffs',exact=True).click();fit()
                 page.screenshot(path=str(root/'qa'/f'custom-planner-{width}.png'),full_page=True)
-            button('Fund practice pool').click();assert page.locator('input[name="sponsor"]').count()==0
+            button('Fund last validated plan (ignores unsaved edits)').click();assert page.locator('input[name="sponsor"]').count()==0
             assert button('Claim held award').count()==0
             page.locator('.award-row').nth(n-2).get_by_role('button',name='Claim clear award').click()
             page.locator('.review-row').nth(2).get_by_role('button',name='Approve').click()

@@ -52,7 +52,7 @@ test('integrated only on existing local product evidence page; no new product li
  a.equal((b.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\//g)||[]).length,13);
  a.equal((b.match(/No verified receipt in this exhibit yet/g)||[]).length,3);
  a.ok(b.indexOf('Closed and reconciled.')<b.indexOf('Funding verified.')&&b.indexOf('Funding verified.')<b.indexOf('Simulated, not deployed.'));
- a.match(b,/Simulated, not deployed/);a.match(b,/0.3533193 XLM/);a.match(b,/Unsigned envelope hash \(not a transaction receipt\)/);a.match(b,/No fee was paid, no contract was deployed, and no held award was paid/);a.match(b,/did not complete the fresh public-state check/);
+ a.match(b,/Simulated, not deployed/);a.match(b,/0.3533193 XLM/);a.match(b,/Unsigned envelope hash \(not a transaction receipt\)/);a.match(b,/No fee was paid, no contract was deployed, and no held award was paid/);a.match(b,/fresh public-state check was not completed/);
  a.equal((await fetch(s.origin+'/evidence/unsigned-simulation-note.json')).status,404);
  a.equal((await fetch(s.origin+'/evidence',{method:'POST'})).status,405);
  a.equal((await fetch(s.origin+'/evidence/ordinary-xdr/funding-observed.json')).status,404);

@@ -1,6 +1,7 @@
 {
-  "name": "roundclose-public-participant-held",
+  "name": "roundclose",
   "version": "0.3.0",
+  "license": "MIT",
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
     "@stellar/varial-sdk": "7.0.0"

@@ -24,7 +24,7 @@ try:
    assert integrity.get_by_text('Native XLM transfer committed by receipt metadata').count()==1
    assert page.locator('a[href^="https://horizon-testnet.stellar.org/transactions/"]').count()==13
    assert page.get_by_text('No verified receipt in this exhibit yet',exact=True).count()==3
-   unsigned=page.get_by_role('region',name='Retired unsigned simulation note')
+   unsigned=page.locator('details[aria-label="Retired unsigned simulation note"]');unsigned.locator('summary').click()
    assert unsigned.get_by_role('heading',name='Simulated, not deployed.').count()==1
    assert unsigned.get_by_text('0.3533193 XLM',exact=True).count()==1
    assert unsigned.get_by_text('Unsigned envelope hash (not a transaction receipt)',exact=True).count()==1

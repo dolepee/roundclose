@@ -39,7 +39,7 @@ try:
    page.get_by_label('Round title').fill('Community awards')
    button('Validate and update draft').click()
    label('Community awards').wait_for()
-   button('Fund practice pool').click()
+   button('Fund last validated plan (ignores unsaved edits)').click()
    assert button('Practice pool funded').is_disabled()
    assert page.get_by_text('Terms are locked.',exact=False).is_visible()
    page.locator('.award-row').nth(0).get_by_role('button',name='Claim clear award').click()
@@ -59,7 +59,7 @@ try:
    assert page.locator('.summary div').nth(3).locator('strong').inner_text()=='0'
    fit()
    # Timeout: no vote path, clear claims continue, refund only held first.
-   button('Start over').click();button('Fund practice pool').click()
+   button('Start over').click();button('Fund last validated plan (ignores unsaved edits)').click()
    page.locator('.award-row').nth(0).get_by_role('button',name='Claim clear award').click()
    button('Pass review cutoff').click();button('Return unresolved award').click()
    assert page.locator('.summary div').nth(2).locator('strong').inner_text()=='200'
@@ -69,7 +69,7 @@ try:
    assert page.locator('.summary div').nth(3).locator('strong').inner_text()=='0'
    fit()
    # Rejection: both clear recipients can claim separate bonuses; no held payment.
-   button('Start over').click();button('Fund practice pool').click()
+   button('Start over').click();button('Fund last validated plan (ignores unsaved edits)').click()
    for i in (0,1):page.locator('.review-row').nth(i).get_by_role('button',name='Reject').click()
    for i in (0,1):
     page.locator('.award-row').nth(i).get_by_role('button',name='Claim clear award').click()

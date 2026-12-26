@@ -23,9 +23,9 @@
     "operator-model.cjs": "19862d17476115be0deaed5f63ef3234f617ac01a3941c4ffb33b8ea5167b4f1",
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "131e9ab34573768bfe4ff17a92bbf1f2ff658ea22a933f50cd2f15ceb7c63450",
-    "product-view.cjs": "1aa917e07e3d47a1e3f35b4217032c948073e376b68b05c64f0caa5300dba400",
+    "product-view.cjs": "09755c51af7c440eafd4dcb27af7df89e9772e1ae2283cbb64b6232e98bd74da",
     "public-native-round-readonly.cjs": "6e37be363efdae73637f6fb25ef84cf549951fe0c11549d2603864cfab1303c3"
   },
-  "bundleSha256": "f01a63e28dbc378ed820b24fcd18afd9600a4444ca0ee69eaa372f3003e4e21e",
+  "bundleSha256": "8b6046c7293507fd6f7476d101c99fb86a6326ce6554d2691bc70dfdbdae43e4",
   "actualDirectCorsVerified": false
 }
