@@ -85,5 +85,19 @@
   "forestIvoryFaviconProductionPublicAssetFilesMatched": 12,
   "forestIvoryFaviconProductionSecurityHeadersVerified": true,
   "forestIvoryFaviconProductionFreshChainReadPerformed": false,
-  "forestIvoryFaviconProductionActualBrowserSmokeVerified": true
+  "forestIvoryFaviconProductionActualBrowserSmokeVerified": true,
+  "canonicalRepositoryUrl": "https://github.com/dolepee/roundclose",
+  "historyImport": {
+    "sanitizedOriginalMainCommits": 68,
+    "originalParentEdges": 94,
+    "preservedOriginalPublicReleaseCommitIds": [
+      "cfde7fc51d80cde7b9575727d57cdd8f0f104a92",
+      "79897b9c2e72844257c56127aa8156c2daf40743"
+    ],
+    "ownerCommitEmailOccurrencesReplaced": 22,
+    "sourcePathsOmitted": [
+      "verify.cjs"
+    ],
+    "metadata": "UTC timestamp instants, names, messages and ordered parent graph preserved; private hosted PR records and branch-only work excluded; rewritten historical hashes disclosed. Current merge is documentation/manifest only."
+  }
 }
