@@ -29,8 +29,10 @@
     "closed-round-probe-ui.cjs": "cee3e3c959cb644c51198d3763f549a2d4757b1944874ff7364536febe9f64ea",
     "operator-state-reconciliation.cjs": "9d7ab017ad5eafbc8960ca84bf0bcce082b33ee1dfb81f9f168b0bedd6d88628",
     "operator-state-register.cjs": "40c00f6ef28d4c243b74c40b87ccabb6821af5ca5b6bd9e271548f34b6a7da3d",
-    "operator-state-view.cjs": "b2e042c4ea55c35b1a68ded75248c6996bacb20f3b2271f2c0827197ecd65615"
+    "operator-state-view.cjs": "85b87fa5ffa371355375ec3346ef46c455d9bd56054eb90305c3ccf11ae22ddb",
+    "recipient-award-notice.cjs": "6969966e150f1bd6a393d507b4a32412817c910b91189d32b3eca339940650de",
+    "recipient-award-widget.cjs": "849b872f0522b6febb822269a7591a03012fc11bfc5a7cec99705968adb1b6c9"
   },
-  "bundleSha256": "e93a2434b6578fbee1c442a414c1c24f23ecc5b1ed049d50bd472e064198d15a",
+  "bundleSha256": "7d4d4f88910a3e184f3fdf597f24e663ab9820af555a4a395d4278f15c57b5b0",
   "actualDirectCorsVerified": false
 }
