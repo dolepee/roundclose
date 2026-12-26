@@ -24,8 +24,10 @@
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "131e9ab34573768bfe4ff17a92bbf1f2ff658ea22a933f50cd2f15ceb7c63450",
     "product-view.cjs": "39b0dbc2286ca91c501c67d2a620ce2e0ee4fad9a855e9ad324df09340cdc479",
-    "public-native-round-readonly.cjs": "350c63f5975578c3fbda40445e2e7f1773ffa22ee6650b1ba25b83ce5645ec6a"
+    "public-native-round-readonly.cjs": "350c63f5975578c3fbda40445e2e7f1773ffa22ee6650b1ba25b83ce5645ec6a",
+    "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
+    "closed-round-probe-ui.cjs": "0c1ec5edac1a66616e02aa02d3444ed1923fab7542c092b17d825f9783c23a46"
   },
-  "bundleSha256": "7fe27fe9cb7d0e7e24afbc685afe7dac0fb3e99eec1a2126a19e69028b732285",
+  "bundleSha256": "a222fc107bfa1d06a899ef45b6ff418ffc2ea4779016d9ae4da609ac5a736515",
   "actualDirectCorsVerified": false
 }

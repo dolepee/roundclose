@@ -28,6 +28,7 @@ if(current==='/workspace'){
  document.addEventListener('submit',submit);render();
 }
 if(current==='/inspect'){
+ const guardPanel=q('#closed-guard-live');if(guardPanel)RC_REQUIRE('./closed-round-probe-ui.cjs').mount({container:guardPanel,probe:RC_REQUIRE('./closed-round-probe.cjs')});
  let busy=false,last=-Infinity;
  const form=q('#native-read-form'),button=q('#native-read-button'),message=q('#browser-notice'),out=q('#browser-state');
  function result(x){if(!x||x.schema!=='roundclose/read-only-state/v1'||x.network!=='Stellar Testnet'||x.receiptProvenanceVerified!==false||x.maySign!==false||x.maySend!==false||x.mayAdvance!==false)throw Error('STATE');
