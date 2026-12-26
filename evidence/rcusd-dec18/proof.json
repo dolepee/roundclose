@@ -1,0 +1,237 @@
+{
+  "asset": "RCUSD",
+  "assetContract": "CDFBC4ID5DVSNQKZK757R2YCXXZDMCGNJMT44M7WUW5GSGEQS3MLHLYE",
+  "baseUnits": [
+    "50000000",
+    "50000000",
+    "50000000",
+    "49879300",
+    "45480000",
+    "44918300",
+    "42856600",
+    "40638600",
+    "24646100",
+    "18501600",
+    "16452500",
+    "14926400",
+    "14146900",
+    "13128800",
+    "12868400",
+    "11556500"
+  ],
+  "disputedSlot": 13,
+  "network": "Stellar Testnet",
+  "receipts": [
+    {
+      "hash": "b369448490791d418d9e06f32fbeb937fee4cd7e786ea9920a967f2d83565c9f",
+      "kind": "fund",
+      "ledger": 6311892,
+      "units": "500000000"
+    },
+    {
+      "hash": "bbe4fe4c3a6f53ce7f3756ebde19da91a85e269f198117043ffade64d90d7855",
+      "kind": "fixed",
+      "ledger": 6311893,
+      "slot": 1,
+      "units": "50000000"
+    },
+    {
+      "hash": "5508566b6ee42e85f6da552779e9c5578b7b2f69035eb94d7cc819edb6bdf1d0",
+      "kind": "fixed",
+      "ledger": 6311898,
+      "slot": 3,
+      "units": "50000000"
+    },
+    {
+      "hash": "e72b93c498a5f67accc09037ac5f96eaa6b8bff5baafc100e265c74976452243",
+      "kind": "fixed",
+      "ledger": 6311901,
+      "slot": 2,
+      "units": "50000000"
+    },
+    {
+      "hash": "4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22",
+      "kind": "fixed",
+      "ledger": 6311903,
+      "slot": 4,
+      "units": "49879300"
+    },
+    {
+      "hash": "5c05e83d734bbf972da63ca1e30674e89a4441d53c89a7230a88f380063da93e",
+      "kind": "fixed",
+      "ledger": 6311912,
+      "slot": 6,
+      "units": "44918300"
+    },
+    {
+      "hash": "36b9a33e860cc06ef098957c098d79c4856bdc13aebdfa5518d677b8352437d0",
+      "kind": "fixed",
+      "ledger": 6311909,
+      "slot": 5,
+      "units": "45480000"
+    },
+    {
+      "hash": "19a8475edb1e29496251e448da597149c08691de4298be9d4abbee7b511a78f6",
+      "kind": "fixed",
+      "ledger": 6311915,
+      "slot": 7,
+      "units": "42856600"
+    },
+    {
+      "hash": "cb01dab311f45625591cdbfb6bb7fe1b8e963ef3bb6b2bd57a1d3fafb596f548",
+      "kind": "fixed",
+      "ledger": 6311920,
+      "slot": 9,
+      "units": "24646100"
+    },
+    {
+      "hash": "1dd07aa7a2e39d9f644304f70f0ea10e1a478bc75bf2cab6ba6f46d3cbd43624",
+      "kind": "fixed",
+      "ledger": 6311924,
+      "slot": 8,
+      "units": "40638600"
+    },
+    {
+      "hash": "9154fb4d1c91ffbc56a947818e107262bab537fe62e4d13903427b6e5123e495",
+      "kind": "fixed",
+      "ledger": 6311926,
+      "slot": 10,
+      "units": "18501600"
+    },
+    {
+      "hash": "a8e06d15dcc1d33904003936ac47f86681b5e638588465cc99b5afadfd536a69",
+      "kind": "fixed",
+      "ledger": 6311932,
+      "slot": 11,
+      "units": "16452500"
+    },
+    {
+      "hash": "04fc30a5da08e746ab26be3018ee039f0603a1ec2ab657366de7d11c56c0d4f4",
+      "kind": "fixed",
+      "ledger": 6311932,
+      "slot": 12,
+      "units": "14926400"
+    },
+    {
+      "hash": "81c5f6533758a6083abba900c8dbc693bfe81f9a7e327c4f2b09feb01158c600",
+      "kind": "fixed",
+      "ledger": 6311933,
+      "slot": 14,
+      "units": "13128800"
+    },
+    {
+      "hash": "77fcf480a9d3f911fa1f3e62da2986d74f76f396c6ff1dd108f39ce6b18332f9",
+      "kind": "fixed",
+      "ledger": 6311933,
+      "slot": 15,
+      "units": "12868400"
+    },
+    {
+      "hash": "b5dc93489de7aa2507d6c7ddcdef483fb2731881789ec2ef85b121c28b962ee6",
+      "kind": "fixed",
+      "ledger": 6311935,
+      "slot": 16,
+      "units": "11556500"
+    },
+    {
+      "hash": "04c3aa63e17cb9f7734d078645bb7c869b549b9ea838a6c68b11123cc5634181",
+      "heldAfterFirst": "14146900",
+      "kind": "vote",
+      "ledger": 6312164,
+      "reviewer": "reviewer-1"
+    },
+    {
+      "hash": "56195860b570921a40fae98805c1c9494162bc7f5f60b7605afb46f46c4cbc47",
+      "heldAfterFirst": null,
+      "kind": "vote",
+      "ledger": 6312247,
+      "reviewer": "reviewer-2"
+    },
+    {
+      "hash": "bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa",
+      "kind": "credit",
+      "ledger": 6312256,
+      "slot": 4,
+      "units": "120700"
+    },
+    {
+      "hash": "aa8fd7ef082d94505dfe2b903eb9ffe0dc6bb864c987bc659bfd279e243da223",
+      "kind": "credit",
+      "ledger": 6312261,
+      "slot": 5,
+      "units": "2230665"
+    },
+    {
+      "hash": "1ee69ed69c3325a03aca719fa4c0d2d07dd5681ab0b64aed21584d22f54caef0",
+      "kind": "credit",
+      "ledger": 6312263,
+      "slot": 6,
+      "units": "2203115"
+    },
+    {
+      "hash": "3f1e458cf3159a0ec061aed7613c31679137f63d61e319a0b973ee31d6b75c4c",
+      "kind": "credit",
+      "ledger": 6312266,
+      "slot": 7,
+      "units": "2101994"
+    },
+    {
+      "hash": "b384537268ce450d6e592c7b70f9ec0af32b7b30dd988950cdc4aab2f4b8e064",
+      "kind": "credit",
+      "ledger": 6312271,
+      "slot": 9,
+      "units": "1208821"
+    },
+    {
+      "hash": "03edf01b76b1071290076eb895b8458787684e39ea7373d2512dc77e42f5d14b",
+      "kind": "credit",
+      "ledger": 6312271,
+      "slot": 8,
+      "units": "1993208"
+    },
+    {
+      "hash": "96024e20871e55654a15663349bda05a921673bf96449a1e49f032531f3b028b",
+      "kind": "credit",
+      "ledger": 6312272,
+      "slot": 11,
+      "units": "806948"
+    },
+    {
+      "hash": "81537ca371f093e734321cc12782124d31b5356ad22b8bcd6dfb246ec6fed031",
+      "kind": "credit",
+      "ledger": 6312272,
+      "slot": 10,
+      "units": "907451"
+    },
+    {
+      "hash": "66b20eadc4e23ae4f171151c449a59ff63e0cd7aa80b1cacaddcf039ccac8090",
+      "kind": "credit",
+      "ledger": 6312277,
+      "slot": 12,
+      "units": "732097"
+    },
+    {
+      "hash": "8ffc8331ab9b3f1f0e984a9628b798b026d6bb43dc21359bc77af190d7539d2c",
+      "kind": "credit",
+      "ledger": 6312278,
+      "slot": 14,
+      "units": "643930"
+    },
+    {
+      "hash": "425cce3a21ad4ec9c69f1747cdbbd5c6ecb7fb16aa5441d2a9f49a9f29f48fb5",
+      "kind": "credit",
+      "ledger": 6312283,
+      "slot": 16,
+      "units": "566813"
+    },
+    {
+      "hash": "545479f46b8c31606e7c517e46dd4236634f4b8e606afac7bdc660155d353815",
+      "kind": "credit",
+      "ledger": 6312286,
+      "slot": 15,
+      "units": "631158"
+    }
+  ],
+  "roundContract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+  "unitScale": 7
+}

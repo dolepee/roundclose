@@ -4,6 +4,7 @@
 const ENABLE_READONLY=true;
 const {xdr,Address,Asset,StrKey,Networks,scValToNative}=require('@stellar/stellar-sdk'),crypto=require('node:crypto');
 const {accounting}=require('./round-accounting.cjs');
+const {buildReport}=require('./operator-state-reconciliation.cjs');
 const {deterministicRejectedBonus}=require('./operator-model.cjs');
 const H=b=>crypto.createHash('sha256').update(b).digest('hex'), B=x=>x.toXDR('base64'), hex=x=>Buffer.from(x?.value??x).toString('hex'), U=n=>Number.isSafeInteger(n)&&n>0&&n<=0xffffffff,ok=(v,s)=>{if(!v)throw Error(s);};
 const PIN='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2',SAC=Asset.native().contractId(Networks.TESTNET);
@@ -12,7 +13,7 @@ function strictJson(raw,max=12000000){ok(typeof raw==='string'&&Buffer.byteLengt
 function canonical(T,raw){ok(typeof raw==='string'&&raw.length<=12000000,'XDR_LIMIT');const x=T.fromXDR(raw,'base64');ok(B(x)===raw,'XDR_CANONICAL');return x;}
 function keys(round){ok(StrKey.isValidContract(round)&&round!==SAC,'ROUND');const cd=(a,key)=>B(xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({contract:new Address(a).toScAddress(),key,durability:xdr.ContractDataDurability.persistent}))),ik=xdr.ScVal.scvLedgerKeyContractInstance(),bk=xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Balance'),new Address(round).toScVal()]);return {round:cd(round,ik),code:B(xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({hash:Buffer.from(PIN,'hex')}))),asset:cd(SAC,ik),balance:cd(SAC,bk),balanceKey:bk};}
 function map(v){ok(v?.type==='scvMap','SC_MAP');const m=new Map();for(const e of v.map){ok(e.key.type==='scvSymbol','SC_KEY');let k=scValToNative(e.key);ok(!m.has(k),'SC_DUP');m.set(k,e.val);}return m;}
-function project({round,batchRaw,horizonRaw,checkpointRaw,clock}){
+function project({round,batchRaw,horizonRaw,checkpointRaw,clock,includeReport=false}){
  const k=keys(round),batch=strictJson(batchRaw).result,L=batch.latestLedger;
  const h=strictJson(horizonRaw),c=strictJson(checkpointRaw).result;
  ok(U(L)&&h.sequence===L&&c.ledgers.length===1&&c.latestLedger>=L,'HEADER_RANGE');
@@ -36,12 +37,13 @@ function project({round,batchRaw,horizonRaw,checkpointRaw,clock}){
  let nativeBalance=null;
  if(rows.has(k.balance)){const bv=map(cd(SAC,k.balance,k.balanceKey));ok(bv.size===3&&bv.get('amount')?.type==='scvI128'&&bv.get('authorized')?.type==='scvBool'&&bv.get('clawback')?.type==='scvBool'&&scValToNative(bv.get('authorized'))===true&&scValToNative(bv.get('clawback'))===false,'BALANCE');nativeBalance=scValToNative(bv.get('amount'));ok(nativeBalance>=0n&&nativeBalance>=a.remaining,'BALANCE_RECONCILIATION');}
  else ok(a.remaining===0n,'BALANCE_MISSING'); // absence is explicitly not a proof of historical zero
- return {schema:'roundclose/read-only-state/v1',round,ledger:L,hash,closedAt:new Date(t).toISOString(),network:'Stellar Testnet',wasmHash:PIN,state:state.decision[0],closed:state.closed,funded:state.funded,paid:String(a.paid),refunded:String(a.refunded),remaining:String(a.remaining),committedPool:String(a.total),nativeBalance:nativeBalance===null?null:String(nativeBalance),nativeSurplus:nativeBalance===null?null:String(nativeBalance-a.remaining),receiptProvenanceVerified:false,maySign:false,maySend:false,mayAdvance:false};
+ const view={schema:'roundclose/read-only-state/v1',round,ledger:L,hash,closedAt:new Date(t).toISOString(),network:'Stellar Testnet',wasmHash:PIN,state:state.decision[0],closed:state.closed,funded:state.funded,paid:String(a.paid),refunded:String(a.refunded),remaining:String(a.remaining),committedPool:String(a.total),nativeBalance:nativeBalance===null?null:String(nativeBalance),nativeSurplus:nativeBalance===null?null:String(nativeBalance-a.remaining),receiptProvenanceVerified:false,maySign:false,maySend:false,mayAdvance:false};
+ return includeReport===true?{...view,reconciliation:buildReport(view,policy,state,bonuses)}:view;
 }
 async function bounded(url,options,max){const r=await fetch(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});ok(r.ok&&r.url===url&&r.body,'HTTP');const reader=r.body.getReader(),parts=[];let n=0;try{for(;;){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;ok(n<=max,'BODY_LIMIT');parts.push(Buffer.from(x.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}return Buffer.concat(parts).toString('utf8');}
 async function open(round){if(!ENABLE_READONLY)throw Error('Public state reader held for actual qualification.');const k=keys(round);async function rpc(id,method,params){const raw=await bounded(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id,method,params})},12000000),v=strictJson(raw);ok(v.jsonrpc==='2.0'&&v.id===id&&!v.error&&v.result,'RPC');return raw;}
  const net=strictJson(await rpc(1,'getNetwork',{}));ok(net.result.passphrase===Networks.TESTNET,'NETWORK');const batchRaw=await rpc(2,'getLedgerEntries',{keys:[k.round,k.code,k.asset,k.balance],xdrFormat:'base64'}),L=strictJson(batchRaw).result.latestLedger;ok(U(L),'LEDGER');
- const [horizonRaw,checkpointRaw]=await Promise.all([bounded(HORIZON+L,{method:'GET',headers:{Accept:'application/json'}},100000),rpc(3,'getLedgers',{startLedger:L,pagination:{limit:1},xdrFormat:'base64'})]);return project({round,batchRaw,horizonRaw,checkpointRaw,clock:Date.now()});
+ const [horizonRaw,checkpointRaw]=await Promise.all([bounded(HORIZON+L,{method:'GET',headers:{Accept:'application/json'}},100000),rpc(3,'getLedgers',{startLedger:L,pagination:{limit:1},xdrFormat:'base64'})]);return project({round,batchRaw,horizonRaw,checkpointRaw,clock:Date.now(),includeReport:true});
 }
 module.exports={keys,project,open,strictJson};
 if(require.main===module)open(process.argv[2]).then(v=>console.log(JSON.stringify(v,null,2)),()=>{console.error('RoundClose read-only state unavailable; no transaction authority.');process.exitCode=71;});

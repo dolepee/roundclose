@@ -1,0 +1,45 @@
+{
+  "schema": "roundclose/timeout-operator-state-observation/v1",
+  "round": "CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT",
+  "ledger": 6458528,
+  "headerHash": "8b3df0a04ebc267bbdce87ac0c6c3b6eda1802241a4c5399e3069fcc43869e83",
+  "ledgerClosedAt": "2026-12-26T20:18:20.000Z",
+  "decision": "Expired",
+  "closed": true,
+  "nativeOnly": true,
+  "paidStroops": "6000000",
+  "sponsorRefundStroops": "3000000",
+  "remainingCommittedStroops": "0",
+  "receiptProvenanceVerified": false,
+  "ledgerEntryInclusionProven": false,
+  "historicalObservationNotCurrent": true,
+  "requests": 4,
+  "simulationCalls": 0,
+  "retries": 0,
+  "resultSha256": "80e7e5c12677ebbdf194249dd253465feb16590717023536563b76c04972995a",
+  "reportSha256": "ae01c5de174ca349da8da22070a109f62a79ca619b0a478b97137679c7341382",
+  "fixtureSha256": "233f0fae9b6c8a930108eb8648d92c1d8c50eac8a8a73b29ef5229e86ef0020c",
+  "rows": [
+    {
+      "index": 0,
+      "lane": "clear",
+      "paidStroops": "6000000",
+      "sponsorRefundAttributionStroops": "0",
+      "remainingCommittedStroops": "0"
+    },
+    {
+      "index": 1,
+      "lane": "held",
+      "paidStroops": "0",
+      "sponsorRefundAttributionStroops": "2000000",
+      "remainingCommittedStroops": "0"
+    },
+    {
+      "index": 2,
+      "lane": "clear",
+      "paidStroops": "0",
+      "sponsorRefundAttributionStroops": "1000000",
+      "remainingCommittedStroops": "0"
+    }
+  ]
+}

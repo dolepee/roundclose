@@ -1,0 +1,12 @@
+'use strict';
+// Optional browser-local register of public observations only. No auto refresh, read or network methods.
+const {verifyReport}=require('./operator-state-reconciliation.cjs');
+const KEY='roundclose.operator-snapshots.v1',LIMIT=8,MAX_BYTES=240000,J=JSON.stringify,ok=(v,s)=>{if(!v)throw Error(s)},exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys.slice().sort().join(',');
+const VIEW_KEYS=['schema','round','ledger','hash','closedAt','network','wasmHash','state','closed','funded','paid','refunded','remaining','committedPool','nativeBalance','nativeSurplus','receiptProvenanceVerified','maySign','maySend','mayAdvance'];
+function viewOnly(v){ok(v&&typeof v==='object','REGISTER_VIEW');const out={};for(const k of VIEW_KEYS){ok(Object.hasOwn(v,k),'REGISTER_VIEW');out[k]=v[k];}return out;}
+function validateEntry(x){ok(exact(x,['view','report','savedAt'])&&exact(x.view,VIEW_KEYS)&&typeof x.savedAt==='string'&&Number.isFinite(Date.parse(x.savedAt))&&new Date(Date.parse(x.savedAt)).toISOString()===x.savedAt,'REGISTER_ENTRY');verifyReport(x.report,x.view);return x;}
+function load(storage){const raw=storage.getItem(KEY);if(raw===null)return [];ok(typeof raw==='string'&&raw.length<=MAX_BYTES,'REGISTER_LIMIT');const data=JSON.parse(raw);ok(J(data)===raw&&Array.isArray(data)&&data.length<=LIMIT,'REGISTER_CANONICAL');data.forEach(validateEntry);ok(new Set(data.map(x=>x.view.round)).size===data.length,'REGISTER_DUPLICATE');return data;}
+function write(storage,data){ok(data.length<=LIMIT,'REGISTER_FULL');data.forEach(validateEntry);const s=J(data);ok(s.length<=MAX_BYTES,'REGISTER_LIMIT');storage.setItem(KEY,s);return load(storage);}
+function save(storage,v,now=Date.now()){const view=viewOnly(v),report=verifyReport(v.reconciliation,view);ok(Number.isSafeInteger(now)&&now>0,'REGISTER_CLOCK');const old=load(storage),match=old.find(x=>x.view.round===view.round);if(match){ok(view.ledger>=match.view.ledger&&(view.ledger!==match.view.ledger||view.hash===match.view.hash&&report.reportSha256===match.report.reportSha256),'REGISTER_OLDER_OR_CONFLICTING');}else ok(old.length<LIMIT,'REGISTER_FULL');return write(storage,[{view,report,savedAt:new Date(now).toISOString()},...old.filter(x=>x.view.round!==view.round)]);}
+function remove(storage,round){const old=load(storage);ok(old.some(x=>x.view.round===round),'REGISTER_MISSING');return write(storage,old.filter(x=>x.view.round!==round));}
+module.exports={KEY,LIMIT,load,save,remove,viewOnly};

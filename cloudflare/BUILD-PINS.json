@@ -23,11 +23,14 @@
     "operator-model.cjs": "19862d17476115be0deaed5f63ef3234f617ac01a3941c4ffb33b8ea5167b4f1",
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "131e9ab34573768bfe4ff17a92bbf1f2ff658ea22a933f50cd2f15ceb7c63450",
-    "product-view.cjs": "39b0dbc2286ca91c501c67d2a620ce2e0ee4fad9a855e9ad324df09340cdc479",
-    "public-native-round-readonly.cjs": "350c63f5975578c3fbda40445e2e7f1773ffa22ee6650b1ba25b83ce5645ec6a",
+    "product-view.cjs": "8fd575cda933fc1c742b2c2e046643967e8d510535ebbf365a4b4c0e46ab31bb",
+    "public-native-round-readonly.cjs": "0a6363867bb8c4e2d31f6bc0a668c5c84a96c03b8f36490ffc7ecf4d25f5a28f",
     "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
-    "closed-round-probe-ui.cjs": "0c1ec5edac1a66616e02aa02d3444ed1923fab7542c092b17d825f9783c23a46"
+    "closed-round-probe-ui.cjs": "cee3e3c959cb644c51198d3763f549a2d4757b1944874ff7364536febe9f64ea",
+    "operator-state-reconciliation.cjs": "9d7ab017ad5eafbc8960ca84bf0bcce082b33ee1dfb81f9f168b0bedd6d88628",
+    "operator-state-register.cjs": "40c00f6ef28d4c243b74c40b87ccabb6821af5ca5b6bd9e271548f34b6a7da3d",
+    "operator-state-view.cjs": "b2e042c4ea55c35b1a68ded75248c6996bacb20f3b2271f2c0827197ecd65615"
   },
-  "bundleSha256": "a222fc107bfa1d06a899ef45b6ff418ffc2ea4779016d9ae4da609ac5a736515",
+  "bundleSha256": "e93a2434b6578fbee1c442a414c1c24f23ecc5b1ed049d50bd472e064198d15a",
   "actualDirectCorsVerified": false
 }
