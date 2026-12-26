@@ -1,6 +1,6 @@
 # Source history and release provenance
 
-RoundClose was developed in an original private repository before a reviewed source export was made public. This canonical repository preserves the actual work while avoiding disclosure of private account metadata. No commits were fabricated or artificially split to increase contribution counts.
+RoundClose was developed in an original private repository before a reviewed source export was made public. This canonical repository preserves the actual work while avoiding disclosure of private account metadata. The original development and reviewed public release histories are preserved as described below.
 
 ## Original development, December 18–21, 2026
 
@@ -12,6 +12,6 @@ The two existing reviewed public release commits remain reachable by their origi
 - [December 24 source release](https://github.com/dolepee/roundclose/commit/cfde7fc51d80cde7b9575727d57cdd8f0f104a92)
 - [December 26 product and proof release](https://github.com/dolepee/roundclose/commit/79897b9c2e72844257c56127aa8156c2daf40743)
 
-The current merge incorporates the sanitized original development lineage alongside the existing public release history. It changes documentation and source checksums only; the deployed application, contract source, retained public evidence and static asset manifest are identical to the reviewed December 26 release. Earlier historical Testnet records are distinct from the later verified seven-transaction SBR7Q lifecycle, with its recorded final zero balance and immutable sponsor refund. The live website is https://roundclose.dolepee.com/.
+The December 26 canonical history merge incorporated the sanitized original development lineage alongside the existing public release history. That merge changed documentation and source checksums only; the application, contract source, retained public evidence and static asset manifest were identical to the reviewed December 26 release at the time of the merge. Subsequent critique corrections are separately recorded in the repository. Earlier historical Testnet records are distinct from the later verified seven-transaction SBR7Q lifecycle, with its recorded final zero balance and immutable sponsor refund. The live website is https://roundclose.dolepee.com/.
 
 The original private administrative material is not part of the public source. Commit history is supporting provenance, not independent proof of authorship or execution; the verifiable Testnet receipts, pinned source and runnable product are the substantive evidence. Only work within the competition period is submitted for judging.

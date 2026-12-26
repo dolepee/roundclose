@@ -6,7 +6,7 @@ The previously observed deployed WASM code hash for the native-XLM ordinary roun
 
     23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2
 
-It is the SHA256 of the deployed WASM byte sequence, independently checked against the recorded constructor and contract storage in the historical Testnet funding evidence. Contract CAHY6X2GIWMQW5MCMFLRZJWR2S2DOX4HNDTN5KWJ5CHSBHEBLPS46SHT. This file is not proof that the current source has freshly rebuilt into that precise byte sequence. The exact historical compiler patch version was not independently recorded.
+It is the SHA256 of the deployed WASM byte sequence, independently checked against the recorded constructor and contract storage in the historical Testnet funding evidence. Contract CAHY6X2GIWMQW5MCMFLRZJWR2S2DOX4HNDTN5KWJ5CHSBHEBLPS46SHT. This file is not proof that the current source has freshly rebuilt into that precise byte sequence. The original export did not identify the exact compiler patch. A later independent review of the retained SBR7Q deployed WASM code at ledger 6450534 identified its embedded compiler metadata as `1.96.0` and SDK metadata as `25.1.0#86c50a1ea4f87b40add3064ff9df95c7553565c5`. This identifies the reported compiler and SDK versions, not the complete historical build environment.
 
 ## 1. Verify source and lockfile integrity
 
@@ -26,7 +26,7 @@ This verifies the exact contract sources, manifests, locks, native harness sourc
 
 ## 2. Build and test in a supported Rust environment
 
-The documented source requirement is Rust 1.96 or newer. Rust 1.96.0 is a precise starting point for reproduction, **not** a claim that this was the historical compiler used to deploy. Use a compatible normally installed and authorized toolchain. If Rust 1.96.0 and wasm32v1-none are missing, obtain the toolchain/target through the ordinary trusted Rust installation process in an authorized environment first.
+The documented source requirement is Rust 1.96 or newer. Rust 1.96.0 is a precise starting point for reproduction, consistent with the retained deployed binary metadata. Matching the reported compiler version alone does not establish a byte-identical build. Use a compatible normally installed and authorized toolchain. If Rust 1.96.0 and wasm32v1-none are missing, obtain the toolchain/target through the ordinary trusted Rust installation process in an authorized environment first.
 
 Record exact compiler/host details and target:
 
@@ -58,6 +58,18 @@ A compiler/version mismatch can yield different WASM bytes even when local behav
 
 ## 3. Evidence boundary
 
-The earlier genuine Testnet operator outcome was 0.6 test XLM clear payout while a held award remained unresolved, 0.3 refund to the immutable sponsor after cutoff, zero committed residual. A separate ordinary round was genuinely deployed and funded with 0.9 test XLM; no live held-award receipt was verified for this revision. Both histories are recorded and distinct.
+The earlier genuine Testnet operator outcome was 0.6 test XLM clear payout while a held award remained unresolved, 0.3 refund to the immutable sponsor after cutoff, zero committed residual. A separate earlier ordinary round was genuinely deployed and funded with 0.9 test XLM; its held-award receipt was not verified. The later SBR7Q round on 25–26 December 2026 completed the approved lifecycle: 0.6 clear paid, 0.2 held paid, 0.1 returned to the immutable sponsor. These recorded histories are distinct; the later actual held-award receipt does not establish fresh source-to-deployed WASM reproduction.
 
-At export time Cargo and rustc were unavailable in the cloud test environment. No fresh WASM rebuild, native harness rerun or source-to-deployed byte-match occurred during these latest checks. The source archive pins and local JS/XDR evidence checks are verified, but they do not replace a native toolchain reproduction. Do not infer production audit, user adoption, reviewer fairness or complete live wallet lifecycle.
+## 4. Independent reproduction attempts, 26 December 2026
+
+Using the exact pinned source, lockfiles and verified dependency archives, an independent reviewer completed fresh offline locked release builds for the wasm32v1-none target. The recorded SBR7Q code was retained from the genuine Testnet witness; no contract was redeployed.
+
+| Artifact | Bytes | SHA256 |
+| --- | ---: | --- |
+| Recorded deployed WASM (metadata Rust 1.96.0; SDK 25.1.0) | 26,671 | `23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2` |
+| Fresh Rust 1.96.1 locked build | 26,656 | `7946dac0bb79b8c5796bdd1eeb41370b2352dadeb998f979b3cbeea94e7360dd` |
+| Fresh Rust 1.96.0 locked build | 26,655 | `b94270edef5bc4154dd18a5310b4ebca5ad1267046bdaa91ee06668fc1115aa7` |
+
+The Rust 1.96.1 freshly built artifact passed all five native Soroban harness tests; the pure Rust math suite passed all four tests. These are local behavior tests, not tests of byte identity. The separate Rust 1.96.0 compiler retry built successfully and passed the same five unchanged native Soroban harness tests but still did not match the recorded deployed code. The retained exact deployed WASM was independently extracted from the recorded public code XDR, with its SHA256 checked before and after testing, then registered directly in an isolated local Soroban ledger under the Rust 1.96.0 harness. It passed the same five unchanged native WASM tests, including clear payment before votes, immutable destination, missing-destination rollback, rejection redistribution, and timeout/exact close. These are offline tests of the actual deployed byte sequence, not new Testnet transactions. The actual retained deployed code is the source of the published code hash; neither fresh output is represented as deployed code.
+
+The cause of the complete mismatch remains unverified. Embedded Cargo cache paths differ between the recorded and fresh builds, showing environment-dependent bytes, but this does not explain every code/data difference. Matching compiler and SDK metadata does not prove matching build inputs or environment. No source-to-deployed byte identity or general behavioral equivalence has been established; the three tested artifacts passed the same five bounded harness cases. The seven genuine recorded Testnet receipts and their verified accounting are unaffected. The earlier machine-readable export pins and verification flags describe the earlier export, not these subsequent observed attempts. Do not infer production audit, user adoption, reviewer fairness or complete live wallet lifecycle.

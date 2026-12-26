@@ -13,7 +13,8 @@ test('actual shipped browser bundle executes exact planner SHA/manifest and life
 });
 test('actual shipped browser SDK + reader replay exact public state, wrong code denied, no transport',()=>{
  const b=browser().reader,input={round:f.round,batchRaw:JSON.stringify(f.batch),horizonRaw:JSON.stringify(f.horizon),checkpointRaw:JSON.stringify(f.checkpoint),clock:f.clock};
- assert.equal(j(b.project(input)),j(R.project(input)));assert.equal(b.project(input).closed,true);assert.equal(j(b.keys(f.round)),j(R.keys(f.round)));
+ assert.equal(j(b.project(input)),j(R.project(input)));assert.equal(b.project(input).closed,true);assert.equal(b.project(input).nativeSurplus,'0');
+ const donation=structuredClone(f),key=R.keys(f.round).balance,row=donation.batch.result.entries.find(x=>x.key===key),d=S.xdr.LedgerEntryData.fromXDR(row.xdr,'base64'),amount=d.contractData.val.map.find(x=>S.scValToNative(x.key)==='amount');amount.val=S.xdr.ScVal.scvI128(new S.xdr.Int128Parts({hi:S.xdr.Int64.fromString('0'),lo:S.xdr.Uint64.fromString('1')}));row.xdr=d.toXDR('base64');const donated={...input,batchRaw:JSON.stringify(donation.batch)};assert.equal(j(b.project(donated)),j(R.project(donated)));assert.equal(b.project(donated).nativeSurplus,'1');assert.equal(j(b.keys(f.round)),j(R.keys(f.round)));
  const c=structuredClone(f),k=R.keys(f.round);c.batch.result.entries.find(x=>x.key===k.code).xdr=c.batch.result.entries.find(x=>x.key===k.round).xdr;assert.throws(()=>b.project({...input,batchRaw:JSON.stringify(c.batch)}),/WASM/);assert.throws(()=>b.keys(S.Asset.native().contractId(S.Networks.TESTNET)));
 });
 test('static dist explicit only, CSP forms cannot POST, no private/raw paths',()=>{
