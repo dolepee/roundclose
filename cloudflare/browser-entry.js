@@ -3,8 +3,9 @@
 const sdk=globalThis.StellarSdk, model=RC_REQUIRE('./product-model.cjs'),view=RC_REQUIRE('./product-view.cjs'),reader=RC_REQUIRE('./public-native-round-readonly.cjs'),round='CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q';
 const q=(s)=>document.querySelector(s),main=q('#main'), current=location.pathname.replace(/\/$/,'');
 function decorate(html){return view.inspectorNav(html,false,true).replace('Private preview','Public Testnet').replace('Local practice is not a transaction.','Practice is not a transaction.');}
-function swap(html){const doc=new DOMParser().parseFromString(decorate(html),'text/html');main.replaceChildren(...doc.querySelector('#main').childNodes);}
+function swap(html){const doc=new DOMParser().parseFromString(decorate(html),'text/html');main.replaceChildren(...doc.querySelector('#main').childNodes);if(current==='/workspace'){const p=document.createElement('p'),a=document.createElement('a');a.href='/policy/';a.textContent='Continue to organizer policy handoff →';p.append(a);main.append(p);}}
 function fail(msg){const el=q('#browser-notice');if(el)el.textContent=msg;}
+if(current==='/policy'){let storage=null;try{storage=localStorage;}catch{}RC_REQUIRE('./organizer-policy-view.cjs').mount(document,RC_REQUIRE('./recorded-operator-snapshots.cjs'),storage);}
 if(current==='/workspace'){
  let m=model.buildDraft(),notice='Browser-local practice. Leaving this page or refreshing resets the fictional round; save the validated manifest if needed (not action history).',failure=false,dirty=false;
  const draftForm=()=>q('form.draft-form:has(input[name="action"][value="plan-custom"])');
