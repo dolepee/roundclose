@@ -43,5 +43,5 @@ async function open(round){if(!ENABLE_READONLY)throw Error('Public state reader 
  const net=strictJson(await rpc(1,'getNetwork',{}));ok(net.result.passphrase===Networks.TESTNET,'NETWORK');const batchRaw=await rpc(2,'getLedgerEntries',{keys:[k.round,k.code,k.asset,k.balance],xdrFormat:'base64'}),L=strictJson(batchRaw).result.latestLedger;ok(U(L),'LEDGER');
  const [horizonRaw,checkpointRaw]=await Promise.all([bounded(HORIZON+L,{method:'GET',headers:{Accept:'application/json'}},100000),rpc(3,'getLedgers',{startLedger:L,pagination:{limit:1},xdrFormat:'base64'})]);return project({round,batchRaw,horizonRaw,checkpointRaw,clock:Date.now()});
 }
-module.exports={keys,project,open};
+module.exports={keys,project,open,strictJson};
 if(require.main===module)open(process.argv[2]).then(v=>console.log(JSON.stringify(v,null,2)),()=>{console.error('RoundClose read-only state unavailable; no transaction authority.');process.exitCode=71;});

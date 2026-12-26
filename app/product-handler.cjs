@@ -2,7 +2,7 @@
 // Private local fixture mount only: exact paths, no external requests or chain actions.
 const fs=require('node:fs'),path=require('node:path'),{randomBytes}=require('node:crypto');
 const {DEFAULT,CUSTOM_FIELDS,buildDraft,buildCustomDraft,importPracticeManifest,reduce}=require('./product-model.cjs'),{readEvidence}=require('./product-evidence.cjs'),view=require('./product-view.cjs');
-const routes=new Set(['/','/workspace','/evidence','/guide','/product.css','/favicon.svg']);
+const routes=new Set(['/','/workspace','/evidence','/guide','/product.css','/favicon.svg','/reports/sbr7q-reconciliation.json','/reports/sbr7q-reconciliation.csv']);
 const css=fs.readFileSync(path.join(__dirname,'product.css')),favicon=fs.readFileSync(path.join(__dirname,'favicon.svg'));
 const token=()=>randomBytes(24).toString('hex'), validToken=v=>typeof v==='string'&&/^[a-f0-9]{48}$/.test(v);
 function createProductHandler({walletFixture=false,liveInspector=false,secureCookies=false,recordedEvidence=null}={}){
@@ -31,6 +31,7 @@ function createProductHandler({walletFixture=false,liveInspector=false,secureCoo
    if(req.method==='GET'){
     try{
      if(req.url==='/product.css')return send(res,200,css,'text/css; charset=utf-8');
+     if(req.url==='/reports/sbr7q-reconciliation.json'||req.url==='/reports/sbr7q-reconciliation.csv'){const M=require('./sbr7q-packet.cjs'),packet=M.buildPacket();return req.url.endsWith('.json')?send(res,200,M.J(packet),'application/json; charset=utf-8'):send(res,200,M.csv(packet),'text/csv; charset=utf-8');}
      if(req.url==='/favicon.svg')return send(res,200,favicon,'image/svg+xml; charset=utf-8');
      if(req.url==='/guide')return send(res,200,view.guide(walletFixture,liveInspector,secureCookies));
      if(req.url==='/evidence')return send(res,200,view.proof(recordedEvidence??readEvidence()));
