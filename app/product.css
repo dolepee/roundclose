@@ -491,7 +491,16 @@ button:disabled{opacity:1;color:#626c62;background:#efeee6;border-color:#d5d8c9}
 .policy-panel :is([aria-invalid="true"],#policy-input[aria-invalid]){border:2px solid #943921}
 #policy-input-status:not(:empty),#policy-status:not(:empty){font-weight:650;color:var(--green);margin:.75rem 0}
 .policy-open:has([aria-invalid]) #policy-input-status{color:#873520}
-.policy-examples h3{font-size:1rem;line-height:1.4}
+.policy-setup h3{font-size:1rem;line-height:1.4;margin:.4rem 0}
+#policy-choose{margin:.35rem 0}
+#open-plan{scroll-margin-top:1rem}
+#plan-share[hidden],#plan-pending[hidden],#manifest-status:empty{display:none}
+#plan-share .actions{gap:.6rem;margin:.8rem 0;flex-wrap:wrap}
+#plan-share .button{min-height:44px;max-width:100%;white-space:normal;text-wrap:balance}
+#plan-share summary{min-height:44px;padding:.6rem 0;color:var(--green)}
+#manifest-status:not(:empty),#plan-pending{font-weight:650;color:var(--deep)}
+#plan-share :is(a,button,summary):focus-visible{outline:3px solid #875c1a;outline-offset:3px}
+@media(max-width:560px){#plan-share .button{width:100%}}
 .policy-examples .button{font-size:.92rem}
 .policy-more{border-top:1px solid var(--line);margin-top:.9rem;padding-top:.4rem}
 .policy-more summary{min-height:44px;color:var(--green);font-weight:680;cursor:pointer;padding:.6rem 0;line-height:1.45}

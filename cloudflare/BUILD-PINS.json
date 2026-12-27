@@ -25,7 +25,7 @@
     "operator-model.cjs": "2b032d97a8095685ffeb8b344672c5f31cad33b516d84cdfbcdee575850de7ac",
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "131e9ab34573768bfe4ff17a92bbf1f2ff658ea22a933f50cd2f15ceb7c63450",
-    "product-view.cjs": "f7ef495f08f2f8688abfb3e1747e5f00c1b2233e88f88e76fe7ff38cdb411291",
+    "product-view.cjs": "5b9703b2dc0d11f385502bc797e919e40b70e984b1b870d393e6003e36bab640",
     "public-native-round-readonly.cjs": "0a6363867bb8c4e2d31f6bc0a668c5c84a96c03b8f36490ffc7ecf4d25f5a28f",
     "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
     "closed-round-probe-ui.cjs": "cee3e3c959cb644c51198d3763f549a2d4757b1944874ff7364536febe9f64ea",
@@ -36,21 +36,21 @@
     "recipient-award-widget.cjs": "849b872f0522b6febb822269a7591a03012fc11bfc5a7cec99705968adb1b6c9",
     "organizer-policy-artifact.cjs": "d563ec800995f59c92e06e5c33b1531bd10b5a9361bee57a8beae0450023fdd3",
     "policy-settlement-handoff.cjs": "19dd28fb581d0aaf7114f052afe534172337c387a080566f04ed8980037098d7",
-    "organizer-policy-view.cjs": "1126401ee5e0af91c0090d62758289f0ed93aa1805d2e497db7826efb8faf3cc"
+    "organizer-policy-view.cjs": "65e2efcd875628b1dbae89689cdb2368564dbd62f280744173612072e72834fd"
   },
   "staticInputs": {
     "app/product-evidence.cjs": "3e071316d3cc1d91d08c8f423a5cf688a114a61a3d10d68d1f129fa9ae24250d",
     "app/inspection-page.cjs": "140105e84c1d7a34779e9f966d3eda78217bdf75dd1f3063589106a7596d153f",
-    "cloudflare/browser-entry.js": "2c3d55a2c89a1b86235b47d5da4b9e7f4593d765703c4548c4923eeb95ed02a0",
+    "cloudflare/browser-entry.js": "cd96077943596c89aabc32195481b5ec845e28fccea92b5bf159e45523b4e575",
     "cloudflare/build.cjs": "60ff9c8b8119265a9d0bb46158d90279931a7fe870c4f12b0c3b81402323bb5d",
-    "app/product.css": "3bf26042fef1fd443a76bc94b5344c57f6d4dfe0a75b5931d34972610d60ec95",
+    "app/product.css": "e51d1d59e9143869390bc279a4a8133ef90fb76f8d964e3940d43686fcff6610",
     "app/operator-state-change.cjs": "9fb15fb0f9a83255637c1d8cb8e4d34ae95fb031208fb845f0e2af60d368e849",
     "app/operator-state-change-build.cjs": "1060c09f17b963ceb7d38c082680f023dc0c869b0b186e388d5fb79cd377c719",
     "app/operator-state-change-view.cjs": "b9047a1de9592bcebe1a3cd42901907b9c48ce2a2adfd8ed7928f2fdb92fc98b",
     "app/operator-state-change.css": "b604a7e8fe1003d80363fe94fead5b328325e8f0fbdca64eae34097f61d5413c",
     "app/recipient-award-build.cjs": "6def627e17eb4e224fa007d653ae79ddb03d954ec6d05b05131739a5b5f28a89"
   },
-  "bundleSha256": "4a24dd80f638b46fdd7dcf88b814766ddeab9c91b93408c8469a42a67f30c131",
-  "staticInventorySha256": "ed64c0f0c88a0eb1d6cd43c729dccdaf05a2e2069ca8cc741185ad55a79269b7",
+  "bundleSha256": "89e8578e91afce4b5128b1f8eecfc87c46d24a6d0a3447dea714b5133308e717",
+  "staticInventorySha256": "df1d92017de681fec5d9592aaaea7d3e6a8ae7c720444ec76266f0e4153b0df8",
   "actualDirectCorsVerified": false
 }

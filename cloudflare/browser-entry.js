@@ -3,7 +3,7 @@
 const model=RC_REQUIRE('./product-model.cjs'),view=RC_REQUIRE('./product-view.cjs');
 const q=(s)=>document.querySelector(s),main=q('#main'), current=location.pathname.replace(/\/$/,'');
 function decorate(html){return view.inspectorNav(html,false,true).replace('Private preview','Public Testnet').replace('Local practice is not a transaction.','Practice is not a transaction.');}
-function swap(html){const doc=new DOMParser().parseFromString(decorate(html),'text/html');main.replaceChildren(...doc.querySelector('#main').childNodes);if(current==='/workspace'){const p=document.createElement('p'),a=document.createElement('a');a.href='/policy/';a.textContent='Continue to organizer policy handoff →';p.append(a);main.append(p);}}
+function swap(html){const doc=new DOMParser().parseFromString(decorate(html),'text/html');main.replaceChildren(...doc.querySelector('#main').childNodes);}
 if(current==='/policy'){let storage=null;try{storage=localStorage;}catch{}RC_REQUIRE('./organizer-policy-view.cjs').mount(document,RC_REQUIRE('./recorded-operator-snapshots.cjs'),storage);}
 if(current==='/workspace'){
  const planner=RC_REQUIRE('./operator-model.cjs');
@@ -39,6 +39,10 @@ if(current==='/workspace'){
   const importing=editor?.importing();
   const blocked=dirty||importing||!draftMatches();
   button.disabled=blocked;
+  q('#manifest-save').disabled=blocked;
+  q('#plan-share').hidden=blocked;
+  q('#plan-pending').hidden=!blocked;
+  if(blocked)q('#manifest-status').textContent='';
   q('#fund-terms').hidden=blocked;
   q('#fund-blocked').hidden=!blocked;
   warning.hidden=!blocked;
@@ -267,10 +271,33 @@ if(current==='/workspace'){
   mode(false);
   return {importing:()=>importing,matches:()=>!importing&&csv.value===displayed(encode()),rejected};
  }
+ function savePlan(e){
+  if(!e.isTrusted||e.currentTarget!==q('#manifest-save'))return;
+  if(!m.state.funded&&(dirty||editor?.importing()||!draftMatches())){
+   guard();
+   q('#draft-dirty')?.focus();
+   return;
+  }
+  const status=q('#manifest-status');
+  try{
+   // Regenerate from the validated model. The copy field is never an input.
+   const plan=model.exportPracticeManifest(m);
+   const raw=JSON.stringify(plan,null,2)+'\n';
+   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+   a.href=url;
+   a.download='roundclose-plan-'+plan.draftSha256.slice(0,10)+'.json';
+   document.body.append(a);
+   try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   status.textContent='Download requested. Choose Check my role, then open the saved file.';
+  }catch{
+   status.textContent='Download unavailable. Copy the validated plan JSON below instead.';
+  }
+ }
  function render(focus=false){
   dirty=false;
   editor=null;
   swap(view.workspace(m,token,notice,failure));
+  q('#manifest-save').addEventListener('click',savePlan);
   if(draftForm()){
    editor=mountRoster(draftForm());
    const manifest=q('#manifest-import'),msg=document.createElement('p');

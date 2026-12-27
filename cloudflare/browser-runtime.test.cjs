@@ -71,6 +71,55 @@ test('saved roster CRLF, CR, LF and mixed separators survive Node and browser mo
   assert.equal(j(M.exportPracticeManifest(roundtrip)),j(original));
  }
 });
+test('the plan download and policy file opener stay next to their existing controls',()=>{
+ const page=f=>fs.readFileSync(path.join(dist,f,'index.html'),'utf8');
+ const work=page('workspace'),open=page('policy'),guide=page('guide');
+ const desk=work.slice(work.indexOf('class="practice-detail manifest-desk"'),work.indexOf('id="fund-help"'));
+ assert.match(desk,/id="manifest-save"[^>]*>Download plan JSON/);
+ assert.match(desk,/href="\/policy\/#open-plan" target="_blank" rel="noopener noreferrer"/);
+ assert.match(open,/id="open-plan" tabindex="-1"/);
+ assert.match(desk,/id="manifest-export" readonly/);
+ assert.match(open,/id="policy-file" type="file"[^>]* hidden disabled>/);
+ assert.match(open,/id="policy-choose"[^>]* disabled>Open JSON file/);
+ assert.match(open,/id="policy-import" disabled type="button">Validate and open/);
+ assert.match(guide,/href="\/policy\/">Check my role/);
+ assert.match(guide,/Recipient 3 with Recorded approval/);
+ assert.doesNotMatch(entry,/Continue to organizer policy handoff/);
+});
+
+test('browser file and paste inputs produce one identical policy without draft names',async()=>{
+ const b=browser(),v=b.policyView;
+ const fields=M.buildDraft().fields;
+ for(const sep of ['\n','\r\n','\r']){
+  const plan=M.exportPracticeManifest(M.buildCustomDraft({...fields,csv:fields.csv.replaceAll('\n',sep)}));
+  const raw=JSON.stringify(plan,null,2)+'\n',expected=b.policy.fromManifest(raw);
+  const actual=await v.readPolicyFile(new Blob([raw]));
+  assert.equal(j(actual),j(expected));assert.equal(j(actual),j(v.openPolicy(raw)));
+  assert.equal(actual.origin,'practice-manifest');assert.ok(!j(actual).includes(fields.title));
+  const saved=JSON.stringify(actual,null,2)+'\n';
+  assert.equal(j(await v.readPolicyFile(new Blob([saved]))),j(actual));
+  assert.equal(j(v.openPolicy(saved)),j(actual));
+ }
+});
+
+test('the local file path rejects ambiguous, changed, oversized and unrelated records',async()=>{
+ const b=browser(),v=b.policyView;
+ const draft=JSON.stringify(M.exportPracticeManifest(M.buildDraft()));
+ const observation=b.recorded.approved;
+ const a=b.policy.createArtifact(observation.reconciliation.policy,'retrospective-example');
+ const saved=JSON.stringify(a),packet=b.policy.exportComparison(a,observation,'retained-provider-observation');
+ let read=false;
+ await assert.rejects(v.readPolicyFile({size:33793,arrayBuffer(){read=true;}}));
+ assert.equal(read,false);
+ for(const bad of ['',new Uint8Array([0xff,0x7b,0x7d]),'{}',draft.replace('Builder awards','Edited title'),
+   draft.replace('{"schema":','{"schema":"duplicate","schema":'),
+   saved.replace('{"schema":','{"schema":"duplicate","schema":'),saved.padEnd(32769),
+   JSON.stringify({...a,artifactSha256:'0'.repeat(64)}),JSON.stringify(packet),JSON.stringify(observation.reconciliation)]){
+  await assert.rejects(v.readPolicyFile(new Blob([bad])));
+  if(typeof bad==='string')assert.throws(()=>v.openPolicy(bad));
+ }
+});
+
 test('static checksums cover all outputs and the comparison and workspace inputs',()=>{
  const pins=JSON.parse(fs.readFileSync(path.join(__dirname,'BUILD-PINS.json'),'utf8'));
  const sha=raw=>crypto.createHash('sha256').update(raw).digest('hex');

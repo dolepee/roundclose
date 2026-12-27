@@ -1,7 +1,17 @@
 'use strict';
 // No network or wallet requests; all comparison requires a separate explicit selection.
-const A=require('./organizer-policy-artifact.cjs'),Reg=require('./operator-state-register.cjs'),{sample}=require('./operator-model.cjs'),{buildCustomDraft}=require('./product-model.cjs');
+const A=require('./organizer-policy-artifact.cjs'),Reg=require('./operator-state-register.cjs'),{sample,DRAFT_LIMIT}=require('./operator-model.cjs'),{buildCustomDraft}=require('./product-model.cjs');
 const {createSettlementHandoff}=require('./policy-settlement-handoff.cjs');
+// Keep the original raw text for duplicate-key, size and digest checks.
+function openPolicy(raw){
+ return JSON.parse(raw)?.schema===A.SCHEMA?A.parseArtifact(raw):A.fromManifest(raw);
+}
+async function readPolicyFile(file){
+ if(!file||!file.size||file.size>DRAFT_LIMIT+1024)throw Error('Invalid file size.');
+ const bytes=await file.arrayBuffer();
+ if(bytes.byteLength!==file.size)throw Error('Incomplete file.');
+ return openPolicy(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));
+}
 function example(){
  const rows=sample.csv.split('\n').slice(1).map(r=>r.split(','));
  const csv=['name,address,amount,lane',...[480,300,200,120].map((n,i)=>['Example award '+(i+1),rows[i][1],n,i===3?'hold':'clear'].join(','))].join('\n');
@@ -166,18 +176,22 @@ function page(shell){
    </div>
    <p class="subtle">Recorded policies were reconstructed after settlement.</p>
   </div>
-  <div class="policy-paste">
-  <p>Paste the policy JSON you received or a saved plan from <a href="/workspace/">Practice</a>.</p>
-  <label for="policy-input">Practice manifest or policy artifact JSON</label>
-  <textarea id="policy-input" aria-describedby="policy-input-status" disabled rows="3" autocomplete="off" maxlength="32768" spellcheck="false" placeholder="Paste your policy or practice JSON here"></textarea>
+  <div class="policy-paste" id="open-plan" tabindex="-1">
+  <h3>Use your own plan</h3>
+  <noscript><p>Enable JavaScript to open a file, or <a href="/award/#closed-recipients">read recorded awards</a>.</p></noscript>
+  <p id="policy-file-help">Choose a saved <a href="/workspace/">practice plan</a> or intended policy. The file stays on this device.</p>
+  <button class="button primary" id="policy-choose" type="button" aria-describedby="policy-file-help policy-input-status" disabled>Open JSON file</button>
+  <input id="policy-file" type="file" accept=".json,application/json" aria-label="Select one RoundClose plan or policy" hidden disabled>
+  <p id="policy-input-status" role="status" aria-live="polite"></p>
+  <label for="policy-input">Or paste the plan or policy JSON</label>
+  <textarea id="policy-input" aria-describedby="policy-input-status" disabled rows="3" autocomplete="off" maxlength="33792" spellcheck="false" placeholder="Paste the complete JSON here"></textarea>
   <div class="actions">
-   <button class="button primary" id="policy-import" disabled type="button">Validate and open</button>
+   <button class="button secondary" id="policy-import" disabled type="button">Validate and open</button>
    <button class="button secondary" id="policy-export" type="button" disabled>Download intended policy JSON</button>
   </div>
   </div>
   </div>
   <p class="subtle policy-scope"><strong>Not a commitment or signature.</strong> A policy lists public addresses and amounts without private roster labels. A match cannot establish who wrote it or when.</p>
-  <p id="policy-input-status" role="status" aria-live="polite"></p>
   <details class="policy-more" id="policy-terms" hidden>
    <summary>Review all recipients and possible outcomes</summary>
    <div id="policy-preview"></div>
@@ -279,6 +293,8 @@ function mount(doc,recorded,storage){
  const rowText=(v,asset)=>v===null?'Not in this policy':v&&typeof v==='object'&&!Array.isArray(v)&&Object.hasOwn(v,'index')&&Object.hasOwn(v,'base')?'Slot '+(v.index+1)+' · '+v.lane+' · '+units(v.base,asset):Array.isArray(v)?v.map((x,i)=>(i+1)+'. '+x).join('\n'):String(v);
  function table(headers,rows){const t=el('table');t.className='table';t.setAttribute('role','table');const head=el('thead'),h=el('tr');head.setAttribute('role','rowgroup');h.setAttribute('role','row');headers.forEach(x=>{const th=el('th',x);th.scope='col';th.setAttribute('role','columnheader');h.append(th);});head.append(h);const body=el('tbody');body.setAttribute('role','rowgroup');for(const row of rows){const tr=el('tr');tr.setAttribute('role','row');row.forEach((x,i)=>{const td=el('td');td.setAttribute('role','cell');const label=el('span',headers[i]);label.className='policy-cell-label';label.setAttribute('aria-hidden','true');td.append(label,el('span',String(x)));tr.append(td);});body.append(tr);}t.append(head,body);const wrap=el('div');wrap.className='policy-scroll';wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers[0]==='Field'?'Immutable policy differences':headers.includes('Policy match')?'Recipient policy comparison':headers.includes('Paid at observation')?'Matched historical recipient accounting':'Intended recipient policy');wrap.append(t);return wrap;}
  const feedback=q('#policy-input-status'),terms=q('#policy-terms');
+ const file=q('#policy-file'),choose=q('#policy-choose');
+ let revision=0;
  const box=q('#role-settlement'),jump=q('#role-jump'),address=q('#role-address');
  const register=storage?{getItem:key=>storage.getItem(key)}:null;
  const desk=createSettlementHandoff(recorded,register);
@@ -376,6 +392,8 @@ function mount(doc,recorded,storage){
   refreshPersonal();
  });
  function invalidateDraft(){
+  revision++;
+  file.removeAttribute('aria-invalid');
   artifact=null;
   roleUI.reset(null);
   terms.open=false;
@@ -397,6 +415,8 @@ function mount(doc,recorded,storage){
  watchRegister();
  function preview(a){chooseAgain();artifact=a;roleUI.reset(a);terms.hidden=false;terms.open=false;out.replaceChildren(el('h3','Intended policy — uncommitted'),el('p','Origin: '+a.origin+' · Exact pool '+units(a.branches.pool,a.policy.asset)+' · Clear before decision '+units(a.branches.clearBeforeDecision,a.policy.asset)+' · Timeout held return '+units(a.branches.timeoutSponsorReturn,a.policy.asset)),el('p','Asset '+a.policy.asset),el('p','Sponsor '+a.policy.sponsor),...a.policy.reviewers.map((v,i)=>el('p','Reviewer '+(i+1)+': '+v)),el('p','Cap '+units(a.policy.recipient_cap,a.policy.asset)+' · Decision cutoff '+a.policy.decision_end+' · Claim cutoff '+a.policy.claim_end),el('code',a.artifactSha256),table(['Recipient','Lane','Base','Before decision','Approval','Rejection','Timeout','Reject bonus','Cap headroom'],a.branches.rows.map(r=>[r.address,r.lane,...[r.base,r.beforeDecision,r.approval,r.rejection,r.timeout,r.rejectionBonus,r.rejectionHeadroom].map(x=>units(x,a.policy.asset))])));exportPolicy.disabled=false;compare.disabled=!selection.value;}
  function set(a){
+  revision++;
+  file.removeAttribute('aria-invalid');
   input.value=JSON.stringify(a,null,2);
   input.removeAttribute('aria-invalid');
   preview(a);
@@ -425,12 +445,41 @@ function mount(doc,recorded,storage){
   if(!ensureCurrent()||!current)return;
   (box.hidden?selection:box).focus();
  });
+ // A file never carries a previous address, comparison or authority. A later
+ // edit, example or file choice always wins over an earlier pending read.
+ if(typeof Blob!=='undefined'&&typeof Blob.prototype.arrayBuffer==='function'&&typeof TextDecoder==='function'){
+  file.disabled=choose.disabled=false;
+  bind('#policy-choose',()=>file.click(),feedback);
+  file.addEventListener('change',async e=>{
+   if(!e.isTrusted||!file.files?.length)return;
+   const selected=file.files.length===1?file.files[0]:null;
+   file.value='';
+   invalidateDraft();
+   const request=revision;
+   input.value='';
+   input.removeAttribute('aria-invalid');
+   feedback.textContent='Checking this file on your device…';
+   let a;
+   try{a=await readPolicyFile(selected);}
+   catch{
+    if(request!==revision)return;
+    file.setAttribute('aria-invalid','true');
+    feedback.textContent='Could not open this file. Use a saved plan (up to 33 KiB) or intended policy (up to 32 KiB) in JSON format.';
+    choose.focus();
+    return;
+   }
+   if(request===revision)set(a);
+  });
+  doc.defaultView?.addEventListener('pagehide',()=>{revision++;file.value='';});
+ }else{
+  choose.hidden=true;
+  feedback.textContent='Paste the saved JSON to open it in this browser.';
+ }
  bind('#policy-import',()=>{
   invalidateDraft();
   let a;
   try{
-   const data=JSON.parse(input.value);
-   a=data?.schema===A.SCHEMA?A.parseArtifact(input.value):A.fromManifest(input.value);
+   a=openPolicy(input.value);
   }catch{
    input.setAttribute('aria-invalid','true');
    feedback.textContent='This file could not be validated. Paste the full saved Practice manifest or intended policy JSON.';
@@ -494,4 +543,4 @@ function mount(doc,recorded,storage){
  });
  for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
 }
-module.exports={page,mount,example};
+module.exports={page,mount,example,openPolicy,readPolicyFile};
