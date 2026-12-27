@@ -221,3 +221,35 @@ button:disabled{opacity:1;color:#626c62;background:#efeee6;border-color:#d5d8c9}
 /* Legible policy comparison cards on narrow screens; preserve semantic table headers. */
 .policy-cell-label{display:none}.policy-scroll td>span:last-child{white-space:pre-line;overflow-wrap:anywhere}.policy-scroll:focus-visible{outline:3px solid #af821b;outline-offset:3px}.policy-panel select{font:inherit;padding:10px;min-height:44px}.policy-panel label{display:block;font-weight:650}
 @media(max-width:760px){.policy-scroll{overflow-x:visible}.policy-scroll table,.policy-scroll tbody,.policy-scroll tr,.policy-scroll td{display:block;width:100%;max-width:none}.policy-scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.policy-scroll tr{margin:.6rem 0;padding:.65rem;border:1px solid var(--line);border-radius:10px}.policy-scroll td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:.6rem;padding:.35rem .15rem;border:0;max-width:none}.policy-scroll td:first-child{max-width:none}.policy-scroll td>span{overflow-wrap:anywhere}.policy-cell-label{display:block;font-size:.85rem;font-weight:650;color:var(--muted)}.policy-scroll td:first-child{grid-template-columns:minmax(0,1fr)}.policy-scroll td:first-child>span:last-child{font-size:.84rem;line-height:1.4}}
+
+/* Browser-local practice. The existing raw CSV remains the form's data source. */
+#main > .feedback[hidden],.draft-form [hidden]{display:none}
+.draft-form [aria-invalid=true]{border:2px solid #92432a}
+.draft-form .feedback{overflow-wrap:anywhere}
+.draft-form .feedback:focus,.draft-form select:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#roster{container-type:inline-size}
+#roster-help,#csv-help,#clock-help{margin:8px 0 12px}
+.roster-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.roster-tools small{color:var(--muted)}
+.draft-form .practice-recipient{margin:14px 0;padding:10px 0 14px}
+.practice-recipient legend{color:var(--green);font-variant-numeric:tabular-nums}
+.practice-fields{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr) auto;align-items:end;gap:12px}
+.practice-fields .practice-address{grid-column:1 / -1;grid-row:2;font:inherit;font-size:.91rem;font-weight:660;color:var(--ink);margin:0}
+.practice-fields .practice-address input{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.practice-fields select{display:block;width:100%;min-width:0;min-height:46px;margin-top:6px;padding:8px;border-radius:9px;border:1px solid #a1ad95;background:#f8f7ef;color:var(--ink);font:inherit}
+.practice-fields .practice-amount input{font-variant-numeric:tabular-nums}
+.practice-fields .button{min-height:46px;padding:8px 12px}
+#csv-preview{overflow-wrap:anywhere;padding:12px 0;font-variant-numeric:tabular-nums}
+#csv-preview ol{padding-left:1.45rem}
+#csv-preview li{margin:.6rem 0}
+@container (max-width:620px){
+ .practice-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .practice-fields .practice-name{grid-column:1}
+ .practice-fields .practice-address{grid-column:1 / -1;grid-row:2}
+ .roster-remove{grid-column:2;grid-row:1;justify-self:end}
+}
+@container (max-width:350px){
+ .practice-fields{grid-template-columns:minmax(0,1fr) auto}
+ .practice-fields .practice-amount,.practice-fields .practice-lane{grid-column:1 / -1}
+ .practice-fields .button{padding:8px 10px}
+}

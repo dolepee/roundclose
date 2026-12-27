@@ -19,7 +19,7 @@ test('actual shipped browser SDK + reader replay exact public state, wrong code 
 });
 test('static dist explicit only, CSP forms cannot POST, no private/raw paths',()=>{
  const files=[];function rec(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())rec(p);else files.push(path.relative(dist,p));}}rec(dist);
- assert.deepEqual(files.sort(),['404.html','LICENSES.txt','_headers','evidence/index.html','favicon.svg','guide/index.html','index.html','inspect/index.html','policy/index.html','product.css','proof/recorded-timeout/index.html','reports/sbr7q-reconciliation.csv','reports/sbr7q-reconciliation.json','roundclose-browser.js','stellar-sdk.min.js','workspace/index.html','award/index.html','award/notice.css',...['CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6440875','CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6450534','CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT/6458528'].flatMap(r=>[1,2,3].flatMap(i=>['index.html','notice.json'].map(f=>'award/'+r+'/'+i+'/'+f)))].sort());
+ assert.deepEqual(files.sort(),['404.html','LICENSES.txt','compare/index.html','compare/change.css','compare/change.js','_headers','evidence/index.html','favicon.svg','guide/index.html','index.html','inspect/index.html','policy/index.html','product.css','proof/recorded-timeout/index.html','reports/sbr7q-reconciliation.csv','reports/sbr7q-reconciliation.json','roundclose-browser.js','stellar-sdk.min.js','workspace/index.html','award/index.html','award/notice.css',...['CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6440875','CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6450534','CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT/6458528'].flatMap(r=>[1,2,3].flatMap(i=>['index.html','notice.json'].map(f=>'award/'+r+'/'+i+'/'+f)))].sort());
  const h=fs.readFileSync(path.join(dist,'_headers'),'utf8');assert.match(h,/form-action 'none'/);assert.match(h,/connect-src https:\/\/soroban-rpc.testnet.stellar.gateway.fm https:\/\/horizon-testnet.stellar.org/);const home=fs.readFileSync(path.join(dist,'index.html'),'utf8'),proof=fs.readFileSync(path.join(dist,'evidence/index.html'),'utf8');assert.match(home,/Public Testnet/);assert.match(proof,/0\.8/);assert.equal(new Set([...proof.matchAll(/https:\/\/horizon-testnet.stellar.org\/transactions\/([a-f0-9]{64})/g)].map(x=>x[1])).size,13);assert.doesNotMatch(home,/Request personal wallet signature/);
 });
 
@@ -38,3 +38,90 @@ test('bundled recorded operator snapshots reproduce exact retained public projec
 test('recipient-only browser exporter rederives the same state-only notice for recorded snapshots without transport',()=>{const b=browser(),n=require('../app/recipient-award-notice.cjs');for(const x of Object.values(b.recorded))for(let i=0;i<x.reconciliation.rows.length;i++){assert.equal(j(b.award.buildNotice(x,i)),j(n.buildNotice(x,i)));assert.equal(b.award.buildNotice(x,i).paymentAuthority,false);assert.deepEqual(JSON.parse(j(b.award.buildNotice(x,i).provenance.receiptLinks)),[]);}});
 
 test('shipped browser organizer policy artifact and comparison packet match Node for both retained public observations, no network',()=>{const b=browser(),n=require('../app/organizer-policy-artifact.cjs');for(const v of Object.values(b.recorded)){const a=b.policy.createArtifact(v.reconciliation.policy,'retrospective-example');assert.equal(j(a),j(n.createArtifact(v.reconciliation.policy,'retrospective-example')));assert.equal(j(b.policy.exportComparison(a,v,'retained-provider-observation')),j(n.exportComparison(a,v,'retained-provider-observation')));}assert.equal(j(b.policyView.example()),j(require('../app/organizer-policy-view.cjs').example()));const html=fs.readFileSync(path.join(dist,'policy/index.html'),'utf8');assert.match(html,/Not a commitment or signature/);assert.match(html,/Historical observation/);assert.match(html,/Download comparison packet JSON/);});
+
+test('settlement comparison is a separate offline page with only the retained pool receipt reference',()=>{
+  const read = file => fs.readFileSync(path.join(dist, file), 'utf8');
+  const page = read('compare/index.html'), js = read('compare/change.js');
+  assert.match(read('inspect/index.html'), /href="\/compare\/"/);
+  assert.match(page, /connect-src 'none'/);
+  assert.match(page, /Public Testnet/);
+  assert.doesNotMatch(page, /Private preview/);
+  assert.match(page, /Recipient payments stayed at 0.8 test XLM/);
+  assert.match(page, /Recipient 3 received no payment/);
+  assert.match(page, /6450523/);
+  assert.match(page, /src="\.\/change.js"/);
+  assert.ok(js.includes(fs.readFileSync(path.join(root,'app','operator-state-change.cjs'),'utf8')));
+  assert.doesNotMatch(page + js, /roundclose-browser\.js|soroban-rpc|horizon-testnet|\bfetch\(|WebSocket|XMLHttpRequest|envelopeXdr|signTransaction|sendTransaction|simulateTransaction|sessionStorage|localStorage/);
+});
+
+// HTML textareas normalize pasted newlines. Previously saved byte sequences
+// are still part of a manifest's draft digest and must survive a clean reopen.
+test('saved roster CRLF, CR, LF and mixed separators survive Node and browser model reopen',()=>{
+ const b=browser().model,base=M.buildDraft().fields;
+ for(const endings of [['\r\n','\r\n','\r\n'],['\r','\r','\r'],['\n','\n','\n'],['\r','\n','\r\n']]){
+  const lines=base.csv.replace('Studio North,','"Studio, ""North""",').replace(',600,clear',',600.0000000,clear').split('\n');
+  const csv=lines.map((line,i)=>(i?endings[i-1]:'')+line).join('');
+  const fields={...base,title:'Saved practice roster',csv};
+  const original=M.exportPracticeManifest(M.buildCustomDraft(fields));
+  const browserCopy=b.importPracticeManifest(JSON.stringify(original));
+  assert.equal(browserCopy.fields.csv,csv);
+  assert.equal(j(b.exportPracticeManifest(browserCopy)),j(original));
+  const roundtrip=M.importPracticeManifest(j(b.exportPracticeManifest(browserCopy)));
+  assert.equal(roundtrip.state.funded,false);
+  assert.equal(j(M.exportPracticeManifest(roundtrip)),j(original));
+ }
+});
+test('static checksums cover all outputs and the comparison and workspace inputs',()=>{
+ const pins=JSON.parse(fs.readFileSync(path.join(__dirname,'BUILD-PINS.json'),'utf8'));
+ const sha=raw=>crypto.createHash('sha256').update(raw).digest('hex');
+ const sums=fs.readFileSync(path.join(__dirname,'STATIC-SHA256SUMS.txt'),'utf8');
+ const files=[];
+ function enumerate(dir){
+  for(const f of fs.readdirSync(dir,{withFileTypes:true})){
+   const file=path.join(dir,f.name);
+   if(f.isDirectory())enumerate(file);
+   else {assert.ok(f.isFile());files.push(path.relative(dist,file).split(path.sep).join('/'))}
+  }
+ }
+ enumerate(dist);
+ assert.equal(sums,files.sort().map(f=>sha(fs.readFileSync(path.join(dist,f)))+'  '+f+'\n').join(''));
+ assert.equal(sha(sums),pins.staticInventorySha256);
+ for(const name of ['cloudflare/browser-entry.js','app/operator-state-change-view.cjs','app/operator-state-change.cjs']){
+  assert.ok(Object.hasOwn(pins.staticInputs,name));
+ }
+ for(const [file,hash] of Object.entries(pins.staticInputs))assert.equal(hash,sha(fs.readFileSync(path.join(root,file))));
+ for(const [file,hash] of Object.entries(pins.sourceModules))assert.equal(hash,sha(fs.readFileSync(path.join(root,'app',file))));
+});
+
+test('Evidence points directly to the closed notices and distinguishes the pool refund from both awards',()=>{
+ const read=key=>fs.readFileSync(path.join(dist,key),'utf8');
+ const e=read('evidence/index.html'),award=read('award/index.html');
+ const route='/award/#closed-recipients',start=award.indexOf('id="closed-recipients"');
+ assert.ok(start>0);
+ assert.equal(e.split(route).length,2);
+ assert.ok(e.indexOf(route)<e.indexOf('Approved round lifecycle'));
+ assert.match(e,/href="\/compare\/">Compare earlier and final states/);
+ const section=award.slice(start,award.indexOf('</section>',start));
+ const {packet}=require('../app/sbr7q-packet.cjs').buildPacket();
+ const list=section.match(/<li>.*?<\/li>/g);
+ assert.equal(list.length,3);
+ for(const [i,row] of list.entries()){
+  const p=packet.rows[i],recipient=i+1;
+  const href='/award/'+packet.round+'/'+packet.recordedResult.ledger+'/'+recipient+'/';
+  const item=JSON.parse(read(href.slice(1)+'notice.json'));
+  const transfer=i===2?p.refundAttribution:p.payout;
+  assert.ok(row.includes('href="'+href+'"'));
+  assert.equal(item.recipient,p.recipient);
+  assert.equal(item.observed.paidStroops,p.paidStroops);
+  assert.equal(item.provenance.ledger,packet.recordedResult.ledger);
+  assert.ok(row.includes('href="https://horizon-testnet.stellar.org/transactions/'+transfer.hash+'"'));
+  assert.equal((row.match(/https:\/\/horizon-testnet/g)||[]).length,1);
+  const [receipt]=item.provenance.receiptLinks.filter(a=>a.hash===transfer.hash);
+  assert.equal(receipt.destination,i===2?packet.policy.sponsor:p.recipient);
+  assert.equal(receipt.kind,i===2?'sponsor-refund':'recipient-payout');
+ }
+ assert.match(list[0],/0\.6 test XLM paid before either vote/);
+ assert.match(list[1],/0\.2 test XLM paid after both approvals/);
+ assert.match(list[2],/No payment.*attributes 0\.1 test XLM.*Sponsor refund receipt/);
+ assert.doesNotMatch(list[2],/Payment receipt|recipient-payout/);
+});

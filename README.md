@@ -55,6 +55,22 @@ Use Node.js 24 (minimum 22.12.0) and npm. No environment file, API key, wallet, 
 
 Open the printed loopback URL. The local practice form's funding button locks the last validated plan and ignores unsaved edits. Validate first. The public browser-local workspace prevents funding unvalidated changes. Both are simulations.
 
+### Compare two settlement reports offline
+
+From a fresh source directory with dependencies installed, run the static build once.
+
+```sh
+npm run build:pages
+```
+
+Open `cloudflare-dist/compare/index.html` directly in your browser. Keep the rest of `cloudflare-dist` alongside it. The recorded example opens without a server. Choose **Compare my two reports** to load two state-only JSON exports, earlier ledger first. The files stay in your tab.
+
+If the static build already exists, open the file above. The build refuses to overwrite it. `npm start` runs a separate app that does not serve `/compare/`.
+
+### Reconcile the recorded settlement
+
+On Evidence, choose **See payments and award notices**. The closed round shows each recipient’s payment or unclaimed amount, the matching notice and the relevant transaction. Recipient 3 received zero. The close receipt records the sponsor’s pool refund. The final state explains which award remained unclaimed.
+
 **Portable settlement report:** from Evidence, download the [JSON](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.json) or [CSV](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.csv) for all three SBR7Q recipients. The report separates entitlement, paid, held eligibility, rejection bonus (zero in this approved round), unclaimed attribution to the sponsor refund, and remaining; each row links to the exact receipt where applicable. The JSON digest identifies the packet but is not a signature. Verify it by re-deriving the packet from the pinned evidence:
 
     npm run verify:packet -- --verify path/to/sbr7q-reconciliation.json
@@ -65,11 +81,51 @@ Open the printed loopback URL. The local practice form's funding button locks th
 
 It replays the pinned recorded receipts and compares seven exact Horizon transaction records (hash, success, ledger, fee, timestamp, source, operation count, envelope and result XDR text digests), then compares a fresh Gateway state whose header is cross-checked with Horizon. Returns MATCH, MISMATCH or UNAVAILABLE; non-MATCH exits nonzero. No retry, signing, wallet or chain write. Historical event/native transfer verification comes from the pinned XDR replay, not from fresh Horizon metadata. The state read is not a cryptographic ledger-entry inclusion proof. Testnet history and provider availability may change; the offline packet remains distinct. A single independent bounded live run on 26 December 2026, 13:58:58–13:59:00 UTC returned seven of seven Horizon receipt matches and state MATCH at ledger 6453975, header `bfe137e4983d693fe221f7002caf8e65bd1d8315a65f3562674783779fc3ffa0`, zero native balance and zero surplus. It used SDK 17.5.0 and native fetch with an existing historical dependency installation (Axios 1.20.0, not the active lockfile's 1.22.0). The exact current lockfile-version installation was separately used for offline tests (SDK 17.5.0, Axios 1.22.0, semver 7.8.6). The live observation is not a promise of future results or a clean-lock live replay.
 
-Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle. The final verification passed **90 Node tests, 15 static/browser checks and 19 prior HTTP walkthrough checks**. Run `npm run build:pages` followed by `npm run test:pages` for the separate static build. See [release verification and alternate runtimes](HISTORY-IMPORT.md#product-qualification-and-alternate-runtimes).
+Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle. The earlier release recorded **90 Node tests, 15 static/browser checks and 19 HTTP walkthrough checks**. The standard test suite now includes the settlement comparison and the matched payout examples. For a fresh static build, run `npm run build:pages` once. Run `npm run test:pages` against that build. See [release verification and alternate runtimes](HISTORY-IMPORT.md#product-qualification-and-alternate-runtimes).
 
-## What is different from a global approval gate?
+## Who controls the held award?
 
-A conventional *single pooled approval gate* would release zero of the 0.6 test XLM clear award before the second approval. On the same 0.9 test XLM committed pool, actual RoundClose clear payment occurred at ledger 6440013, before either reviewer voted (first at 6440138, second at 6440744). The pinned RPC receipt creation times put the clear payment 10m 25s before the first vote and 1h 00m 55s before the second (731 ledger closes). This is one observed ordering, not a promised speedup or payment-duration benchmark. The clear award was eligible regardless of the eventual held-award decision. That is two thirds of the committed pool already paid while the unrelated dispute remained unresolved. The subsequent 0.2 held claim and 0.1 sponsor refund reconcile to zero. The baseline is an explicit counterfactual rule, not a measured latency or throughput benchmark. A real operator analogue: Gitcoin's [post-round ratification proposal](https://gov.gitcoin.co/t/proposal-remove-ratification-requirement-for-gitcoin-grants-round-results/19068) identified payout delays; feedback led to keeping ratification while pre-ratifying the amounts. Its [GR15 final payout discussion](https://gov.gitcoin.co/t/proposal-ratify-the-results-of-grants-round-15-and-formally-request-the-community-multisig-holders-to-payout-matching-allocations/11593) already describes withholding individual payments pending checks. So selective holds and workflow reform exist; RoundClose is not a claim to fix Gitcoin or replace its eligibility process. Existing [Stellar disbursements](https://stellar.org/solutions/payroll-and-disbursements), [claimable balances](https://developers.stellar.org/docs/build/guides/transactions/claimable-balances), [Trustless Work V2 Testnet](https://www.trustlesswork.com/escrow-times/news-v2-testnet) and [Boundless grants](https://boundless.userjot.com/updates/p/grants-on-boundless) address related jobs, including independent payments and escrow/reviewer workflows. RoundClose is a narrower settlement component: one immutable pooled policy for 2–16 recipients, one disputed award, no discretionary release signature or destination/amount edits after funding, deterministic capped rejection redistribution, and return of only the unclaimed committed remainder. Independent recipient escrows and simple conditional claimable balances can also avoid a global freeze; neither a guaranteed payout-floor advantage nor a measured cost advantage is established. No claim of first or only product, measured cost/throughput advantage, independent human reviewers, or buyer demand is made. Rejection is tested in the local model and harness, not in the completed SBR7Q chain run. A distinct in-window historical issued-test RCUSD round from 18 December provides actual rejection/redistribution evidence, not a native-XLM rejection or separate close receipt. See the [historical RCUSD companion](evidence/rcusd-dec18/README.md): 50 test RCUSD committed, 15 fixed awards totaling 48.58531 paid before votes, two reject votes, twelve bonus payouts totaling 1.41469, one newly binding 5 RCUSD cap and zero committed remainder. The original archived official RPC verification reported 38 successful receipts; a December 26 supplemental read-only review matched 28 of 32 targeted signed receipts, four unavailable. Same retained WASM hash, separate asset and round, no claim of current RCUSD state or redeemable money. Both offline checks independently rederive the safe projection and the capped allocation.
+Independent payments can release clear awards early. RoundClose also fixes **who gets the disputed share under each outcome** at funding. Reviewers vote to approve or reject. Any fee-paying caller can claim an eligible amount for its fixed recipient. The sponsor cannot edit recipients, amounts or release rules. Each pool supports 2–16 recipients and one hold.
+
+### HISTORICAL TESTNET · Native XLM approval
+
+[Seven SBR7Q receipts](evidence/sbr7q/index.json) show 0.9 test XLM funded. Of 0.7 eligible, **0.6 was paid before either vote**. Two operator-controlled reviewer accounts approved. Reviewer A relayed both claims and close. The held recipient received 0.2. The sponsor recovered the unclaimed 0.1. Total paid was 0.8, with zero remaining.
+
+The clear payment preceded the votes by 10m 25s and 1h 00m 55s (731 ledgers to quorum). These intervals describe one run.
+
+The five transactions after funding required **zero sponsor or recipient contract approval signatures**. Reviewers still signed and paid fees. Network fees totaled **656,879 stroops (0.0656879 XLM)** across all seven transactions including deployment and funding. The five later transactions accounted for **31,934 stroops (0.0031934 XLM)** of that total. Both figures exclude original WASM upload and role provisioning.
+
+### LOCAL MODEL · Same roster and claims
+
+Keep the [SBR7Q policy](evidence/sbr7q/deploy.json), 1 XLM per-recipient cap and 0.9 pool. Recipient 1 collects 0.6 and any bonus. Recipient 2 collects only on approval. Recipient 3’s 0.1 and any bonus stay unclaimed. Two matching votes out of three decide through ledger 6,444,031. Claims run through 6,448,351. A caller can expire an unresolved hold after the first cutoff and close after the second.
+
+| Outcome | Where the held 0.2 goes | Paid (XLM) | Sponsor return (XLM) |
+| --- | --- | ---: | ---: |
+| Approve | Recipient 2 claims 0.2 | 0.8 | 0.1 |
+| Reject | Recipient 1 claims 0.1714286. Recipient 3 leaves 0.0285714 unclaimed | 0.7714286 | 0.1285714 |
+| Timeout | Sponsor receives 0.2 on expiry plus 0.1 at close | 0.6 | 0.3 |
+
+Each row reconciles to 0.9. Rejection uses clear-award weights of 6 to 1 and rounds by largest remainder. Both bonuses fit below the cap. Only approval occurred on SBR7Q. The [timeout observation](evidence/timeout-operator-state-observation.json) covers another round.
+
+### DOCUMENTED COMPARATOR · Same terms, different controls
+
+For the same 0.2 hold, can the sponsor fix both bonus amounts and the refund rules before voting?
+
+| Approach | What already works | What needs coordination |
+| --- | --- | --- |
+| [Independent payments](https://stellar.org/solutions/payroll-and-disbursements) or [multisig and preauthorized transactions](https://developers.stellar.org/docs/learn/fundamentals/transactions/signatures-multisig) | Pay 0.6 immediately. The sender or signing group ordinarily retains discretion over the rest. | Pre-signed alternatives can constrain branches. Preauthorization binds a specific transaction hash. Organizers still need to coordinate mutually exclusive payouts, exact destinations, deadlines and refunds. |
+| [Stellar claimable balances](https://developers.stellar.org/docs/build/guides/transactions/claimable-balances) | Lock fixed amounts with time and Boolean predicates. Claims require claimant authorization. | Time predicates use seconds. Exact ledger cutoffs, reviewer decisions and capped split payments need separate coordination. |
+| [Trustless Work multi-release](https://docs.trustlesswork.com/trustless-work/introduction/technology-overview/escrow-types) | Independent milestones isolate a hold. A release signer and dispute resolver have distinct roles. | A custom workflow could match the policy. Specify release authority, rejection allocations and timeout refunds. |
+
+[Gitcoin GR15](https://gov.gitcoin.co/t/proposal-ratify-the-results-of-grants-round-15-and-formally-request-the-community-multisig-holders-to-payout-matching-allocations/11593) describes individual payments pending checks. Its [ratification discussion](https://gov.gitcoin.co/t/proposal-remove-ratification-requirement-for-gitcoin-grants-round-results/19068) addresses delays. RoundClose fixes the reallocation rule at funding, including where excess goes when a cap binds. Related workflows include [Trustless Work V2 Testnet](https://www.trustlesswork.com/escrow-times/news-v2-testnet) and [Boundless grants](https://boundless.userjot.com/updates/p/grants-on-boundless). Documentation alone establishes no buyer demand, cost or speed advantage. No competitor fees, latency or throughput were measured.
+
+### HISTORICAL TESTNET · Separate RCUSD rejection
+
+The [18 December archive](evidence/rcusd-dec18/README.md) covers self-issued test RCUSD, separate from native XLM and USDC. Fifteen clear payments totaling 48.58531 preceded two reject votes. Twelve fixed bonus credits added 1.41469 for **50 paid, zero refunded and zero committed remainder**. One recipient reached the 5 RCUSD cap with 4.98793 plus 0.01207. The other eleven credits shared 1.40262. Three already capped received zero bonus. The disputed recipient received zero.
+
+The archive reported 38 successful receipts. A supplemental check matched 28 of 32 targeted signed envelopes. Four were unavailable. The [public projection](evidence/rcusd-dec18/proof.json) supports allocation checks, with no separate close proof or current-state verification.
+
+Recheck offline with `node --test qa/matched-settlement.test.cjs`.
 
 ## Contract and native action code
 
