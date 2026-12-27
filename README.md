@@ -153,6 +153,10 @@ On Evidence, choose **See payments and award notices**. The closed round shows e
 
 ### Check the intended policy
 
+In the static build, choose **Check my role** on the home page. Open a shared policy or recorded example, then paste a public Stellar address or choose one listed in the policy. The lookup runs in your browser and proves no account ownership. Keep private keys out of this page.
+
+For a historical result, choose an observation and compare explicitly. A sponsor sees the pool totals, a reviewer sees their recorded vote and a recipient sees their award at that ledger. Any refund shown on a recipient row went to the sponsor. Only the exact retained observations can link to archived award notices. A saved observation stays separate from the receipt archive. Changing the address clears the personal result. The downloads omit the lookup and still include the policy roster.
+
 Use the [organizer policy handoff](https://roundclose.dolepee.com/policy/) to convert a validated Practice manifest into an unsigned, uncommitted intended-policy JSON artifact, then independently choose a retained native-XLM or saved public observation. The comparison checks the exact ordered policy fields and recipient amounts, identifies differences, and withholds linked recipient accounting if mismatched.
 
 A matching artifact does not prove advance agreement, who created it, unique contract identity, receipt provenance, inclusion or current state. Recorded reconstructions are retrospective examples, not proof of an advance commitment.

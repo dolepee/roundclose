@@ -38,6 +38,21 @@ function parseArtifact(raw){
  // The digest authenticates neither author nor creation time.
  return expected;
 }
+// A lookup in one validated intended policy only. Nothing from a state
+// observation, saved register or prior lookup contributes to this result.
+function checkRole(raw,address){
+ const a=parseArtifact(raw),p=a.policy;
+ check(typeof address==='string'&&address.length===56&&/^G[A-Z2-7]{55}$/.test(address)&&
+   StrKey.isValidEd25519PublicKey(address)&&StrKey.encodeEd25519PublicKey(StrKey.decodeEd25519PublicKey(address))===address,
+   'Enter one valid 56-character public G address.');
+ const reviewer=p.reviewers.indexOf(address),recipient=p.recipients.indexOf(address);
+ const role=p.sponsor===address?'sponsor':reviewer>=0?'reviewer':recipient>=0?'recipient':'outsider';
+ const index=reviewer>=0?reviewer:recipient>=0?recipient:null;
+ const award=recipient>=0?Object.freeze({...a.branches.rows[recipient]}):null;
+ return Object.freeze({role,index,award,artifactSha256:a.artifactSha256,
+   scope:'address-match-only',ownershipVerified:false,currentEligibilityVerified:false,
+   receiptProvenanceVerified:false,paymentAuthority:false,maySign:false,maySend:false,mayAdvance:false});
+}
 function compareArtifact(artifact,view,observationSource){
  const a=parseArtifact(JSON.stringify(artifact)),p=a.policy;
  check(['retained-provider-observation','browser-local-saved-observation'].includes(observationSource),'Select an observed round explicitly.');
@@ -70,4 +85,4 @@ function verifyComparison(packet,independentView,source){
  check(eq(expected,packet),'Comparison does not match this independently selected observation.');
  return expected;
 }
-module.exports={SCHEMA,SCOPE,NATIVE,canonicalPolicy,branches,createArtifact,fromManifest,parseArtifact,compareArtifact,exportComparison,verifyComparison};
+module.exports={SCHEMA,SCOPE,NATIVE,canonicalPolicy,branches,createArtifact,fromManifest,parseArtifact,checkRole,compareArtifact,exportComparison,verifyComparison};

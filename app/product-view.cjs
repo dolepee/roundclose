@@ -47,7 +47,8 @@ function home(e,walletFixture=false,{staticPages=false,inspector=true}={}){
      ${inspector?btn(inspect,'Inspect a round','secondary'):btn(evidence,'Inspect Testnet receipts','secondary')}
      ${walletFixture?btn('/native-action','Open native wallet QA','secondary'):''}
     </div>
-    <div class="role-shortcuts" role="group" aria-label="Go directly to your role">
+    <div class="role-shortcuts${staticPages?' with-role-check':''}" role="group" aria-label="Go directly to your role">
+     ${staticPages?'<a href="/policy/">Check my role</a>':''}
      <a href="${work}#sponsor" aria-label="Sponsor setup to organize a practice round">Sponsor setup</a>
      <a href="${work}#reviewers" aria-label="Reviewer votes in a practice round">Reviewer votes</a>
      <a href="${records}">Recipient ${inspector?'notices':'receipts'}</a>
