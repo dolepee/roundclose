@@ -35,7 +35,7 @@ function createProductHandler({walletFixture=false,liveInspector=false,secureCoo
      if(req.url==='/favicon.svg')return send(res,200,favicon,'image/svg+xml; charset=utf-8');
      if(req.url==='/guide')return send(res,200,view.guide(walletFixture,liveInspector,secureCookies));
      if(req.url==='/evidence')return send(res,200,view.proof(recordedEvidence??readEvidence()));
-     if(req.url==='/')return send(res,200,view.home(recordedEvidence??readEvidence(),walletFixture));
+     if(req.url==='/')return send(res,200,view.home(recordedEvidence??readEvidence(),walletFixture,{inspector:liveInspector}));
      const s=session(req,res,true),html=view.workspace(s.round,s.csrf,s.notice,s.failure);
      s.notice='';s.failure=false;return send(res,200,html);
     }catch{return send(res,503,view.shell('/evidence','Evidence unavailable','<section class="panel"><h1>Evidence not available</h1><p>The recorded projection or practice data did not pass validation. No amounts or state are shown as verified.</p><p><a href="/workspace">Open practice workspace</a></p></section>'));}

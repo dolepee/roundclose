@@ -48,6 +48,25 @@ function readEvidence(base=path.join(__dirname,'..','evidence')){
  const unsignedSimulation=readPinned('unsigned-simulation-note.json');
  const u=unsignedSimulation;
  requireThat(u.schema==='roundclose/retrospective-unsigned-simulation-note/v1'&&u.network==='Stellar Testnet'&&u.date==='2026-12-24'&&U(u.simulationLedger)&&StrKey.isValidContract(u.prospectiveRound)&&u.prospectiveRound!==old.round&&u.prospectiveRound!==recent.round&&H(u.unsignedEnvelopeHash)&&H(u.responseTextDigest)&&H(u.assembledXdrDigest)&&amount(u.estimatedFeeStroops)&&BigInt(u.estimatedFeeStroops)>0n&&u.signatureCount===0&&Date.parse(u.observedAt)<Date.parse(u.expiredAt)&&u.visibleLabSuccessReported===true&&u.offlineSdkReassemblyReported===true&&u.retired===true&&['currentPublicStateVerified','transportCertified','exactClickTimingVerified','transactionReceiptVerified','feePaid','deployed','funded','heldPayoutVerified','signAuthority'].every(k=>u[k]===false));
- return {old,recent,history,unsignedSimulation:Object.freeze(u),sbr7q:require('./sbr7q-recorded-evidence.cjs').readSbr7q(base)};
+ // Join receipt times to the exact verified transaction hashes. Never infer
+ // elapsed time from a nominal ledger duration or a browser clock.
+ const sbr7q=require('./sbr7q-recorded-evidence.cjs').readSbr7q(base);
+ const times={};
+ for(const row of sbr7q.receipts){
+  const bytes=fs.readFileSync(path.join(base,'sbr7q',row.stage+'.json'));
+  requireThat(require('node:crypto').createHash('sha256').update(bytes).digest('hex')===row.receiptSha256);
+  const raw=JSON.parse(bytes.toString('utf8')).result;
+  requireThat(raw.status==='SUCCESS'&&raw.txHash===row.hash&&raw.ledger===row.ledger&&/^[0-9]{10}$/.test(raw.createdAt));
+  times[row.stage]=new Date(Number(raw.createdAt)*1000).toISOString();
+ }
+ const [,fund,clear,first,second,held,close]=sbr7q.receipts;
+ const ledgerGap=second.ledger-clear.ledger;
+ const seconds=(Date.parse(times[second.stage])-Date.parse(times[clear.stage]))/1000;
+ requireThat(ledgerGap===731&&seconds===3655&&clear.ledger<first.ledger&&first.ledger<second.ledger&&second.ledger<held.ledger);
+ requireThat(clear.amountStroops==='6000000'&&held.amountStroops==='2000000'&&close.amountStroops==='1000000'&&fund.amountStroops==='9000000');
+ const two=x=>String(x).padStart(2,'0');
+ const elapsed=Math.floor(seconds/3600)+'h '+two(Math.floor(seconds/60)%60)+'m '+two(seconds%60)+'s';
+ const timing=Object.freeze({times:Object.freeze(times),ledgerGap,seconds,elapsed});
+ return {old,recent,history,unsignedSimulation:Object.freeze(u),sbr7q,timing};
 }
 module.exports={readEvidence,validateLegacy,validateOrdinary,receiptUrl,format};

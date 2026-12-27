@@ -1,23 +1,24 @@
 # RoundClose
 
-**Grant rounds without a payout freeze.**
+**Keep grant payouts moving while one award is disputed.** Set the terms for 2–16 recipients, hold one award for review and let everyone else collect independently.
 
-**[Open RoundClose on Stellar Testnet ↗](https://roundclose.dolepee.com/)** · No wallet or login required.
+[Open RoundClose](https://roundclose.dolepee.com/) · [Practice with your roster](https://roundclose.dolepee.com/workspace/) · [See the receipts](https://roundclose.dolepee.com/evidence/) · [Read the Soroban contract](baseline/src/lib.rs)
 
-![RoundClose recorded Stellar Testnet lifecycle: 0.6 clear paid, 0.2 held paid, 0.1 returned, zero remaining](docs/roundclose-overview.svg)
+One recipient collected **0.6 test XLM** from a locked **0.9 test XLM** pool **731 ledgers before the second approval**. The held recipient later collected 0.2. Another clear award of 0.1 went unclaimed and returned to the sponsor. The round finished with zero remaining.
 
-[Source and history provenance](HISTORY-IMPORT.md) · [Judge walkthrough](#judge-walkthrough-about-90-seconds-no-wallet) · [Seven Testnet receipts](#genuine-testnet-proof) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
+## Try it without a wallet
 
-Designed for small grant programs and committees managing 2–16 multi-recipient awards in a single funding pool. Native XLM and Soroban enforce the committed policy on Stellar without a bridge or custom token. A sponsor locks a grant pool, its recipients and amounts, a per-recipient cap, three reviewer accounts and decision/claim deadlines. The Soroban contract, not a backend custodian, holds and releases the committed funds. After initial funding, the sponsor has no discretionary release, amount or destination changes; eligible calls still need a fee-paying external caller. One disputed award no longer blocks every uncontested award. Two of three designated reviewer accounts can approve or reject the held award; they cannot edit the other committed recipients or amounts.
+1. **Organizers and sponsors** can enter a roster in the [practice workspace](https://roundclose.dolepee.com/workspace/), pick one award to hold, set a cap and apply changes. Fund the simulated pool. Keep the tab open for the next steps.
+2. **Recipients and reviewers** can collect a clear award, cast two matching approvals, collect the held award, advance the practice ledger and close. Start over for a rejection or timeout. Practice never writes to Stellar.
+3. **Anyone** can [inspect a round](https://roundclose.dolepee.com/inspect/). Review dated examples offline after page load, open an individual award notice or enter a compatible public Testnet contract address. Choose **Read round state** for a new read. No account or sign-in is required.
 
-RoundClose's Soroban contract separates payout eligibility, reviewer decisions and final accounting. Clear claims can be collected independently. Approval enables a separate held claim. Rejection makes only the predetermined capped bonus allocations claimable. An unanswered dispute times out to the sponsor without closing valid clear claims. After the claim cutoff, an external fee-paying caller can close the round and return only the unclaimed committed remainder to the immutable sponsor. This is a grant payment workflow, not an assessment of reviewer fairness or token issuer risk.
-
-**Full Orbit competition window:** 14–29 December 2026. The preserved original development lineage dates from 18–21 December, reviewed public releases from 24 and 26 December, and the completed lifecycle proof from 25–26 December. Only in-window work is submitted for judging. This is a solo project with AI-assisted development and separate automated evidence reviews. 
+[Source and history provenance](HISTORY-IMPORT.md) · [Public workflow](#try-it-without-a-wallet) · [Seven Testnet receipts](#genuine-testnet-proof) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
 
 ## Genuine Testnet proof
 
-25–26 December 2026, same approved and closed round SBR7Q. Seven actual transactions, one immutable policy: 0.9 test XLM funded, 0.6 paid while the held award was unresolved, two distinct reviewer accounts approved (zero XLM transfer), then the fixed held recipient received 0.2. Reviewer A relayed both the clear and held claims; neither required a sponsor or recipient signature. After strict claim cutoff 6448351, Reviewer A relayed a 0.1 test XLM refund to the fixed sponsor at ledger 6450523 (application order 23; actual fee 0.0007994 test XLM). The retained public Gateway and Horizon evidence, replayed with the pinned verifier, confirms the recorded post-state at ledger 6450534 is closed, 0.8 paid, 0.1 returned, zero remaining and zero native balance.  The role accounts were operator-controlled, not independent human reviewers.
+On 25 December 2026 the [clear payment](https://roundclose.dolepee.com/evidence/#receipt-clear) settled at 18:35:24 UTC in ledger 6,440,013. [Reviewer A](https://roundclose.dolepee.com/evidence/#receipt-reviewer-a) approved at 18:45:49 in ledger 6,440,138. [Reviewer B](https://roundclose.dolepee.com/evidence/#receipt-reviewer-b) approved at 19:36:19 in ledger 6,440,744.
 
+The interval from payment to the second vote was **1h 00m 55s** (3,655 seconds). It describes one recorded payment in this round. It cannot establish how long anyone would have waited under another process.
 
 | Lifecycle step | Testnet ledger | XLM transferred | Receipt |
 |:---|---:|---:|:---|
@@ -33,55 +34,36 @@ RoundClose's Soroban contract separates payout eligibility, reviewer decisions a
 
 **Recorded final state:** ledger 6,450,534; 0.8 paid + 0.1 refunded = 0.9 committed; zero remaining.
 
-The Evidence page presents these same seven official Horizon receipt links. The pinned public RPC receipt bytes and index are in evidence/sbr7q. The local verifier recomputes canonical transaction hashes, signatures, result commitments, native asset transfer events, immutable policy and committed state; the retained four-key state snapshot rechecks the final canonical header, closed state and native balance. No live network read is claimed by the recorded evidence. No private owner approvals or custody artifacts are included.
+25–26 December 2026, same approved and closed round SBR7Q. Seven actual transactions, one immutable policy: 0.9 test XLM funded, 0.6 paid while the held award was unresolved, two distinct reviewer accounts approved (zero XLM transfer), then the fixed held recipient received 0.2.
 
-## Judge walkthrough (about 90 seconds, no wallet)
+Reviewer A relayed both the clear and held claims; neither required a sponsor or recipient signature.
 
-**Start with Evidence, then Practice. Live inspection is optional.** The default judge flow is recorded Testnet evidence plus browser-local simulation, not a fresh live round. The problem is simple: one disputed recipient should not freeze funds already committed to everyone else. RoundClose locks the rules in Soroban before payment, lets clear recipients claim independently, requires two distinct reviewer accounts to resolve the held award, and sends exactly unclaimed funds back to the immutable sponsor after cutoff.
+After strict claim cutoff 6448351,
 
-1. Open **[Evidence](https://roundclose.dolepee.com/evidence/)** and inspect the clear payment, second vote, held payment and close links; all seven public receipts are available for SBR7Q. Confirm **0.9 funded, 0.8 paid, 0.1 refunded, 0 remaining**; clear payout happened before either approval, two separate zero-transfer votes unlocked the held award, and a reviewer relayed the final sponsor refund.
-2. Open **[Practice workspace](https://roundclose.dolepee.com/workspace/)**. Validate or replace the 2–16-person fictional roster, choose one held award, lock the simulated policy, claim the clear award, approve twice, claim the held award, advance the fictional ledger and close. Reset to try rejection or timeout. Practice never writes the chain.
-3. Optional: open **[Inspect live round](https://roundclose.dolepee.com/inspect/)**, leave the public SBR7Q contract in the field and request one native-XLM state read. The last successful recorded branded-site read was ledger 6451531, 26 December 2026 at 10:35:15 UTC; this is not current state. If the official providers are available and reconcile, observe the closed state and exact matching ledger header. If unavailable, no current result is claimed; recorded receipts remain available independently. The recorded closed-round guard observation at ledger 6456389 (26 December 2026, 17:20 UTC) is separate from the seven receipts: one actual, unsigned duplicate-claim simulation returned `Denied::State` (code 3), with observed entries unchanged and no signature, submission or fee. This is not a current live check or a live rejected-vote proof. A separate actual isolated Chrome browser qualified the same one-shot unsigned check with normal cross-origin access at ledger 6458171 (19:48 UTC), no wallet, fee or submission. On the public inspector, **Run live unsigned guard check** is a fixed SBR7Q-only manual check, one attempt per page visit, no auto retry or transaction export. If the provider refuses access or public entries do not reconcile, use recorded evidence. The isolated browser used a real loopback origin; the production origin has not yet been simulated. The inspector also provides per-recipient state-only reconciliation for any compatible native-XLM RoundClose contract. It shows the observed paid bits, branch-specific entitlement, sponsor refund attribution, remaining and amounts eligible under the observed policy; the report includes the exact ledger/header and an integrity digest. Download JSON/CSV or explicitly save up to eight public round snapshots in browser-local storage. Saved snapshots are historical, not current. No automatic refresh, signing, wallet data or receipt provenance is claimed. The default local interface displays the recipient board; the public browser provides exports/register. Use the [organizer policy handoff](https://roundclose.dolepee.com/policy/) to convert a validated Practice manifest into an unsigned, uncommitted intended-policy JSON artifact, then independently choose a retained native-XLM or saved public observation. The comparison checks the exact ordered policy fields and recipient amounts, identifies differences, and withholds linked recipient accounting if mismatched. A matching artifact does not prove advance agreement, who created it, unique contract identity, receipt provenance, inclusion or current state. Recorded reconstructions are retrospective examples, not proof of an advance commitment. The downloaded comparison packet can be independently rederived against the separately obtained compatible observation using the source verifier; the digest alone authenticates neither document. A capable locked spreadsheet and independently checked contract policy can calculate the same outcomes; this feature provides portable exact intent and repeatable mismatch explanation, without a measured timing or cost advantage. The policy workspace runs in the static browser build, not the default local HTTP route. A second actual native timeout round (`CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT`) was read once at ledger 6458528, reporting Expired/closed, 0.6 paid, 0.3 returned, zero remaining, and derived refund attribution of 0.2 held plus 0.1 unclaimed clear. Its [recorded state observation](evidence/timeout-operator-state-observation.json) is historical, distinct from the original four receipt exhibit. The retained public-state fixture has no new transaction envelope; it permits offline replay of the exact policy, state and header. Open either recorded approval (ledger 6450534) or timeout snapshot (ledger 6458528) to compare actual historical recipient accounting and download its report without a provider request. These records cannot be saved to the local register as current observations. Separate example-address buttons only set the address; the operator chooses when to read. Open [recipient award notices](https://roundclose.dolepee.com/award/) for nine exact historical shareable notices at three retained native observations. Each identifies only the fixed recipient, conditional branch entitlement, paid/eligible/refund attribution at the stated ledger, and receipt links only where independently replayable. For example, [recipient 3 before close](https://roundclose.dolepee.com/award/CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6440875/3/) had 0.1 test XLM observed eligible; the [later recorded close](https://roundclose.dolepee.com/award/CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6450534/3/) shows zero eligible and 0.1 attributed to the sponsor refund, not recipient payment. These fixed historical notices need no JavaScript or provider access. On any compatible manually observed native round, select a recipient in the state board and download an individual state-only JSON notice without other recipient addresses. This export cannot assert individual receipt proof, current eligibility or payment authority, and has no persistent public URL unless it is a pinned historical example. Public Testnet addresses are not private identities. Verify a pinned notice offline with `node app/recipient-award-build.cjs --verify notice.json`; a generic notice only checks consistency against its source report using `node app/recipient-award-build.cjs --verify-state notice.json state.json`.
+Reviewer A relayed a 0.1 test XLM refund to the fixed sponsor at ledger 6450523 (application order 23; actual fee 0.0007994 test XLM).
 
-## Reproduce without a wallet or funds
+The retained public Gateway and Horizon evidence, replayed with the pinned verifier, confirms the recorded post-state at ledger 6450534 is closed, 0.8 paid, 0.1 returned, zero remaining and zero native balance.  The role accounts were operator-controlled, not independent human reviewers.
 
-Use Node.js 24 (minimum 22.12.0) and npm. No environment file, API key, wallet, faucet or account is needed for the default product.
+The Evidence page presents these same seven official Horizon receipt links. The pinned public RPC receipt bytes and index are in evidence/sbr7q.
 
-    git clone https://github.com/dolepee/roundclose.git
-    cd roundclose
-    node -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<12)) { console.error('Node >=22.12.0 required'); process.exit(1) }" && npm ci --ignore-scripts
-    npm test
-    npm start
+The local verifier recomputes canonical transaction hashes, signatures, result commitments, native asset transfer events, immutable policy and committed state; the retained four-key state snapshot rechecks the final canonical header, closed state and native balance.
 
-Open the printed loopback URL. The local practice form's funding button locks the last validated plan and ignores unsaved edits. Validate first. The public browser-local workspace prevents funding unvalidated changes. Both are simulations.
+No live network read is claimed by the recorded evidence. No private owner approvals or custody artifacts are included.
 
-### Compare two settlement reports offline
+![RoundClose recorded Stellar Testnet lifecycle: 0.6 clear paid, 0.2 held paid, 0.1 returned, zero remaining](docs/roundclose-overview.svg)
 
-From a fresh source directory with dependencies installed, run the static build once.
+## Why use one pool?
 
-```sh
-npm run build:pages
-```
+A small grant committee can coordinate separate escrows for early payments, or reproduce this policy across several systems. RoundClose puts the rules in one Soroban contract. The sponsor funds it once via the native XLM Stellar Asset Contract (SAC). The policy fixes the recipients, amounts, cap, three reviewer accounts, disputed award, rejection allocations and deadlines. It needs no bridge, custom token, external oracle, trusted relay service or custodial backend.
 
-Open `cloudflare-dist/compare/index.html` directly in your browser. Keep the rest of `cloudflare-dist` alongside it. The recorded example opens without a server. Choose **Compare my two reports** to load two state-only JSON exports, earlier ledger first. The files stay in your tab.
+The sponsor cannot change destinations or release amounts after funding. Clear claims are independent of the vote. Two of three designated reviewer accounts must agree. Approval enables a separate claim to the held recipient. Rejection enables only the precomputed bonus claims to eligible clear recipients. The contract splits the held amount in proportion to their original awards, applying the cap and distributing the leftover stroops by largest remainder. Original row order breaks ties.
 
-If the static build already exists, open the file above. The build refuses to overwrite it. `npm start` runs a separate app that does not serve `/compare/`.
+Stellar ledger sequence determines the deadlines. Votes are allowed through the decision cutoff and claims through the claim cutoff. On a funded, open round anyone able to submit a valid fee-paying transaction can relay eligible claims to the fixed recipients or call the following functions when permitted.
 
-### Reconcile the recorded settlement
+- **After the decision cutoff**, `expire_dispute` requires a pending decision. It returns the held amount to the predetermined sponsor. Clear claims remain open through the claim cutoff.
+- **After the claim cutoff**, `close` returns the committed pool minus payments and prior refunds to the fixed sponsor. It also closes a still-pending dispute. Extra deposits are excluded.
 
-On Evidence, choose **See payments and award notices**. The closed round shows each recipient’s payment or unclaimed amount, the matching notice and the relevant transaction. Recipient 3 received zero. The close receipt records the sponsor’s pool refund. The final state explains which award remained unclaimed.
-
-**Portable settlement report:** from Evidence, download the [JSON](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.json) or [CSV](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.csv) for all three SBR7Q recipients. The report separates entitlement, paid, held eligibility, rejection bonus (zero in this approved round), unclaimed attribution to the sponsor refund, and remaining; each row links to the exact receipt where applicable. The JSON digest identifies the packet but is not a signature. Verify it by re-deriving the packet from the pinned evidence:
-
-    npm run verify:packet -- --verify path/to/sbr7q-reconciliation.json
-
-**One-command optional fresh check** (requires official provider access):
-
-    npm run verify:sbr7q
-
-It replays the pinned recorded receipts and compares seven exact Horizon transaction records (hash, success, ledger, fee, timestamp, source, operation count, envelope and result XDR text digests), then compares a fresh Gateway state whose header is cross-checked with Horizon. Returns MATCH, MISMATCH or UNAVAILABLE; non-MATCH exits nonzero. No retry, signing, wallet or chain write. Historical event/native transfer verification comes from the pinned XDR replay, not from fresh Horizon metadata. The state read is not a cryptographic ledger-entry inclusion proof. Testnet history and provider availability may change; the offline packet remains distinct. A single independent bounded live run on 26 December 2026, 13:58:58–13:59:00 UTC returned seven of seven Horizon receipt matches and state MATCH at ledger 6453975, header `bfe137e4983d693fe221f7002caf8e65bd1d8315a65f3562674783779fc3ffa0`, zero native balance and zero surplus. It used SDK 17.5.0 and native fetch with an existing historical dependency installation (Axios 1.20.0, not the active lockfile's 1.22.0). The exact current lockfile-version installation was separately used for offline tests (SDK 17.5.0, Axios 1.22.0, semver 7.8.6). The live observation is not a promise of future results or a clean-lock live replay.
-
-Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle. The earlier release recorded **90 Node tests, 15 static/browser checks and 19 HTTP walkthrough checks**. The standard test suite now includes the settlement comparison and the matched payout examples. For a fresh static build, run `npm run build:pages` once. Run `npm run test:pages` against that build. See [release verification and alternate runtimes](HISTORY-IMPORT.md#product-qualification-and-alternate-runtimes).
+A person or service must submit each call. Nothing runs automatically at a deadline. People decide disputes. This workflow does not assess reviewer fairness or token issuer risk.
 
 ## Who controls the held award?
 
@@ -133,9 +115,109 @@ The original Rust contract and native harness are in `baseline/`. The SHA256 of 
 
 The exact retained Testnet WASM (SHA256 `23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2`) passed all five unchanged native Soroban tests in an isolated local ledger. The two separate fresh locked Rust builds (1.96.0 and 1.96.1) also passed five tests each; four pure Rust math tests passed. But the fresh WASM hashes **do not match** the recorded deployed code. A bounded exact-compiler path-remapped retry matched the byte count but not the hash or function/code/data bytes; no further rebuild was attempted. The reason is not established; the tested behavior does not prove general equivalence. [Exact reproduction details and commands](CONTRACT-REPRODUCTION.md).
 
+## Check a settlement
+
+### Read recorded or current state
+
+The inspector opens with SBR7Q at ledger **6,450,534** on 26 December 2026 at **09:12:10 UTC**. Archived Gateway state and its matching Horizon header establish the recorded observation. The separate branded-site read at ledger **6,451,531**, 26 December 2026 at **10:35:15 UTC**, is also historical.
+
+Choose **Approval** or **Timeout** to select the corresponding address and open its dated recipient accounting without a provider request. The recorded reports are available for download. These examples cannot be saved to the local register as current observations. A different address clears the example.
+
+Only **Read round state** requests a new state observation. It uses the selected contract, requires matching Gateway accounting and Horizon ledger header, and displays the result separately. A stale, unavailable or inconsistent response leaves no current result. Matching historical evidence stays accessible. A different contract never inherits SBR7Q’s amounts.
+
+The inspector provides per-recipient state-only reconciliation for any compatible native-XLM RoundClose contract. It shows the observed paid bits, branch-specific entitlement, sponsor refund attribution, remaining and amounts eligible under the observed policy; the report includes the exact ledger/header and an integrity digest.
+
+Download JSON/CSV or explicitly save up to eight public round snapshots in browser-local storage. Saved snapshots are historical, not current. No automatic refresh, signing, wallet data or receipt provenance is claimed. The default local interface displays the recipient board; the public browser provides exports/register.
+
+A second actual native timeout round (`CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT`) was read once at ledger 6458528, reporting Expired/closed, 0.6 paid, 0.3 returned, zero remaining, and derived refund attribution of 0.2 held plus 0.1 unclaimed clear.
+
+Its [recorded state observation](evidence/timeout-operator-state-observation.json) is historical, distinct from the original four receipt exhibit. The retained public-state fixture has no new transaction envelope; it permits offline replay of the exact policy, state and header.
+
+### Follow one recipient
+
+Open [recipient award notices](https://roundclose.dolepee.com/award/) for nine exact historical shareable notices at three retained native observations. Each identifies only the fixed recipient, conditional branch entitlement, paid/eligible/refund attribution at the stated ledger, and receipt links only where independently replayable.
+
+For example, [recipient 3 before close](https://roundclose.dolepee.com/award/CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6440875/3/) had 0.1 test XLM observed eligible; the [later recorded close](https://roundclose.dolepee.com/award/CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6450534/3/) shows zero eligible and 0.1 attributed to the sponsor refund, not recipient payment. These fixed historical notices need no JavaScript or provider access.
+
+On any compatible manually observed native round, select a recipient in the state board and download an individual state-only JSON notice without other recipient addresses. This export cannot assert individual receipt proof, current eligibility or payment authority, and has no persistent public URL unless it is a pinned historical example. Public Testnet addresses are not private identities.
+
+Verify a pinned notice offline with `node app/recipient-award-build.cjs --verify notice.json`; a generic notice only checks consistency against its source report using `node app/recipient-award-build.cjs --verify-state notice.json state.json`.
+
+### Reconcile the recorded settlement
+
+On Evidence, choose **See payments and award notices**. The closed round shows each recipient’s payment or unclaimed amount, the matching notice and the relevant transaction. Recipient 3 received zero. The close receipt records the sponsor’s pool refund. The final state explains which award remained unclaimed.
+
+**Portable settlement report:** from Evidence, download the [JSON](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.json) or [CSV](https://roundclose.dolepee.com/reports/sbr7q-reconciliation.csv) for all three SBR7Q recipients. The report separates entitlement, paid, held eligibility, rejection bonus (zero in this approved round), unclaimed attribution to the sponsor refund, and remaining; each row links to the exact receipt where applicable. The JSON digest identifies the packet but is not a signature. Verify it by re-deriving the packet from the pinned evidence:
+
+    npm run verify:packet -- --verify path/to/sbr7q-reconciliation.json
+
+### Check the intended policy
+
+Use the [organizer policy handoff](https://roundclose.dolepee.com/policy/) to convert a validated Practice manifest into an unsigned, uncommitted intended-policy JSON artifact, then independently choose a retained native-XLM or saved public observation. The comparison checks the exact ordered policy fields and recipient amounts, identifies differences, and withholds linked recipient accounting if mismatched.
+
+A matching artifact does not prove advance agreement, who created it, unique contract identity, receipt provenance, inclusion or current state. Recorded reconstructions are retrospective examples, not proof of an advance commitment.
+
+The downloaded comparison packet can be independently rederived against the separately obtained compatible observation using the source verifier; the digest alone authenticates neither document.
+
+A capable locked spreadsheet and independently checked contract policy can calculate the same outcomes; this feature provides portable exact intent and repeatable mismatch explanation, without a measured timing or cost advantage. The policy workspace runs in the static browser build, not the default local HTTP route.
+
+## Reproduce without a wallet or funds
+
+Use Node.js 24 (minimum 22.12.0) and npm. No environment file, API key, wallet, faucet or account is needed for the default product.
+
+    git clone https://github.com/dolepee/roundclose.git
+    cd roundclose
+    node -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<12)) { console.error('Node >=22.12.0 required'); process.exit(1) }" && npm ci --ignore-scripts
+    npm test
+    npm start
+
+Open the printed loopback URL. The local practice form's funding button locks the last validated plan and ignores unsaved edits. Validate first. The public browser-local workspace prevents funding unvalidated changes. Both are simulations.
+
+### Compare two settlement reports offline
+
+From a fresh source directory with dependencies installed, run the static build once.
+
+```sh
+npm run build:pages
+```
+
+Open `cloudflare-dist/compare/index.html` directly in your browser. Keep the rest of `cloudflare-dist` alongside it. The recorded example opens without a server. Choose **Compare my two reports** to load two state-only JSON exports, earlier ledger first. The files stay in your tab.
+
+If the static build already exists, open the file above. The build refuses to overwrite it. `npm start` runs a separate app that does not serve `/compare/`.
+
+## Verification details and historical checks
+
+### Test coverage
+
+Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle. The earlier release recorded **90 Node tests, 15 static/browser checks and 19 HTTP walkthrough checks**. The standard test suite now includes the settlement comparison and the matched payout examples.
+
+For a fresh static build, run `npm run build:pages` once. Run `npm run test:pages` against that build. See [release verification and alternate runtimes](HISTORY-IMPORT.md#product-qualification-and-alternate-runtimes).
+
+### Recorded closed-round refusal
+
+The recorded closed-round guard observation at ledger 6456389 (26 December 2026, 17:20 UTC) is separate from the seven receipts: one actual, unsigned duplicate-claim simulation returned `Denied::State` (code 3), with observed entries unchanged and no signature, submission or fee. This is not a current live check or a live rejected-vote proof.
+
+A separate actual isolated Chrome browser qualified the same one-shot unsigned check with normal cross-origin access at ledger 6458171 (19:48 UTC), no wallet, fee or submission.
+
+On the public inspector, **Run live unsigned guard check** is a fixed SBR7Q-only manual check, one attempt per page visit, no auto retry or transaction export. If the provider refuses access or public entries do not reconcile, use recorded evidence.
+
+The isolated browser used a real loopback origin; the production origin has not yet been simulated.
+
+### Optional provider check
+
+**One-command optional fresh check** (requires official provider access):
+
+    npm run verify:sbr7q
+
+It replays the pinned recorded receipts and compares seven exact Horizon transaction records (hash, success, ledger, fee, timestamp, source, operation count, envelope and result XDR text digests), then compares a fresh Gateway state whose header is cross-checked with Horizon. Returns MATCH, MISMATCH or UNAVAILABLE; non-MATCH exits nonzero. No retry, signing, wallet or chain write. Historical event/native transfer verification comes from the pinned XDR replay, not from fresh Horizon metadata. The state read is not a cryptographic ledger-entry inclusion proof. Testnet history and provider availability may change; the offline packet remains distinct.
+
+A single independent bounded live run on 26 December 2026, 13:58:58–13:59:00 UTC returned seven of seven Horizon receipt matches and state MATCH at ledger 6453975, header `bfe137e4983d693fe221f7002caf8e65bd1d8315a65f3562674783779fc3ffa0`, zero native balance and zero surplus.
+
+It used SDK 17.5.0 and native fetch with an existing historical dependency installation (Axios 1.20.0, not the active lockfile's 1.22.0). The exact current lockfile-version installation was separately used for offline tests (SDK 17.5.0, Axios 1.22.0, semver 7.8.6). The live observation is not a promise of future results or a clean-lock live replay.
+
 ## What is not claimed
 
-- **Live product boundary:** the public app exposes recorded receipts, practice, a manual native-XLM state inspector and fixed closed-round unsigned refusal check, not generic live wallet signing, funding or dispatch. No fresh judge round is required. The historical runner is not a supported public wallet route.
+- **Live product boundary:** the public app exposes recorded receipts, practice, a manual native-XLM state inspector and fixed closed-round unsigned refusal check, not generic live wallet signing, funding or dispatch. Anyone can practice and inspect a round without creating a live one. The historical runner is not a supported public wallet route.
 - **State boundary:** the inspector reconciles Gateway-reported accounting and cross-checks a canonical Horizon/RPC header; it does not cryptographically prove ledger-entry inclusion. Uncommitted native surplus is displayed separately, never paid/refunded by the round; no rescue function exists. Provider outages or mismatches withhold the result.
 - **Production limits:** the preserved Soroban source emits no dedicated round events (native token transfer events remain available); its coarse Denied errors and constructor-only TTL extension need richer monitoring and lifetime maintenance for production. It is not a production audit or stablecoin/bridge product.
 - **People and market:** no reviewer-fairness result, real-world adoption or measured throughput/cost advantage is claimed. The native-XLM rejection path is verified in offline harness and practice, not in the completed SBR7Q chain run. The separate Dec18 issued-test RCUSD historical companion records rejection and capped redistribution, with explicitly scoped archive and supplemental receipt verification.
@@ -146,3 +228,5 @@ Historical timeout and ordinary funding evidence remain linked from [Evidence](h
 ## Genuine source history and release provenance
 
 Full Orbit judging period: 14–29 December 2026. Original source commit: 18 December; imported genuine development lineage: 18–21 December; reviewed public releases: 24 and 26 December; completed SBR7Q lifecycle: 25–26 December. The reviewed import preserves actual source history with privacy redactions, so reconstructed commit IDs differ. [History details, older receipts and release verification](HISTORY-IMPORT.md).
+
+The solo project used AI-assisted development and separate automated evidence reviews. Only work from the 14–29 December 2026 Full Orbit window is intended for judging.
