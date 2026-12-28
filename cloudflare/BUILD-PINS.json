@@ -63,12 +63,12 @@
     "app/round-recovery.cjs": "5b634aeb1fad033d7f6dfb2a409dfe8e35683a239c9382d9be6fb20528c41957",
     "app/round-start.cjs": "e893a190946473fb3672186ed5378d8a08c5519eface91a12be0597835121cc5",
     "app/round-wallet.cjs": "09025192496116343dacf0bf8ecc6f31394d32f105d0c12d548b5282ca45ee3c",
-    "app/round-rpc.cjs": "e0b50136250caaf54e7e613501ac27d059aa99f00cfdbe7f26c29a4aefe1c776",
+    "app/round-rpc.cjs": "7cb4b28393bd642a1392e30e9941e0287a066c42e6f6b7067ec7f866404a2760",
     "app/round-match.cjs": "a6ba9f0f4db7d95ef28e9ef7bb3ca3b18d496456e6d390313c98800dee9a5383",
     "app/round-statement.cjs": "f3409ef42b4e6c6bed8ffd53ecea647c5502a29142563447faee9196d2a25608",
     "app/round-workflow.cjs": "af718012ab7d5faa90651ff8c9f18f3fccbd4141a7df8153a89b0511a4b5b6cf",
     "app/round-views.cjs": "38f07ad1eca4db64557c7816d1542e16043987df4a0b0a68a98d0c27f7c859aa",
-    "app/round-panel.cjs": "e499edc984ecae43fb1030c7473798f8c49c7cdd24004d846326eace7614d939",
+    "app/round-panel.cjs": "13651fd3b1e34df8b4712c57b6efdd49f84a2325270192855c5f08051d479b68",
     "app/round-host.cjs": "32a28f5c824abc21eff3fd8ba2aa68747c73d2c4f9db374e476b54faf150764d",
     "app/round-3gry-build.cjs": "5595f599aac860c6e1467f9ffd4a20933e3a5a8ffbe9e35c1361a4f5183b3d73",
     "app/round-file-check.cjs": "e2f2e0395220b92ed44fd7b31af71bc558f2b98f528b2a49624f440d4f84161d",
@@ -91,7 +91,7 @@
     "app/recipient-award-build.cjs": "6def627e17eb4e224fa007d653ae79ddb03d954ec6d05b05131739a5b5f28a89"
   },
   "roundFlow": {
-    "sha256": "e228526e9e7240cfe83355783cd7ffcfa736cd83c25e054220b2047aca1932f0",
+    "sha256": "04a3483db0b3753791f6d8194a45e5a9c41eb3ceae6a87a5e8819ca54b03f8e6",
     "modules": {
       "buffer": "c25853fd31addfce188b01061fe85bfe667d5fb6c7a7bbb1c83d0ddfd8627acc",
       "base64-js": "829eadd8a1a441d25be0cb93b00e16a0d0c20fd294db95d8f2ed87e6954b7182",
@@ -113,7 +113,7 @@
       "./round-recovery.cjs": "5b634aeb1fad033d7f6dfb2a409dfe8e35683a239c9382d9be6fb20528c41957",
       "./organizer-round-receipts.cjs": "5a23eaba37a0706ceb9d2834d0d0e38f376992dfe9531068a85d0826f5cc4122",
       "./product-evidence.cjs": "ae4ae74aef5a643814f45b0d5e1a32d6777892b392f76017ac05457ecd950b93",
-      "./round-rpc.cjs": "e0b50136250caaf54e7e613501ac27d059aa99f00cfdbe7f26c29a4aefe1c776",
+      "./round-rpc.cjs": "7cb4b28393bd642a1392e30e9941e0287a066c42e6f6b7067ec7f866404a2760",
       "./round-wallet.cjs": "09025192496116343dacf0bf8ecc6f31394d32f105d0c12d548b5282ca45ee3c",
       "./round-start.cjs": "e893a190946473fb3672186ed5378d8a08c5519eface91a12be0597835121cc5",
       "./role-address-proof.cjs": "c58c5096438e0362daafe588bfc870ef758534d1e9342e6d7c285d634c92b3f0",
@@ -125,12 +125,12 @@
       "./policy-settlement-handoff.cjs": "5a42118e60deb4e272a6123f3fdd1ff41ebb76a08c7318452b24b65b7861ca49",
       "./recipient-award-notice.cjs": "ae250065e75eaf61fd46dd81dc5eae13c0f5beab0f50dbb2030e509f974c10f7",
       "./operator-state-change.cjs": "3e4d355f419f3d4882a66c78d523193f33c6f95830530d466f5836e67e9cd87e",
-      "./round-panel.cjs": "e499edc984ecae43fb1030c7473798f8c49c7cdd24004d846326eace7614d939",
+      "./round-panel.cjs": "13651fd3b1e34df8b4712c57b6efdd49f84a2325270192855c5f08051d479b68",
       "./round-views.cjs": "38f07ad1eca4db64557c7816d1542e16043987df4a0b0a68a98d0c27f7c859aa",
       "@stellar/varial-sdk": "13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c"
     }
   },
   "bundleSha256": "9d8b7b98ba970cd32e116a31e9814b17b76fb38d82d1f39fef425eb1dcd105e9",
-  "staticInventorySha256": "1b7a01da354a9a825b209e2acc945f1ddc06db80ec3fafef588ef5e20a675248",
+  "staticInventorySha256": "6c93ee6d9f7ec9f81b08e7985cf95f41ebec8c9aadd0897f89101f254b9bac9c",
   "actualDirectCorsVerified": false
 }

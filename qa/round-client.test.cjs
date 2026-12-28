@@ -2,7 +2,7 @@
 // Model-only browser boundaries. No actual wallet, RPC, fee or network use.
 const test=require('node:test'),a=require('node:assert/strict');
 const {createHash}=require('node:crypto');
-const {Networks,StrKey}=require('@stellar/stellar-sdk');
+const {Networks,StrKey,xdr}=require('@stellar/stellar-sdk');
 const {NATIVE}=require('../app/organizer-policy-artifact.cjs');
 const {buildCustomDraft,exportPracticeManifest}=require('../app/product-model.cjs');
 const Start=require('../app/round-start.cjs');
@@ -131,6 +131,43 @@ test('clock checks exact network, sequence, ledger close time and two canonical 
  values[0].result.passphrase='unknown';await a.rejects(clock());a.equal(calls.length,25);
  values[0].result.passphrase=network;calls.length=0;full.metadataXdr='A'.repeat(1500000);
  await a.rejects(clock(),/JSON_LIMIT/);a.equal(calls.length,2);
+});
+
+test('clock accepts reordered unrelated account changes only with the same header, transactions and results',async()=>{
+ const point=header.checkpoint.result.ledgers[0],L=point.sequence;
+ const latest={id:point.hash,sequence:L,protocolVersion:30,closeTime:point.ledgerCloseTime,
+  headerXdr:header.horizon.header_xdr,metadataXdr:point.metadataXdr};
+ const sample=()=>xdr.LedgerCloseMeta.fromXDR(point.metadataXdr,'base64');
+ const clock=async()=>{
+  const items=[{jsonrpc:'2.0',id:1,result:{protocolVersion:30,passphrase:network}},
+   {jsonrpc:'2.0',id:2,result:latest},{...header.checkpoint,id:3},header.horizon];
+  const result=await createTransport({observation:obs,now:()=>header.clock,monotonic:()=>0,
+   request:async()=>J(items.shift())}).clock(()=>{});
+  a.equal(items.length,0);return result;
+ };
+ const baseline=await clock(),m=sample();
+ const changes=m.v2.txProcessing.flatMap(t=>t.txApplyProcessing.v4?.operations||[]).map(o=>o.changes)
+  .find(rows=>rows.length===4&&rows[0].state?.data.account&&rows[1].updated?.data.account&&
+   rows[2].state?.data.account&&rows[3].updated?.data.account);
+ const accounts=changes.map(c=>(c.state||c.updated).data.account.accountId.toXDR('base64'));
+ a.equal(accounts[0],accounts[1]);a.equal(accounts[2],accounts[3]);a.notEqual(accounts[0],accounts[2]);
+ // Preserve the state/update pairs and all transaction application order.
+ changes.push(...changes.splice(0,2));
+ latest.metadataXdr=m.toXDR('base64');a.notEqual(latest.metadataXdr,point.metadataXdr);
+ a.deepEqual(await clock(),baseline);
+ for(const mutate of [
+  v=>v.ledgerHeader.header.ledgerSeq++,
+  v=>v.ledgerHeader.hash.value[0]^=1,
+  v=>v.txSet.v1TxSet.previousLedgerHash.value[0]^=1,
+  v=>v.txProcessing[0].result.transactionHash.value[0]^=1,
+  v=>v.txProcessing.reverse(),
+  v=>v.txProcessing.pop()
+ ]){
+  const replaced=sample();mutate(replaced.v2);latest.metadataXdr=replaced.toXDR('base64');
+  a.notEqual(latest.metadataXdr,point.metadataXdr);
+  await a.rejects(clock(),/CLOCK_MISMATCH/);
+ }
+ latest.metadataXdr=point.metadataXdr+'\n';await a.rejects(clock(),/CLOCK_MISMATCH/);
 });
 test('a failed first call or expired aggregate request never leads to fallback, polling or settlement',async()=>{
  for(const flavor of ['refused','timeout','duplicate','id']){

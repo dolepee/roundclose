@@ -2,6 +2,7 @@
 // One Testnet provider and the matching point header. No automatic retries,
 // polling, alternate hosts, credentials, account logging or storage.
 const {strictJson}=require('./public-native-round-readonly.cjs');
+const {xdr}=require('@stellar/stellar-sdk');
 const RPC='https://soroban-testnet.stellar.org/';
 const HORIZON='https://horizon-testnet.stellar.org/ledgers/';
 const F=Object.freeze;
@@ -14,6 +15,27 @@ function response(raw,id,cap){
  must(x&&Object.keys(x).length===3&&x.id===id&&x.jsonrpc==='2.0'&&
   x.result&&Object.getPrototypeOf(x.result)===Object.prototype,'RPC_ENVELOPE');
  return x.result;
+}
+// The clock consumes the ledger header. Two nodes can serialize operation
+// changes in a different order. Require both canonical close records to
+// embed that same verified header and agree on the transaction set, ordered
+// results and upgrades. No balances or payments are inferred from these data.
+function sameClockLedger(latest,point){
+ // inspectClock already checked the point metadata and header against Horizon.
+ if(latest===point.metadataXdr)return true;
+ try{
+  function unpack(raw){
+   const m=xdr.LedgerCloseMeta.fromXDR(raw,'base64');
+   must(m.type==='v2'&&m.toXDR('base64')===raw&&
+    m.v2.ledgerHeader.toXDR('base64')===point.headerXdr,'CLOCK_MISMATCH');
+   return m.v2;
+  }
+  const left=unpack(latest),right=unpack(point.metadataXdr);
+  const same=(a,b)=>a.toXDR('base64')===b.toXDR('base64');
+  const ordered=(a,b,key)=>a.length===b.length&&a.every((v,i)=>same(v[key],b[i][key]));
+  return same(left.txSet,right.txSet)&&ordered(left.txProcessing,right.txProcessing,'result')&&
+   ordered(left.upgradesProcessing,right.upgradesProcessing,'upgrade');
+ }catch{return false}
 }
 function createTransport({request,observation,now,monotonic,statements}){
  must([request,now,monotonic].every(f=>typeof f==='function')&&observation,'TRANSPORT');
@@ -58,7 +80,7 @@ function createTransport({request,observation,now,monotonic,statements}){
   // Both encodings below have already been decoded and tied to the same
   // hash by inspectClock (bare header and history entry respectively).
   must(x.ledger===r.sequence&&x.hash===r.id&&String(x.closedAtMs/1000)===r.closeTime&&
-   (r.headerXdr===header||r.headerXdr===point.headerXdr)&&r.metadataXdr===point.metadataXdr,'CLOCK_MISMATCH');
+   (r.headerXdr===header||r.headerXdr===point.headerXdr)&&sameClockLedger(r.metadataXdr,point),'CLOCK_MISMATCH');
   q.left();
   return x;
  }

@@ -29,7 +29,7 @@ const hints=Object.freeze({
  BALANCE_WRITE:'The receipt and contract balance did not match. Check the round in Inspect before continuing.',
  INSTANCE_WRITE:'The latest contract write did not match the last receipt. Ask for a newer round file.',
  DIFFERENT_LEDGERS:'Stellar advanced during the check. No matching observation was available.',
- CLOCK_MISMATCH:'The latest ledger and its recorded header disagree. No deadlines have changed.',
+ CLOCK_MISMATCH:'The Testnet clock records did not agree. No deadlines have changed.',
  LATEST_LEDGER:'The latest Testnet ledger could not be verified. Keep your existing plan.',
  LIFETIMES:'The code and instance must both remain available through the claim cutoff plus 120,960 ledgers. Stop before funding.',
  CHECKPOINT_LEDGER:'The header and ledger snapshot did not agree. No action was approved.',
