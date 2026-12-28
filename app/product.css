@@ -626,3 +626,16 @@ button:disabled{opacity:1;color:#626c62;background:#efeee6;border-color:#d5d8c9}
 .role-proof .button{min-height:44px;white-space:normal}
 .role-proof-message{max-width:100%;padding:.85rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:.6rem;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:.9rem;line-height:1.55}
 .role-proof :is(summary,button,[tabindex]):focus-visible{outline:3px solid #875c1a;outline-offset:3px}
+
+/* Ordinary practice workflow: context and action results stay with the role. */
+.practice-readiness,.review-context{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:10px;background:#f8f7ef;overflow-wrap:anywhere}
+.practice-readiness h3,.review-context h3{font-size:1.05rem;line-height:1.35;margin-bottom:8px;color:var(--ink)}
+.practice-readiness p,.practice-readiness li,.review-context p,.review-context dd{font-size:.91rem;line-height:1.5}
+.practice-readiness ul,.review-context ul{margin:.45rem 0;padding-inline-start:1.25rem}
+.practice-readiness li+li,.review-context li+li{margin-top:.4rem}
+.review-context p+p,.review-context dl,.review-context dl+ p{margin-top:.65rem}
+.review-context dl>div+div{margin-top:.5rem}
+.review-context dt{font-size:.88rem;font-weight:700}
+.archive-tool-links{display:flex;flex-wrap:wrap;gap:0 22px}
+.practice-step .feedback{margin:0 0 10px;overflow-wrap:anywhere}
+.practice-step .feedback:focus{outline:3px solid var(--focus);outline-offset:3px}

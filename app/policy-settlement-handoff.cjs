@@ -10,7 +10,8 @@ const J = JSON.stringify;
 const LIMIT = 262144;
 const pinned = Object.freeze({
   approved: '6adf809c27f7034400bc2f76e4346eaef29edad8ac33b6c5e7da0e2bde4e67ba',
-  timeout: 'ae01c5de174ca349da8da22070a109f62a79ca619b0a478b97137679c7341382'
+  timeout: 'ae01c5de174ca349da8da22070a109f62a79ca619b0a478b97137679c7341382',
+  '3gry': 'dbed9cdbe932a6d68e1dfa18591cbc667f2053e9fb90c61326f26478d6cd8a21'
 });
 const limits = Object.freeze({
   ownershipVerified:false, liveStateVerified:false, receiptProvenanceVerified:false,
@@ -64,7 +65,8 @@ function pick(recorded, storage, key, readReport) {
   if (Object.hasOwn(pinned,key)) {
     const v = recorded[key];
     requireTrue(v && v.reconciliation.reportSha256 === pinned[key], 'RECORDED_INPUT_CHANGED');
-    return {view:v,source:'retained-provider-observation',recorded:true};
+    // 3GRY publishes its recipient JSON under reports/3gry, not /award/<round>/... .
+    return {view:v,source:'retained-provider-observation',recorded:key!=='3gry'};
   }
   requireTrue(/^saved:C[A-Z2-7]{55}$/.test(key) && storage, 'CHOOSE_OBSERVATION');
   let local;

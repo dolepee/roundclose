@@ -1,5 +1,5 @@
 'use strict';
-// Recheck the README against retained data only. No client, signer or transport.
+// Recheck the detailed guide against retained data only. No client, signer or transport.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -24,7 +24,9 @@ const policy = {...p, baseline:p.baseline.map(String), recipient_cap:String(p.re
 const plan = branches(policy);
 const bonuses = plan.rows.map(r => BigInt(r.rejectionBonus));
 const pool = BigInt(plan.pool);
-const prose = read('README.md').toString().split('## Who controls the held award?\n')[1].split('\n## Contract and native action code')[0];
+const guide = read('DETAILS.md').toString();
+const fees = guide.split('## Recorded network fees\n')[1].split('\n## What is not claimed')[0];
+const prose = guide.split('## Who controls the held award?\n')[1].split('\n## Contract and native action code')[0];
 const sections = prose.split('\n### ');
 const [, native, local, comparison, issued] = sections;
 
@@ -70,13 +72,16 @@ test('Recorded totals use actual charged fees and source authorizations after fu
     if (vote) assert.deepEqual(op.func.invokeContract.args.map(S.scValToNative), [row.actor]);
   }
   assert.deepEqual([receipts.length,after.length,sum(charges),sum(charges.slice(2))], [7,5,656879n,31934n]);
-  for (const cost of [sum(charges),sum(charges.slice(2))]) {
-    assert.ok(native.includes(cost.toLocaleString('en-US') + ' stroops (' + amount(cost) + ' XLM)'));
-  }
+  const feeRow=fees.split('\n').find(line=>line.startsWith('| [SBR7Q'));
+  const feeCells=feeRow.split('|').map(x=>x.trim().replace(/\*\*/g,''));
+  assert.deepEqual(feeCells.slice(2,7), [
+    amount(9000000n), amount(BigInt(charges[0])), amount(BigInt(charges[1])),
+    amount(sum(charges.slice(2))), amount(sum(charges))
+  ]);
   assert.match(native, /operator-controlled reviewer accounts/);
-  assert.match(native, /five transactions after funding required \*\*zero sponsor or recipient contract approval signatures/);
-  assert.match(native, /Reviewers still signed and paid fees/);
-  assert.match(native, /exclude original WASM upload and role provisioning/);
+  assert.match(native, /neither the sponsor nor recipients supplied a further transaction signature for those operations/);
+  assert.match(native, /reviewer accounts were the transaction signers and fee payers/);
+  assert.match(fees, /exclude original WASM upload and provisioning of role accounts/);
 });
 
 const cases = [
@@ -197,7 +202,7 @@ test('Compare strong alternatives with their control trade-offs and no invented 
   assert.match(comparison, /Independent milestones.*release signer and dispute resolver.*custom workflow could match/);
   assert.match(comparison, /individual payments pending checks/);
   assert.match(comparison, /reallocation rule at funding, including where excess goes when a cap binds/);
-  assert.match(comparison, /no buyer demand, cost or speed advantage\. No competitor fees, latency or throughput were measured/);
+  assert.match(comparison, /do not establish buyer demand, cost or speed advantage\. No competitor fees, latency or throughput were measured/);
   assert.doesNotMatch(comparison, /\b(faster|cheaper|impossible|outperforms|guaranteed|unmatched)\b|\d+\s*(stroops|XLM|ms|seconds)/i);
 });
 

@@ -25,8 +25,9 @@ function staticPage(shell,records,guardArchive){
     <h2 id="manual-title">Check a public contract</h2>
     <p>Enter an address or open a dated example offline. Choose <strong>Read round state</strong> to check the address with Gateway and Horizon.</p>
     <div class="example-picker" role="group" aria-label="Choose a recorded example" hidden>
-     <button type="button" id="recorded-approved" aria-label="View recorded approval snapshot" aria-pressed="true">Approval</button>
-     <button type="button" id="recorded-timeout" aria-label="View recorded timeout snapshot" aria-pressed="false">Timeout</button>
+     <button type="button" id="recorded-approved" aria-label="View recorded approval snapshot (SBR7Q)" aria-pressed="true">SBR7Q approval</button>
+     <button type="button" id="recorded-3gry" aria-label="View 3GRY recorded approval snapshot" aria-pressed="false">3GRY approval</button>
+     <button type="button" id="recorded-timeout" aria-label="View recorded timeout snapshot (ITOT)" aria-pressed="false">ITOT timeout</button>
     </div>
     <form class="draft-form" id="native-read-form" autocomplete="off">
      <label for="round">Public Testnet contract address</label>
@@ -54,7 +55,7 @@ function staticPage(shell,records,guardArchive){
    <div id="operator-register"></div><div id="operator-saved-board"></div>
   </details>
   <div id="guard-slot"><details id="guard-history" class="inspection-detail">
-   <summary>Closed-round check for the recorded approval example</summary>
+   <summary>Closed-round check for SBR7Q only</summary>
    ${guardArchive}<div id="closed-guard-live"></div>
   </details></div>`);
 }

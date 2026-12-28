@@ -298,7 +298,28 @@ if(current==='/workspace'){
   if(!m.state.funded&&(dirty||editor?.importing()||!draftMatches()))return null;
   return JSON.stringify(model.exportPracticeManifest(m),null,2)+'\n';
  }
- function render(focus=false){
+ // Preserve the invoking role and the action's visual position when rebuilding
+ // the practice UI. Other draft/loading/reset feedback remains at the top.
+ function actionOrigin(form){
+  const section=form.closest('.practice-step'),act=form.elements.namedItem('action')?.value;
+  if(!section||!['claim-base','claim-tranche','approve','reject','decision-passed','expire','claim-passed','close','fund'].includes(act))return null;
+  const anchor=form.closest('.award-row,.review-row')||form;
+  return {section:section.id,act,index:form.elements.namedItem('index')?.value||'',top:Math.max(0,anchor.getBoundingClientRect().top)};
+ }
+ function placeActionFeedback(target,origin){
+  if(!origin)return false;
+  const section=document.getElementById(origin.section);
+  if(!section)return false;
+  const matching=[...section.querySelectorAll('form.inline-action')].find(f=>f.elements.namedItem('action')?.value===origin.act&&(f.elements.namedItem('index')?.value||'')===origin.index);
+  const anchor=matching?.closest('.award-row,.review-row,.right-actions,.stack-actions')||matching;
+  if(anchor)anchor.before(target);else section.prepend(target);
+  target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  const top=Math.max(12,Math.min(origin.top,window.innerHeight-target.offsetHeight-12));
+  window.scrollBy(0,target.getBoundingClientRect().top-top);
+  return true;
+ }
+ function render(focus=false,origin=null){
   if(roundReview){roundReview.destroy();roundReview=null}
   dirty=false;
   editor=null;
@@ -324,14 +345,14 @@ if(current==='/workspace'){
   roundReview=RC_REQUIRE('./organizer-round-view.cjs').mount(document,main,reviewDraft);
   if(focus){
    const target=q('.feedback[role="status"],.feedback[role="alert"]');
-   if(target){target.tabIndex=-1;target.focus();}
+   if(target&&!placeActionFeedback(target,origin)){target.tabIndex=-1;target.focus();}
   }
  }
  function submit(e){
   const form=e.target;
   if(!(form instanceof HTMLFormElement)||form.getAttribute('action')!=='/workspace')return;
   e.preventDefault();
-  const act=new FormData(form).get('action');
+  const act=new FormData(form).get('action'),origin=actionOrigin(form);
   const indexed=['approve','reject','claim-base','claim-tranche'].includes(act);
   try{
    const keys=act==='plan-custom'?planKeys:act==='import-manifest'?['csrf','action','manifest']:indexed?['csrf','action','index']:['csrf','action'];
@@ -377,7 +398,7 @@ if(current==='/workspace'){
    notice=message;
    failure=true;
   }
-  render(true);
+  render(true,origin);
  }
  document.addEventListener('submit',submit);
  render();

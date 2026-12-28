@@ -1,0 +1,284 @@
+'use strict';
+const {review,proposeDates,salt}=require('./round-start.cjs');
+const {view}=require('./round-views.cjs');
+const hints=Object.freeze({
+ FILE:'Choose a complete JSON file within the size limit.',
+ PLAN_FILE:'Choose a validated Workspace plan and select both fee payers.',
+ CHANGED:'The selection changed. Review the current file again.',
+ CLAIM_MODES:'Choose who will pay each claim fee.',
+ CONFIRM:'Check the terms above and tick the confirmation before continuing.',
+ ROUND:'Confirm the full matching contract address from a separate record.',
+ POLICY:'Confirm the full policy digest from your independently reviewed plan. A planned address cannot establish these terms.',
+ EMPTY:'No matching saved round was found. Open your latest round file instead.',
+ WALLET_CANCELLED:'The wallet did not complete the request. No new request will open automatically.',
+ WALLET_ACCOUNT:'Select the exact fee payer in Varial. Check the full public address.',
+ WALLET_NETWORK:'Switch Varial to Stellar Testnet and check the account again.',
+ WALLET_PERMISSION:'The site no longer has permission to read this address. Check Varial access again.',
+ PROVIDER_CHANGED:'Varial changed while you were reviewing. Check the account again.',
+ VARIAL:'Varial was unavailable. You can still review files in this browser.',
+ STALE_LEDGER:'The ledger check is too old or moved backwards. Check the balance again before acting.',
+ STALE_OBSERVATION:'The ledger response was too old. No fresh state could be confirmed.',
+ EXPECTED_ENTRY_COUNT:'The ledger entries differ from the selected step. Confirm that all seven accounts exist on Testnet and use the latest round file.',
+ MISSING_KEY:'The account or contract data was incomplete. Check the public roster and last successful transaction.',
+ BATCH:'Testnet returned incomplete account or contract data. Check that all seven public addresses exist on Testnet.',
+ SPONSOR_PRINCIPAL:'The sponsor cannot cover the full pool after the account reserve and liabilities.',
+ ACTOR_THRESHOLD:'A planned fee payer cannot approve alone under the account thresholds. This path requires one signing key per action.',
+ RECIPIENT_CAPACITY:'A recipient lacks room for a possible capped award. Review the plan before funding.',
+ DESTINATION_CAPACITY:'The recipient cannot receive the full amount at this ledger.',
+ INSTANCE_POLICY_OR_STATE:'The contract state differs from the planned sequence. Check the latest receipt file and use Inspect for other outcomes.',
+ BALANCE_WRITE:'The receipt and contract balance did not match. Check the round in Inspect before continuing.',
+ INSTANCE_WRITE:'The latest contract write did not match the last receipt. Ask for a newer round file.',
+ DIFFERENT_LEDGERS:'Stellar advanced during the check. No matching observation was available.',
+ CLOCK_MISMATCH:'The latest ledger and its recorded header disagree. No deadlines have changed.',
+ LATEST_LEDGER:'The latest Testnet ledger could not be verified. Keep your existing plan.',
+ LIFETIMES:'The code and instance must both remain available through the claim cutoff plus 120,960 ledgers. Stop before funding.',
+ CHECKPOINT_LEDGER:'The header and ledger snapshot did not agree. No action was approved.',
+ SEQUENCE_CHANGED:'The fee payer account changed after the review. Check the original transaction before continuing.',
+ STATE_CHANGED:'The observed balance, sequence or terms changed. This review is closed.',
+ PUBLIC_READ_UNAVAILABLE:'The Testnet response could not be confirmed. The app made no automatic retry.',
+ PUBLIC_RESPONSE:'The public Testnet service did not return a usable response.',
+ REQUEST_WINDOW:'The public check took too long. No automatic retry was made.',
+ SIGNER:'The signer did not match this fee payer. Nothing was sent.',
+ SIGNATURE:'The signed transaction did not match your review. Nothing was sent.',
+ STORAGE_LOCK:'This browser cannot confirm exclusive access to your saved record. Keep the round file.',
+ OTHER_TAB:'This round is in use in another tab. Reopen the latest record when it is free.',
+ CONFIRM_FEE:'Confirm the exact address, amount, hash and fee before opening Varial.',
+ CLOCK:'The review timer changed or expired. Start a new check.',
+ QUOTE_EXPIRED:'The safety window ended. This review is closed.',
+ STALE_REVIEW:'This review changed. Only the selected original can be checked.',
+ PLAN_AHEAD:'The plan starts after the observed ledger. Check the dates before creating the round.',
+ WAIT_FOR_CLAIM_END:'Wait for a verified ledger after the claim cutoff, then recheck the unclaimed balance.',
+ REVIEW_ENDED:'There is too little time to review this action before the cutoff.',
+ CUTOFF:'This step cannot run at the observed ledger. Check the decision and claim deadlines.',
+ LOW_BALANCE:'The fee payer lacks spendable test XLM after reserves, liabilities and the planned payment.',
+ CODE_AND_INSTANCE_LIFETIME:'Both contract code and instance must last through the claim cutoff plus 120,960 ledgers. Funding is blocked.',
+ FEE_LIMIT:'Enter a positive test XLM ceiling with no more than seven decimal places and within the displayed limit.',
+ FEE_CAP:'The current estimate exceeds your ceiling. Nothing was signed.',
+ SIMULATION:'The estimate and ledger did not match. No fee was approved.',
+ RECOVERY_CONFLICT:'This browser has a different or newer record. Reopen it and check the original transaction.',
+ RECOVERY_EXPIRY:'Wait for both the ledger and time limits to pass before checking this unused transaction again.',
+ RECOVERY_STALE:'A saved record changed. Reopen the latest one before continuing.',
+ RECOVERY_STORAGE:'The browser could not confirm a durable save. Keep a copy of your original round file.',
+ RECOVERY_RECEIPT:'The original receipts do not match this round in the required order.',
+ RECOVERY_PACKET:'Choose a complete RoundClose round file. A Workspace plan goes in Start from a plan.',
+ BAD_PLAN:'Use your own validated plan with native test XLM, three recipients, the second held and seven distinct public addresses.'
+});
+const guards=new Set(['clock','access','connect','quote','sign','send','lookup','retire','check-state']);
+const progress={clock:'Checking the Testnet clock…',access:'Checking existing access in Varial…',
+ connect:'Review the public address request in Varial.',quote:'Checking the round, fee payer and unsigned estimate…',
+ sign:'Checking current terms. Review the exact transaction in Varial when it opens.',
+ send:'Checking the original transaction before one send…',lookup:'Checking the original receipt and resulting state…',
+ retire:'Checking expiry, the original fee payer sequence and the award…','check-state':'Checking Testnet state…'};
+const must=(x,k)=>{if(!x)throw Error(k)};
+async function readFile(file,limit){
+ must(file&&file.size>0&&file.size<=limit,'FILE');
+ const bytes=await file.arrayBuffer();must(bytes.byteLength===file.size,'FILE');
+ return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+}
+function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
+ const $=name=>doc.getElementById('rc-'+name);
+ const entry=$('entry'),out=$('stage'),notice=$('message'),app=$('app');
+ let draft=null,proposal=null,received=false,busy=false,cycle=0,screen=0,timer=null,shownOnline=false;
+ const notify=(text='',bad=false,focus=false)=>{
+  notice.className=bad?'rc-error':'';
+  notice.textContent=text;
+  if(focus&&text)notice.focus();
+ };
+ const visible=()=>w.top===w&&doc.visibilityState==='visible';
+ const clockStop=()=>{if(timer!==null){w.clearInterval(timer);timer=null}};
+ function show(){
+  clockStop();const id=++screen,v=flow.snapshot();
+  const selected=!!(draft||v.session);
+  entry.hidden=selected;$('jump').hidden=selected;out.hidden=!selected;
+  out.replaceChildren();
+  shownOnline=enabled('clock');
+  if(selected)out.append(view({doc,snapshot:v,draft,proposal,received,online:shownOnline,can:enabled,
+   canSave:typeof w.navigator?.locks?.request==='function',canCreate:typeof w.crypto?.getRandomValues==='function',
+   on:(key,e)=>{if(screen===id)void act(key,e)}}));
+  if(v.quote)timer=w.setInterval(()=>{
+   if(!busy&&flow.checkExpiry()){
+    show();
+    notify(flow.snapshot().session?.pending?'The review ended. Check only the original hash.':hints.QUOTE_EXPIRED,true);
+   }
+  },1000);
+ }
+ function reset(){
+  cycle++;flow.forget();draft=null;proposal=null;received=false;
+  for(const x of ['plan','first','held','file','local-id'])$(x).value='';
+  show();$('plan').focus();
+ }
+ function clearTransient(message){
+  const v=flow.snapshot();
+  if(!busy&&!v.identity&&!v.quote&&!v.signed&&!proposal)return;
+  cycle++;flow.invalidate();proposal=null;
+  if(!busy)show();
+  notify(message,true);
+ }
+ function download(name,raw,html=false){
+  must(typeof raw==='string'&&raw.length>0,'FILE');
+  const url=w.URL.createObjectURL(new w.Blob([raw],{type:(html?'text/html':'application/json')+';charset=utf-8'}));
+  const a=doc.createElement('a');
+  a.href=url;a.download='roundclose-'+name+(html?'.html':'.json');
+  doc.body.append(a);a.click();a.remove();w.setTimeout(()=>w.URL.revokeObjectURL(url),30000);
+ }
+ function offer(id,s,v){
+  const title=(s?s.round.slice(-8)+'-'+s.completed+'-':'')+id;
+  if(id==='handoff')download(title,records.serialize(s));
+  else if(id==='plan-export')download(title,(s||draft).inputs.manifestRaw);
+  else if(id==='policy-export')download(title,(s||draft).inputs.artifactRaw);
+  else if(id==='receipts')download(title,statements.receipts(s));
+  else if(id==='state'||id==='statement'){
+   const result=statements.exportData(s,v.observation);
+   download(title,id==='state'?result.report:result.statement,id==='statement');
+  }else return false;
+  return true;
+ }
+ const confirm=id=>must($(id)?.checked===true,id==='confirm-fee'?'CONFIRM_FEE':'CONFIRM');
+ function selectable(id){
+  if(id==='review')return [$('plan').files[0],$('first').value,$('held').value];
+  return [$('file').files[0]];
+ }
+ async function act(id,e){
+  if(!e.isTrusted||busy||!visible())return;
+  if(guards.has(id)&&(!enabled(id)||w.navigator.userActivation?.isActive!==true)){
+   notify('This browser could not confirm your click in the active round tab. No request was started.',true,true);
+   return;
+  }
+  const token=++cycle,v=flow.snapshot(),s=v.session;
+  function fresh(){must(visible()&&token===cycle,'CHANGED')}
+  if(id==='back'){notify();reset();return}
+  busy=true;
+  const target=e.currentTarget;
+  let update=false,message='',bad=false;
+  try{
+   if(offer(id,s,v))return;
+   if(id==='choose')confirm('agree-plan');
+   if(id==='persist'){
+    if(received)must($('expected').value.trim()===s.round,'ROUND');
+    if(received&&s.completed===0)must($('digest').value.trim()===s.plan.policyDigest,'POLICY');
+    confirm('agree-local');
+   }
+   if(id==='quote')confirm('approve-estimate');
+   if(id==='sign')confirm('confirm-fee');
+   if(id==='send')confirm('confirm-send');
+   target.disabled=true;
+   app.setAttribute('aria-busy','true');
+   app.inert=true;
+   notify(progress[id]||'Checking the selected files…');
+   if(id==='review'||id==='open'){
+    const selection=selectable(id);
+    const [file,a,b]=selection;
+    const raw=await readFile(file,id==='review'?32768:limit);
+    fresh();must(selectable(id).every((f,i)=>f===selection[i]),'CHANGED');
+    if(id==='review'){
+     must(a&&b,'CLAIM_MODES');
+     try{draft=review(raw,[a,b]);}catch{throw Error('BAD_PLAN')}
+    }else{
+     flow.select(records.reopen(raw));received=true;
+    }
+    $('file').value='';$('plan').value='';
+   }else if(id==='last'||id==='load'){
+    const round=id==='last'?last():$('local-id').value.trim();
+    must(typeof round==='string'&&/^C[A-Z2-7]{55}$/.test(round),'EMPTY');
+    const record=records.load(round);must(record,'EMPTY');flow.select(record,true);received=false;
+   }else if(id==='clock'){
+    const found=await flow.clock();fresh();
+    proposal=proposeDates(draft,found);
+   }else if(id==='dates'){
+    must(proposal&&proposal.previous.plan.reviewSha256===draft.plan.reviewSha256,'CHANGED');
+    draft=proposal.next;proposal=null;
+    message='New dates applied. Review the updated terms and download the updated policy.';
+   }else if(id==='cancel-dates'){proposal=null;}
+   else if(id==='choose'){
+    must(!proposal&&draft,'CHANGED');
+    flow.select(records.start(draft.inputs,salt()));draft=null;received=false;
+    message='Round file ready. Keep this contract address. No test XLM has moved.';
+   }else if(id==='persist'){
+    const round=await flow.persist();fresh();received=false;remember(round);
+    message='Saved here. Reopen this round from this browser or download its round file.';
+   }else if(id==='access'||id==='connect'){
+    const state=await flow.access(id==='connect');
+    message=state==='match'?'Fee payer address matched. No transaction has been signed.':'Varial needs your permission to share this address.';
+   }else if(id==='quote'){
+    await flow.estimate($('cap').value);
+    message='Unsigned estimate ready. Check the exact amounts and transaction hash below.';
+   }else if(id==='sign'){
+    await flow.sign(v.quote);
+    message='Signature matched the exact transaction. It has not been sent.';
+   }else if(id==='send'){
+    const status=await flow.send(v.quote);
+    message='The service returned '+status+'. Check the original receipt before moving on.';
+   }else if(id==='lookup'){
+    const status=await flow.lookup();
+    message=status==='RECONCILED'?'Receipt and resulting state match. Download the updated round file.':
+     status==='FAILED'?'The service reported failure. Keep this hash and review the outcome separately.':
+     'No receipt was found for this hash. The action stays locked.';
+   }else if(id==='retire'){
+    await flow.retire();message='The unsent transaction expired. The payer sequence and round state matched. Any new review needs a fresh estimate.';
+   }else if(id==='check-state'){
+    const observed=await flow.checkState();
+    if(s.completed===0){
+     message='Checked the seven public accounts and contract code. No deployed instance or funded pool was observed. This does not establish funding readiness.';
+     if(observed.ledger<s.plan.planningLedger)message+=' The plan begins later than this ledger. Check its dates.';
+     else if(s.plan.decisionThrough-observed.ledger<=37)message+=' The decision window is too short or has expired. Review a new plan before creation.';
+    }else message='The saved receipt sequence and contract state agreed at ledger '+observed.ledger.toLocaleString('en-US')+'.';
+   }else if(id==='discard'){flow.invalidate();message='Review cleared. Any reserved transaction remains locked.';}
+   else throw Error('CHANGED');
+   fresh();update=true;
+  }catch(error){
+   const x=flow.snapshot(),key=error?.code||error?.message;
+   bad=true;
+   message=Object.hasOwn(hints,key)?hints[key]:'The selected terms or response could not be verified. Review the original files before continuing.';
+   if(x.session?.pending)message+=' Keep the original hash. Do not send again.';
+   if(id==='lookup'&&x.outcome==='RECEIPT')message='The original receipt is saved. A separate state check is still needed.';
+   update=guards.has(id)||!!x.saved&&id==='persist';
+  }finally{
+   busy=false;app.inert=false;app.removeAttribute('aria-busy');
+   if(target.isConnected)target.disabled=false;
+   if(token!==cycle){show();notify('The page or selection changed. Any original transaction stays recorded. Reopen your saved file before continuing.',true);}
+   else{
+    if(update)show();
+    if(message){
+     const key=['quote','sign'].includes(id)?'transaction':
+      ['persist','access','connect'].includes(id)?'wallet-heading':
+      ['send','retire'].includes(id)?'lookup':null;
+     const focus=key&&!bad&&update?$(key):null;
+     notify(message,bad,!focus);
+     if(focus)focus.focus();
+    }else if(update){notify();$('phase')?.focus();}
+   }
+  }
+ }
+ $('jump').addEventListener('click',()=>{
+  $('handoff-title').focus({preventScroll:true});$('handoff-title').scrollIntoView({block:'start'});
+ });
+ for(const k of ['review','open','last','load'])$(k).addEventListener('click',e=>void act(k,e));
+ entry.addEventListener('change',()=>{if(busy)cycle++;else notify()});
+ const offlineMessage=$('mode').textContent;
+ function refreshMode(){
+  $('mode').textContent=enabled('access')?'Stellar Testnet only. You choose when to check the public ledger, use Varial, sign and send. Public checks share addresses or hashes with Stellar.':
+   enabled('check-state')?'Public Testnet checks are available. Use a browser with secure randomness for wallet actions.':
+   enabled('clock')?'You can review files and check the Testnet clock. Saving, checking a round and using Varial require a browser with Web Locks.':offlineMessage;
+ }
+ doc.addEventListener('visibilitychange',()=>{
+  if(!visible())clearTransient('Review cleared while the page was hidden. Check the original hash before continuing.');
+  else{
+   refreshMode();
+   if(!busy&&!out.hidden&&shownOnline!==enabled('clock'))show();
+  }
+ });
+ w.addEventListener('pagehide',()=>{clockStop();cycle++;flow.invalidate();proposal=null});
+ w.addEventListener('pageshow',e=>{if(e.persisted){refreshMode();show();notify('Page restored. Recheck your original record before continuing.')}});
+ w.addEventListener('storage',e=>{
+  const id=flow.snapshot().session?.round;
+  if(id&&(!e.key||e.key==='roundclose/browser-recovery/v1/'+id)){
+   cycle++;flow.invalidate();proposal=null;
+   flow.forget();draft=null;received=false;
+   if(!busy)show();
+   notify('Another tab changed this round. Reopen the latest saved record.',true);
+  }
+ });
+ refreshMode();
+ app.hidden=false;show();
+}
+module.exports=Object.freeze({mount});

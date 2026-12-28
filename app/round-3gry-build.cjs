@@ -10,6 +10,7 @@ const R=require('./operator-state-reconciliation.cjs');
 const N=require('./recipient-award-notice.cjs');
 const {checkFiles}=require('./round-file-check.cjs');
 const {shell}=require('./product-view.cjs');
+const Horizon=require('../evidence/3gry/verify-horizon-observations.cjs');
 const pins=require('../evidence/3gry/files.json');
 const round='CCU5KVLESVRV3Y3MPA3POOA4SCIGWMEJHXBZVLLGADHU7PJXUUEL3GRY';
 const pathBase='/reports/3gry/';
@@ -72,23 +73,25 @@ function verify(doc,plan,funded,awards,last){
 function draw(doc,plan,latest,currentName){
  const {closed,receipts:rows}=doc,q=latest.reconciliation,t=q.totals;
  const labels=['Sponsor created 3GRY','Sponsor funded the pool','Clear award to DJBF','Reviewer A voted to approve','Reviewer B voted to approve','Held award to EREN','Unclaimed balance to sponsor NO2R'];
+ const effectsLink=(r,label)=>'<a href="'+receiptUrl(r.txHash)+'/effects" class="button secondary">'+label+'</a>';
+ const operationLink=(r,label)=>'<a href="'+receiptUrl(r.txHash)+'/operations" class="button secondary">'+label+'</a>';
  const receipts=rows.map((r,i)=>{
   const label=labels[i],value=r.amountStroops==='0'?'No transfer':money(r.amountStroops);
   return '<li class="receipt" id="original-'+(i+1)+'" tabindex="-1"><div><strong>'+label+'</strong><small>Ledger '+number(r.ledger)+' · <time datetime="'+r.closedAtUtc+'">'+utc(r.closedAtUtc)+'</time></small>'+
    '<small>Fee payer '+r.feePayer.slice(-4)+' · Fee '+money(r.feeChargedStroops)+'</small><code>'+r.txHash+'</code></div>'+
-   '<div class="receipt-action"><b>'+value+'</b><a class="button secondary" href="'+receiptUrl(r.txHash)+'" aria-label="View receipt '+(i+1)+' for '+html(label)+'">View receipt</a></div></li>';
+   '<div class="receipt-action"><b>'+value+'</b><a class="button secondary" href="'+receiptUrl(r.txHash)+'" aria-label="View receipt '+(i+1)+' for '+html(label)+'">View receipt</a>'+([1,2,5,6].includes(i)?effectsLink(r,'View transfer effects'):[3,4].includes(i)?operationLink(r,'View vote operation')+' '+effectsLink(r,'View zero-transfer effects'):'')+'</div></li>';
  }).join('');
  const link=(file,title)=>'<a class="button secondary" href="'+pathBase+file+'" download>'+title+'</a>';
  const title=closed?'Two awards paid. The sponsor received the rest.':'Two awards paid. One remained open.';
  const lastText=closed?'The closing transaction returned 0.2 test XLM to the original sponsor after the cutoff. RTIM received zero.':'RTIM could still claim 0.2 test XLM at this observation. A separate call after ledger 6,490,844 can return it to the original sponsor if it stays unclaimed. No closing receipt is recorded here.';
  const closeRow=closed?'0.2 returned to sponsor':'0.2 outstanding at this ledger';
- const line=(i,title,amount,address)=>'<li class="receipt"><div><strong>'+title+'</strong><small>'+amount+'</small><code>'+address+'</code></div><div class="receipt-action">'+link('notice-'+i+'.json','Row '+i+' notice')+'</div></li>';
+ const line=(i,title,amount,address)=>{const direct=i===1?effectsLink(rows[2],'DJBF payment effects'):i===2?effectsLink(rows[5],'EREN payment effects'):closed?effectsLink(rows[6],'Sponsor refund effects (not a payment to RTIM)'):'';return '<li class="receipt"><div><strong>'+title+'</strong><small>'+amount+'</small><code>'+address+'</code></div><div class="receipt-action">'+link('notice-'+i+'.json','Row '+i+' notice')+direct+'</div></li>'};
  return shell('/evidence','3GRY · Recorded Testnet round',`
   <section class="pagehead"><div>
    <a href="/evidence/">← All evidence</a>
    <p class="eyebrow">3GRY · Recorded Stellar Testnet round</p>
    <h1>${title}</h1>
-   <p>A sponsor locked 0.9 test XLM. DJBF received 0.4 while the reviewers were still deciding EREN’s 0.3. Both reviewers approved, then EREN received the held amount.</p>
+   <p>A sponsor locked 0.9 test XLM. DJBF received 0.4 while the reviewers were still deciding EREN’s 0.3. Two of three designated reviewer accounts approved, then EREN received the held amount.</p>
   </div></section>
   <section class="panel proof-panel featured-proof" aria-labelledby="balance">
    <p class="eyebrow"><time datetime="${q.closedAt}">${utc(q.closedAt)}</time> · Ledger ${number(q.ledger)}</p>
@@ -107,9 +110,9 @@ function draw(doc,plan,latest,currentName){
   <section class="panel proof-panel" id="reports" aria-labelledby="check" tabindex="-1">
    <h2 id="check">Check a role against this record</h2>
    <noscript><p>You can download notices and check the receipt links here. Enable JavaScript to open a plan and compare files.</p></noscript>
-   <p>Download both files. In <a href="/policy/#open-plan">Check my role</a>, open the intended policy, choose a listed address and check it. Then choose <strong>Open a state report</strong>, select the second file and compare. Confirm that the contract ends in 3GRY.</p>
+   <p>In <a href="/policy/#open-plan">Check my role</a>, choose <strong>Recorded approval · 3GRY</strong>, check a listed address and explicitly compare with the selected dated report. Confirm the contract ends in 3GRY. For portable verification, download the two original files below; open the intended policy first and then the separate state report.</p>
    <div class="actions">${link('intended-policy.json','1. Intended policy')}${link(currentName,'2. State report')}</div>
-   <p>The report describes a historical ledger. A downloaded file can be edited. Use the transaction links below to check transfers separately.</p>
+   <p>The report describes a historical ledger. Its version 1 source label says Gateway; these observations actually used Stellar Testnet RPC with a matching Horizon header. A downloaded file can be edited. Use the payment-effect references and transaction links below to check transfers separately.</p>
    <ul class="receipts">
     ${line(1,'DJBF · Clear award','0.4 paid',plan.policy.recipients[0])}
     ${line(2,'EREN · Held award','0.3 paid after two approvals',plan.policy.recipients[1])}
@@ -123,13 +126,19 @@ function draw(doc,plan,latest,currentName){
   <section class="panel proof-panel" id="transactions" aria-labelledby="receipt-list" tabindex="-1">
    <p class="eyebrow">3GRY · ${rows.length} original transactions</p>
    <h2 id="receipt-list">Where the money went</h2>
-   <p>Reviewer A paid the fees for both awards. The contract transferred the awards directly to DJBF and EREN. Neither recipient needed to sign here. The two approval votes themselves transferred zero.</p>
-   <p>DJBF’s payment preceded the second vote by 262 ledgers, or 21 minutes and 50 seconds in this run. The sponsor signed only creation and funding.</p>
+   <p>Reviewer A paid the fees for both awards. The contract transferred the awards directly to DJBF and EREN. Neither recipient needed to sign here. The two approval votes themselves transferred zero. The third reviewer did not vote in this run.</p>
+   <p>DJBF’s payment preceded the second vote by 262 ledgers, or 21 minutes and 50 seconds in this run. The sponsor signed the creation and funding transactions only; no later transaction signature for this round. A separate address-verification message is not a transaction.</p>
    <ol class="receipts">${receipts}</ol>
+   <section class="practice-detail" aria-label="Dated Horizon readback">
+    <div><h3>Reproduce the public receipt check</h3><p>On 28 December 2026, all seven exact public Horizon transactions were independently read. The retained witness recomputes seven signed envelope hashes, verifies seven source signatures and successful result XDR fees, checks four native transfer-effect pairs and two approval operations. The deploy and votes have empty asset-effect lists.</p>
+    <p>Existing records were inspected; no new transaction or wallet action was performed. The witness does not include raw RPC result metadata, a current state read or a cryptographic ledger-entry inclusion proof.</p>
+    <div class="actions">${link('horizon-observation-20261228.json','Download dated Horizon witness')}</div>
+    <p>From the matching source with dependencies installed, run <code>node evidence/3gry/verify-horizon-observations.cjs</code> for the offline check. A fresh optional bounded Horizon read is documented in the source. Do not send the retained envelope bytes as a transaction.</p></div>
+   </section>
    <p>These ${rows.length} transactions cost ${money(doc.feeTotalStroops)} in fees, including ${money(rows[0].feeChargedStroops)} for creation. Creation alone cost more than the small example pool. This excludes earlier code upload and account setup.</p>
    <details class="practice-detail"><summary>How to interpret these records</summary>
-    <p>The operator used a private local RoundClose interface and confirmed actions in Varial on Testnet. The public workspace supports practice and read-only review. This run does not establish public wallet access or ownership of the recipient accounts.</p>
-    <p>The original envelopes and results were checked offline against their policy and the later state. This page provides a reference index. State reports alone cannot prove payment, current eligibility or inclusion in a ledger.</p>
+    <p>The operator used a private local RoundClose interface and confirmed actions in Varial on Testnet. The public workspace supports practice and read-only review. This run does not establish public transaction dispatch or ownership of the recipient accounts.</p>
+    <p>The original saved RPC envelopes and results were checked against their policy and later state; that private review and the downloadable public Horizon witness have different scopes. The public witness supports receipt and effect verification. State reports alone cannot prove payment, current eligibility or inclusion in a ledger.</p>
     <p>These observations used Stellar Testnet RPC and a matching Horizon ledger header. Version 1 of the state report uses a fixed “Gateway” label. Header agreement does not establish independent providers. Public Testnet records can expire.</p>
    </details>
   </section>`);
@@ -147,6 +156,14 @@ function assets(){
  const name=doc.closed?'after-close.json':'after-awards.json',last=doc.closed?load(name):awards;
  a.equal(Object.keys(pins).length,files.size);
  verify(doc,plan,funded,awards,last);
+ // Keep the original five-file manifest unchanged. The dated public Horizon
+ // witness is separately pinned and verified, and contains only public chain data.
+ const witness=Horizon.inputs();
+ Horizon.verify3gryProjection(witness.i,witness.intent,witness.g);
+ Horizon.verifyRcusdProjection(witness.p,witness.r);
+ const publicWitness=fs.readFileSync(path.join(__dirname,'../evidence/3gry/horizon-observation-20261228.json'),'utf8');
+ a.equal(h(publicWitness),Horizon.PINS.g);
+ files.set('horizon-observation-20261228.json',publicWitness);
  const packet=P.exportComparison(plan,last,'user-supplied-state-report');
  const body=pretty(packet);
  a.equal(checkFiles(round,raw,files.get(name),body).policyStatus,'POLICY_MATCH_FUNDED_OBSERVED');

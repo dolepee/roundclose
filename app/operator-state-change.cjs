@@ -3,7 +3,7 @@
 // Compares two exported operator reports. No clock, storage, provider, receipt
 // lookup or execution path. Amounts and signed differences are integer strings.
 const {createHash} = require('node:crypto');
-const {verifyReport} = require('./operator-state-reconciliation.cjs');
+const {verifyReport, reportContext} = require('./operator-state-reconciliation.cjs');
 const J = JSON.stringify;
 const H = value => createHash('sha256').update(J(value)).digest('hex');
 const check = (value, code) => { if (!value) throw Error(code); };
@@ -26,10 +26,11 @@ function parseReport(raw) {
 // who supplied the file or whether it was included in a ledger.
 function viewFromReport(report) {
   const q = report, t = q?.totals, s = q?.state;
-  check(q?.schema === 'roundclose/operator-state-report/v1' && t && s &&
+  check(t && s &&
     typeof q.headerHash === 'string' && typeof q.reportSha256 === 'string' &&
     typeof q.round === 'string' && q.round !== q.policy?.asset, 'CHANGE_REPORT');
   const view = {
+    ...reportContext(q),
     schema: 'roundclose/read-only-state/v1', network: q.network, round: q.round,
     wasmHash: q.wasmHash, ledger: q.ledger, hash: q.headerHash, closedAt: q.closedAt,
     receiptProvenanceVerified: false, maySign: false, maySend: false, mayAdvance: false,

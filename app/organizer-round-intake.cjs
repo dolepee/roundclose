@@ -9,6 +9,8 @@ const {exportPracticeManifest} = require('./product-model.cjs');
 const {NATIVE, createArtifact, parseArtifact} = require('./organizer-policy-artifact.cjs');
 
 const SCHEMA = 'roundclose/organizer-round-intake/v1';
+// Local identity only. A saved review must be re-derived from the two source files.
+const reviewedPlans = new WeakSet();
 const BUFFER_LEDGERS = 120960;
 const hash = raw => createHash('sha256').update(raw).digest('hex');
 const digest = obj => hash(JSON.stringify(obj));
@@ -180,7 +182,9 @@ function reviewPlan(input) {
     mayAdvance:false, mayQuote:false, mayPrepare:false, maySimulate:false, maySign:false, maySend:false,
     mayDeploy:false, mayFund:false
   };
-  return freeze({...body, reviewSha256:digest(body)});
+  const reviewed = freeze({...body, reviewSha256:digest(body)});
+  reviewedPlans.add(reviewed);
+  return reviewed;
 }
 
 // Compare ordinary data properties directly. A JSON digest alone would accept
@@ -202,4 +206,4 @@ function verifyReview(review, inputs) {
     'The review has changed. Reopen the original files and check both claim fee payers.');
   return expected;
 }
-module.exports = Object.freeze({reviewPlan, verifyReview});
+module.exports = Object.freeze({reviewPlan, verifyReview, isReviewedPlan:value => reviewedPlans.has(value)});

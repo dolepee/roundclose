@@ -179,11 +179,12 @@ function page(shell){
   <div class="policy-examples">
    <h3>Try an example</h3>
    <div class="actions">
-    <button class="button secondary" id="policy-demo-approved" disabled type="button">Recorded approval</button>
-    <button class="button secondary" id="policy-demo-timeout" disabled type="button">Recorded timeout</button>
+    <button class="button secondary" id="policy-demo-approved" disabled type="button">Recorded approval · SBR7Q</button>
+    <button class="button secondary" id="policy-demo-3gry" disabled type="button">Recorded approval · 3GRY</button>
+    <button class="button secondary" id="policy-demo-timeout" disabled type="button">Recorded timeout · ITOT</button>
     <button class="button secondary" id="policy-fiction" disabled type="button">Load fictional cap example</button>
    </div>
-   <p class="subtle">Recorded policies were reconstructed after settlement.</p>
+   <p class="subtle">Recorded policies were reconstructed after settlement. SBR7Q and 3GRY are different rounds with different amounts. Selecting an example also selects the matching dated report; choose an address and compare to see settlement.</p>
   </div>
   <div class="policy-paste" id="open-plan" tabindex="-1">
   <h3>Use your own plan</h3>
@@ -292,6 +293,11 @@ function showSettlement(box,el,units,x){
   link.href=r.recordedNoticePath;
   link.className='button secondary';
   box.append(link);
+ }else if(r&&v.source==='retained-provider-observation'&&v.round==='CCU5KVLESVRV3Y3MPA3POOA4SCIGWMEJHXBZVLLGADHU7PJXUUEL3GRY'){
+  const link=el('a','Open 3GRY record and notices');
+  link.href='/evidence/3gry/#reports';
+  link.className='button secondary';
+  box.append(link);
  }
  const scope=el('p',imported?'Amounts and votes come from the supplied file. No receipt, account access or current eligibility has been verified.':!r?'This comparison concerns the selected observation only. It says nothing about other rounds.':saved?'Locally saved historical data. No transaction receipts are attached.':
   'Historical state only. Check individual receipts separately. This does not verify current eligibility or ownership.');
@@ -331,7 +337,8 @@ function mount(doc,recorded,storage){
   o.value=key;
   selection.append(o);
  }
- for(const [key,v] of Object.entries(recorded))option(key,'Recorded '+(key==='approved'?'approval':'timeout'),v,'retained-provider-observation');
+ const recordingNames={approved:'Recorded approval · SBR7Q','3gry':'Recorded approval · 3GRY',timeout:'Recorded timeout · ITOT'};
+ for(const [key,v] of Object.entries(recorded))option(key,recordingNames[key],v,'retained-provider-observation');
  function clearPersonal(){
   box.hidden=true;
   box.replaceChildren();
@@ -562,8 +569,18 @@ function mount(doc,recorded,storage){
   set(a);
  },feedback);
  bind('#policy-fiction',()=>set(example()),feedback);
- for(const k of ['approved','timeout']){
-  bind('#policy-demo-'+k,()=>set(A.createArtifact(recorded[k].reconciliation.policy,'retrospective-example')),feedback);
+ for(const k of ['approved','3gry','timeout']){
+  bind('#policy-demo-'+k,()=>{
+   const v=recorded[k];
+   if(!v)throw Error('Recorded example unavailable.');
+   set(A.createArtifact(v.reconciliation.policy,'retrospective-example'));
+   // Selecting an example chooses the matching exact historical report. The
+   // comparison still requires the explicit Compare action.
+   selection.value=k;
+   compare.disabled=false;
+   status.textContent='Ledger '+v.ledger+' · '+v.round;
+   feedback.textContent=recordingNames[k]+' loaded with its dated state report. Choose an address and compare. No current read.';
+  },feedback);
  }
  function download(name,value){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'})),a=el('a');a.href=url;a.download=name;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  bind('#policy-export',()=>{
@@ -616,6 +633,6 @@ function mount(doc,recorded,storage){
   catch{chooseAgain();status.textContent='Select the observation and compare again.';return;}
   download('roundclose-policy-comparison-'+comparison.comparisonSha256.slice(0,10)+'.json',packet);
  });
- for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
+ for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-3gry','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
 }
 module.exports={page,mount,example,openPolicy,readPolicyFile,readReportFile};

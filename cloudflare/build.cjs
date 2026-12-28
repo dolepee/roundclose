@@ -35,6 +35,15 @@ for(const [id,file,inputSha,reportSha] of [
  ['approved','evidence/sbr7q/final-state-derived.json','b129d8a84de4dc5a10448c2b0ef884f13f7b053b0df7ad248213d4c0d6e066cf','6adf809c27f7034400bc2f76e4346eaef29edad8ac33b6c5e7da0e2bde4e67ba'],
  ['timeout','qa/timeout-operator-state-observed.json','233f0fae9b6c8a930108eb8648d92c1d8c50eac8a8a73b29ef5229e86ef0020c','ae01c5de174ca349da8da22070a109f62a79ca619b0a478b97137679c7341382']
 ]){const bytes=fs.readFileSync(path.join(root,file));if(H(bytes)!==inputSha)throw Error('RECORDED_STATE_PIN');const f=JSON.parse(bytes),x=stateReader.project({round:f.round,batchRaw:JSON.stringify(f.batch),horizonRaw:JSON.stringify(f.horizon),checkpointRaw:JSON.stringify(f.checkpoint),clock:f.clock,includeReport:true});if(x.reconciliation.reportSha256!==reportSha||!x.closed)throw Error('RECORDED_REPORT_PIN');recorded[id]=x;}
+// 3GRY's exact retained final report is state-only, not a live read or receipt.
+{
+ const bytes=fs.readFileSync(path.join(root,'evidence/3gry/after-close.json'));
+ if(H(bytes)!=='6ce73f6a66df9b40c7395043172b57b8714c1f6d9ddd9cbf4befcb7aab88ee67')throw Error('RECORDED_STATE_PIN');
+ const change=require('../app/operator-state-change.cjs'),x=change.viewFromReport(change.parseReport(bytes.toString('utf8')));
+ if(x.round!=='CCU5KVLESVRV3Y3MPA3POOA4SCIGWMEJHXBZVLLGADHU7PJXUUEL3GRY'||x.ledger!==6490884||
+    x.reconciliation.reportSha256!=='dbed9cdbe932a6d68e1dfa18591cbc667f2053e9fb90c61326f26478d6cd8a21'||!x.closed||!x.funded||x.state!=='Approved')throw Error('RECORDED_REPORT_PIN');
+ recorded['3gry']=x;
+}
 code.set('./recorded-operator-snapshots.cjs','module.exports='+JSON.stringify(recorded)+';');
 const entry=fs.readFileSync(path.join(__dirname,'browser-entry.js'),'utf8');
 let bundle="'use strict';\n(function(){\nconst modules=Object.create(null),cache=Object.create(null);let Buffer;\n";
@@ -57,6 +66,8 @@ write('workspace/index.html',decorate(view.workspace(model.buildDraft(),'browser
 const address=e.sbr7q.round,guard=JSON.parse(fs.readFileSync(path.join(root,'evidence','sbr7q','closed-guard-observation.json'),'utf8'));if(guard.round!==address||guard.status!=='DENIED_STATE'||guard.code!==3||guard.fixtureOnly!==false||guard.signed!==false||guard.submitted!==false||guard.ledgerEntryInclusionProven!==false||guard.preLedger!==6456389||guard.resultSha256!=='7849fd8fd85f9b2467a906c4cd1ab778c2bf8665f56dfb630105804a7933c630')throw Error('GUARD_OBSERVATION_PIN');const browserGuard=JSON.parse(fs.readFileSync(path.join(root,'evidence','sbr7q','closed-guard-browser-observation.json'),'utf8'));if(browserGuard.round!==address||browserGuard.code!==3||browserGuard.preLedger!==6458171||browserGuard.postLedger!==6458171||browserGuard.observedUnsignedSimulations!==1||browserGuard.observedApplicationRequests!==9||browserGuard.productionOriginTested!==false||browserGuard.resultSha256!=='9511b693da4b4e4a522a92321755b6bb745cb78bdc85fff21279d96b42b7172c')throw Error('BROWSER_GUARD_OBSERVATION_PIN');
 const guardArchive='<section class="panel proof-panel" aria-label="Recorded closed-round guard observation"><p class="eyebrow">Recorded Testnet simulation / not current</p><h2>Closed round refused another payout.</h2><p>On 26 December 2026 at 17:20 UTC, the official Gateway simulated the first award claim on the already closed SBR7Q round and returned <strong>Denied::State (code 3)</strong>. The pre-read, simulation and post-read shared ledger 6,456,389; observed entries and source sequence were unchanged. No signature, submission or fee. This is an actual recorded unsigned refusal, not another Testnet receipt or a live rejected-vote round.</p><p class="subtle">A separate ordinary isolated Chrome browser using normal cross-origin checks reproduced the refusal at ledger 6,458,171 on 26 December 2026 at 19:48 UTC (nine application requests, one unsigned simulation, no wallet). These historical observations are not current checks. The canonical production origin was not simulated in this qualification. The seven settlement receipts remain the transaction evidence; a simulation is provider-observed, not cryptographic ledger-entry inclusion proof.</p></section>';
 const inspect=require('../app/inspection-page.cjs').staticPage(view.shell,recorded,guardArchive);
+const roundBuilder=require('./round-build.cjs');
+const roundFlow=roundBuilder.build({code,app,write,decorate,shell:view.shell,H});
 write('policy/index.html',decorate(require('../app/organizer-policy-view.cjs').page(view.shell),true));
 for(const [name,data] of require('../app/operator-state-change-build.cjs').assets(code))write(name,data);
 write('inspect/index.html',decorate(inspect,true,true));
@@ -64,7 +75,7 @@ for(const [name,data] of require('../app/recipient-award-build.cjs').buildAwardA
 const timeout=fs.readFileSync(path.join(app,'recorded-timeout-exhibit.html'),'utf8');if(H(timeout)!=='7e7b0a768ae8199712f6aa15f31b603e1a918f151d35339ae7bdbf82ce57e7bd')throw Error('EXHIBIT_PIN');const derived=view.decorateExhibit(timeout),styleHash=crypto.createHash('sha256').update(derived.style).digest('base64');write('proof/recorded-timeout/index.html',derived.html);
 write('product.css',fs.readFileSync(path.join(app,'product.css')));
 write('favicon.svg',fs.readFileSync(path.join(app,'favicon.svg')));
-write('_headers',"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: same-origin\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-"+styleHash+"'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src https://soroban-rpc.testnet.stellar.gateway.fm https://horizon-testnet.stellar.org\n/favicon.svg\n  Content-Type: image/svg+xml; charset=utf-8\n");
+write('_headers',"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: same-origin\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-"+styleHash+"'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src https://soroban-rpc.testnet.stellar.gateway.fm https://horizon-testnet.stellar.org\n/favicon.svg\n  Content-Type: image/svg+xml; charset=utf-8\n"+roundBuilder.headers());
 write('404.html','<!doctype html><html lang="en"><meta charset="utf-8"><title>RoundClose | Not found</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><h1>Page not found</h1><p><a href="/">Go to RoundClose</a></p></html>');
 // The comparison has its own browser bundle. Include it and every output file
 // in the same deterministic static inventory as the main workspace.
@@ -74,8 +85,9 @@ const inventory=fs.readdirSync(out,{recursive:true,withFileTypes:true})
   .sort()
   .map(file=>H(fs.readFileSync(path.join(out,file)))+'  '+file+'\n').join('');
 fs.writeFileSync(path.join(__dirname,'STATIC-SHA256SUMS.txt'),inventory);
-const staticInputs=['app/round-3gry-build.cjs','app/round-file-check.cjs','evidence/3gry/files.json',
+const staticInputs=[...roundBuilder.inputs,'app/round-3gry-build.cjs','app/round-file-check.cjs','evidence/3gry/files.json',
   ...Object.keys(require('../evidence/3gry/files.json')).map(k=>'evidence/3gry/'+k),
+  'evidence/3gry/horizon-observation-20261228.json',
   'app/product-evidence.cjs','app/inspection-page.cjs','cloudflare/browser-entry.js','cloudflare/build.cjs','app/product.css',
   'app/operator-state-change.cjs','app/operator-state-change-build.cjs',
   'app/operator-state-change-view.cjs','app/operator-state-change.css','app/recipient-award-build.cjs'];
@@ -84,7 +96,7 @@ const pins={
   sdkVersion:sdkPkg.version,sdkBundleSha256:H(sdk),third,
   sourceModules:Object.fromEntries(mods.map(n=>[n,H(fs.readFileSync(path.join(app,n)))])),
   staticInputs:Object.fromEntries(staticInputs.map(n=>[n,H(fs.readFileSync(path.join(root,n)))])),
-  bundleSha256:H(bundle),staticInventorySha256:H(inventory),actualDirectCorsVerified:false
+  roundFlow,bundleSha256:H(bundle),staticInventorySha256:H(inventory),actualDirectCorsVerified:false
 };
 fs.writeFileSync(path.join(__dirname,'BUILD-PINS.json'),JSON.stringify(pins,null,2)+'\n');
 console.log(JSON.stringify(pins,null,2));

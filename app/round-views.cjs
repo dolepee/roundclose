@@ -1,0 +1,204 @@
+'use strict';
+const {format,receiptUrl}=require('./product-evidence.cjs');
+const {expectedRole}=require('./round-start.cjs');
+const {TESTED_WASM}=require('./organizer-testnet-identity.cjs');
+const names=['Create the round','Fund the pool','Release the first award','Cast the first approval','Cast the second approval','Release the held award','Return the unclaimed balance'];
+const label=x=>x===null?'None':x.toLocaleString('en-US');
+const xlm=n=>format(n)+' test XLM';
+const utc=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')+' UTC';
+const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.ordinal===4?'Reviewer B':'Reviewer A';
+const describe=s=>s.amountStroops==='0'?'No transfer':xlm(s.amountStroops);
+const short=a=>a.slice(0,5)+'…'+a.slice(-5);
+function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCreate,on}){
+ const s=v.session,p=s?.plan||draft.plan,n=s?.completed??0,q=v.quote,o=v.observation;
+ const create=(tag,text,classes)=>{
+  const el=doc.createElement(tag);
+  if(text!==undefined)el.textContent=text;
+  if(classes)el.className=classes;
+  return el;
+ };
+ const para=t=>create('p',t),hint=t=>create('p',t,'rc-muted');
+ function button(id,text,primary=false,ok=true){
+  const b=create('button',text,'button '+(primary?'primary':'secondary'));
+  b.type='button';b.id='rc-'+id;b.disabled=!ok;
+  b.addEventListener('click',e=>on(id,e));return b;
+ }
+ function check(id,text){
+  const wrap=create('label',undefined,'rc-check'),input=create('input');
+  input.type='checkbox';input.id='rc-'+id;
+  wrap.append(input,create('span',text));return wrap;
+ }
+ function field(id,text,initial=''){
+  const box=create('div'),l=create('label',text,'rc-field'),input=create('input');
+  input.type='text';input.id='rc-'+id;input.value=initial;input.autocapitalize='off';input.spellcheck=false;input.autocomplete='off';
+  if(id==='expected'){input.maxLength=56;input.placeholder='C…'}
+  if(id==='digest'){input.maxLength=64;input.placeholder='64 hexadecimal characters'}
+  if(id==='cap'){input.maxLength=9;input.inputMode='decimal'}
+  l.htmlFor=input.id;box.append(l,input);return box;
+ }
+ function detail(title,...nodes){
+  const D=create('details');D.append(create('summary',title),...nodes);return D;
+ }
+ function data(rows){
+  const list=create('dl',undefined,'rc-data');
+  for(const [key,val,isCode] of rows){
+   const dd=create('dd');
+   if(isCode)dd.append(create('code',val));else dd.textContent=val;
+   list.append(create('dt',key),dd);
+  }
+  return list;
+ }
+ function buttons(...nodes){const el=create('div',undefined,'rc-inline');el.append(...nodes);return el}
+ const lead=create('section',undefined,'panel'),side=create('section',undefined,'panel');
+ const root=create('div'),columns=create('div',undefined,'rc-columns');
+ const heading=create('h2',!s?'Review the terms':n===7?'Seven receipts recorded':names[n]);
+ heading.id='rc-phase';heading.tabIndex=-1;lead.setAttribute('aria-labelledby',heading.id);
+ lead.append(create('p',!s?'Plan only':n===7?'Recorded close':'Step '+(n+1)+' of 7 · '+role(p.stages[n]),'eyebrow'),heading);
+ const stats=create('dl',undefined,'rc-funds');
+ const figures=o?.state?.funded?[['Paid',xlm(o.state.total_paid)],['Sponsor refund',xlm(o.state.total_refunded)],['In the pool',xlm(o.remainingStroops)]]:
+  [['Planned pool',xlm(p.poolStroops)],['Held award',xlm(p.policy.baseline[1])],['Recipient cap',xlm(p.capStroops)]];
+ for(const [a,b] of figures){const pair=create('div');pair.append(create('dt',a),create('dd',b));stats.append(pair)}
+ if(o?.state?.funded)root.append(hint('Amounts at ledger '+label(o.ledger)+' · '+utc(o.closedAtMs)));
+ root.append(stats,columns);columns.append(lead,side);
+ function terms(){
+  const a=p.policy,items=[];
+  for(const [i,id] of a.recipients.entries())items.push(['Recipient '+(i+1)+' · '+(i===1?'held':'clear')+' · '+xlm(a.baseline[i]),id,true]);
+  items.push(['Sponsor and refund address',a.sponsor,true]);
+  for(const [i,id] of a.reviewers.entries())items.push(['Reviewer '+['A','B','C'][i],id,true]);
+  return data(items);
+ }
+ const timing=()=>data([['Decision through ledger',label(p.decisionThrough)],['Claims through ledger',label(p.claimThrough)],
+  ['Earliest close',label(p.claimThrough+1)],['Required storage through ledger',label(p.requiredLiveUntil)]]);
+ const roles=()=>data([['First claim fee',role(p.stages[2])],['Second claim fee',role(p.stages[5])],
+  ['Votes', 'Reviewer A, then reviewer B'],['Close fee','Reviewer A']]);
+ const links=()=>buttons(button('plan-export','Download plan'),button('policy-export','Download policy'));
+ if(!s){
+  lead.append(para('Only the second award waits for review. The first and third are claimable after funding.'),
+   timing(),hint('These ledger numbers come from the plan. A practice clock can be far from Testnet.'),
+   button('clock','Check Testnet deadlines',false,can('clock')));
+  if(!online)lead.append(hint('New deadlines require a public Testnet clock check. You can still review or share the original plan.'));
+  if(proposal){
+   const r=proposal.next.plan,box=create('div',undefined,'rc-review-box');
+   box.append(create('h3','Proposed new deadlines'),para('At ledger '+label(proposal.ledger)+' · '+utc(proposal.closedAtMs)),
+    data([['New decision cutoff',label(r.decisionThrough)],['New claim cutoff',label(r.claimThrough)]]),
+    para('The decision window is 2,400 ledgers and the claim window is 3,600. At five seconds per ledger, that is about 3 hours 20 minutes and 5 hours. The ledger numbers control. Applying these dates creates a new policy with the same amounts and addresses.'),
+    buttons(button('dates','Apply new dates',true),button('cancel-dates','Keep original dates')));
+   lead.append(box);
+  }
+  lead.append(roles(),para('The third award is a clear award. The sponsor only gets the unclaimed balance when someone closes the round after the deadline.'),
+   check('agree-plan','I checked the addresses, fee payers, amounts and deadlines.'),
+   button('choose','Make a round file',true,!proposal&&canCreate),
+   hint('This assigns a new contract address locally. It does not deploy or charge a fee. Keep using the same file to avoid creating a duplicate.'));
+  if(!canCreate)lead.append(hint('Creating a new round file requires secure randomness. You can still download your plan.'));
+  side.append(create('h2','Who gets paid'),terms(),detail('Policy and contract code',
+   data([['Policy digest',p.policyDigest,true],['Contract code hash',TESTED_WASM,true]])),links());
+ }else{
+  const stage=p.stages[n],pending=s.pending;
+  if(stage){
+   const payer=expectedRole(s);
+   const to=n===1?s.round:stage.destination;
+   const rows=[['Fee payer · '+role(stage),payer.account,true]];
+   if(to)rows.push([n===1?'Pool contract':n===6?'Refund to sponsor':'Recipient '+(stage.index+1),to,true]);
+   else if(n===3||n===4)rows.push(['Held for recipient 2',p.policy.recipients[1],true]);
+   rows.push([n===6?'If still unclaimed':'Amount',describe(stage)]);
+   if(n!==1)rows.push([n===0?'Planned contract':'Contract',s.round,true]);
+   lead.append(data(rows));
+   const notes=[
+    'Creation charges a network fee. Funding is a separate decision after both storage lifetimes pass.',
+    'The sponsor locks the full pool. Amounts, cap and deadlines stay fixed. This workflow supports two approval votes and the third award left unclaimed. Other contract outcomes need separate handling.',
+    'A claim sends the award directly to the first recipient. No review vote is needed.',
+    'One approval leaves the second award on hold. No money moves. If you disagree, leave without signing.',
+    'A second approval lets someone claim the second award. The vote moves no funds. If you disagree, leave without signing.',
+    'The receipts record two approvals. This claim sends the held amount to the second recipient.',
+    'Only after ledger '+label(p.claimThrough)+' can an external caller return the residual pool. The check stops if the third award has been claimed.'
+   ];
+   lead.append(para(notes[n]));
+   if(n===2||n===5)lead.append(hint(stage.role==='recipient'?'The recipient pays the network fee from their own account.':'Reviewer A pays the network fee. The award goes to the fixed recipient above.'));
+  }else{
+   lead.append(para('The seven supplied receipts record '+xlm(String(BigInt(p.policy.baseline[0])+BigInt(p.policy.baseline[1])))+
+    ' paid and '+xlm(p.policy.baseline[2])+' returned to the sponsor.'),data([['Contract',s.round,true]]));
+  }
+  if(n===0)lead.append(create('h3','Before creating this contract'),terms(),timing(),roles(),
+   data([['Policy digest',p.policyDigest,true]]),
+   hint('The planned address depends on the sponsor and deployment salt. It cannot confirm the payout terms by itself.'));
+  if(!v.saved){
+   if(received)lead.append(field('expected','Confirm the contract from an independent record'),
+     hint('Ask the organizer separately for the full contract address before you continue.'));
+   if(received&&n===0)lead.append(field('digest','Independently reviewed policy digest'),
+    hint('For an undeployed round, compare the digest with your own reviewed Workspace plan. Do not rely only on this file.'));
+   lead.append(check('agree-local','Save this public round, transaction hashes and receipts in this browser for recovery.'),
+    button('persist','Save in this browser',true,canSave),
+    hint('Storage includes the public roster and amounts. It excludes names, wallet access and unsubmitted signatures. Anyone using this browser can read the saved record.'));
+  }
+  if(!canSave)lead.append(hint('Keep a copy of your round file. Saving in this browser requires Web Locks.'));
+  if(v.saved)lead.append(hint('Saved in this browser. Download the latest round file before handing over to another person.'));
+  lead.append(button('handoff','Download round file',!v.saved||n===7));
+  if(pending)lead.append(create('h3',v.signed?'Signature checked':pending.sent?'Check the original submission':'Original transaction reserved'),
+    data([['Original hash',pending.txHash,true],['Last valid ledger',label(pending.maxLedger-1)],['Expires before',utc(pending.expiresAtMs)]]));
+  if(v.saved&&pending&&!v.signed){
+   lead.append(para('Keep this action locked until the original outcome is clear. A missing response is not evidence of failure.'),
+    button('lookup','Check original receipt and balance',true,can('lookup')));
+   if(v.canRetire)lead.append(hint('This browser recorded no dispatch. After both limits pass, verify the payer sequence and the round again.'),
+    button('retire','Check and retire expired original',false,can('retire')));
+  }else if(v.saved&&stage&&!q){
+   const controls=create('h3','Use Varial on Testnet');
+   controls.id='rc-wallet-heading';controls.tabIndex=-1;lead.append(controls);
+   if(!can('access'))lead.append(hint('Wallet actions are disabled. Opening this file does not check account control or eligibility.'));
+   else lead.append(hint('Use the fee payer address above. Checking access does not request a signature.'));
+   if(v.identity==='permission')lead.append(para('You can share your public address with this site. Varial can remember access until you revoke it.'),button('connect','Connect Varial',true,can('connect')));
+   else if(v.identity==='match'){
+    lead.append(para('The current public address matches this step. You still review and sign the specific transaction.'),
+     field('cap','Maximum fee to consider in test XLM','0.1'),
+     hint(n===0?'The default limit is 0.1. Creation may cost more than the pool. For this contract only, you can enter a limit up to 1.5. You still review the exact maximum before signing.':'Maximum 0.1 test XLM. The amount comes from the contract policy.'),
+     check('approve-estimate','Check the current ledger and estimate the fee for this action only.'),
+     button('quote','Get unsigned estimate',true,can('quote')));
+   }else lead.append(button('access','Check Varial access',true,can('access')));
+  }
+  if(q){
+   const box=create('div',undefined,'rc-review-box');
+   const maxDebit=String(BigInt(q.feeStroops)+(n===1?BigInt(q.amountStroops):0n));
+   box.tabIndex=-1;box.id='rc-transaction';box.setAttribute('role','group');
+   box.setAttribute('aria-label',v.signed?'Send decision':'Fee and transaction review');
+   box.append(create('h3',v.signed?'Ready for your send decision':'Review one transaction'),
+    data([['Testnet action',q.method],['Maximum fee',xlm(q.feeStroops)],['Maximum debit to fee payer',xlm(maxDebit)],
+     ['Review before',utc(q.expiresAtMs-180000)],['Last ledger for review',label(q.maxLedger-37)],
+     ['Transaction valid before ledger',label(q.maxLedger)],['Original hash',q.txHash,true]]),
+    hint('The earlier of the ledger and time safety limits applies. The selected wallet and state will be checked again.'));
+   if(!v.signed)box.append(check('confirm-fee','I reviewed this action, address, amount, hash and maximum fee.'),button('sign','Review and sign in Varial',true,can('sign')));
+   else box.append(check('confirm-send','Send this exact signed transaction once on Stellar Testnet.'),button('send','Send once',true,can('send')));
+   box.append(button('discard','Clear this review'));
+   lead.append(box);
+  }
+  if(!pending&&!q)lead.append(button('check-state','Check Testnet state',false,can('check-state')));
+  if(o){
+   const lines=[['Ledger',label(o.ledger)],['Closed at',utc(o.closedAtMs)],['Ledger hash',o.hash,true],
+    ['Code valid through',label(o.codeUntil)],['Instance valid through',o.instanceUntil?label(o.instanceUntil):'No instance observed']];
+   lead.append(detail('Last state check · ledger '+label(o.ledger),data(lines),
+    hint('Stellar Testnet RPC and Horizon agreed on this ledger header. A later action can change the state.')));
+  }
+  side.append(create('h2','Round activity'),para(n+' of 7 receipts checked.'),hint('Files record earlier actions. A file alone cannot prove ledger inclusion, wallet control or current eligibility.'));
+  const steps=create('ol',undefined,'rc-step-list');
+  for(const [i,a] of p.stages.entries()){
+   const row=create('li'),r=s.proof?.stages[i];
+   if(n===i)row.setAttribute('aria-current','step');
+   row.append(create('strong',(i+1)+'. '+names[i]),create('span',role(a)+' · '+describe(a)));
+   if(r){
+    const link=create('a','Receipt at ledger '+label(r.ledger)+' ↗');link.href=receiptUrl(r.txHash);link.target='_blank';link.rel='noopener noreferrer';
+    link.setAttribute('aria-label',names[i]+' receipt on Horizon at ledger '+label(r.ledger)+' (new tab)');
+    row.append(create('br'),link,hint('Fee paid · '+xlm(r.feeChargedStroops)));
+   }else if(n===i)row.append(hint(pending?'Outcome pending':'Next planned action'));
+   steps.append(row);
+  }
+  side.append(steps,detail('Addresses and fee payers',terms(),roles()),
+   detail('Deadlines and policy',timing(),data([['Policy digest',p.policyDigest,true],['Contract code hash',TESTED_WASM,true]]),links()));
+  if(n){
+   const downloads=buttons(button('receipts','Download receipts'));
+   if(o&&!pending&&!q)downloads.append(button('statement','Download statement'),button('state','Download state report'));
+   side.append(create('h3','Keep a record'),downloads,hint(o&&!pending&&!q?'The statement compares your receipts with the dated state check.':'A statement also needs a separate matching state check. Use Workspace to compare saved reports offline.'));
+  }
+  side.append(hint('Only the public terms, transaction references and receipts travel in the round file. Share it with the next fee payer. Keep the original hash if a response is lost.'));
+ }
+ root.append(button('back',s?'Leave this round':'Back to files'));
+ return root;
+}
+module.exports=Object.freeze({view});

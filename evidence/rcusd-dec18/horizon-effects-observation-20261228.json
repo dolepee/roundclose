@@ -1,0 +1,1048 @@
+{
+  "network": "Stellar Testnet",
+  "provider": "Stellar Horizon Testnet (horizon-testnet.stellar.org)",
+  "baseSourceCommit": "5d131e8fd6280455a2c509e515f782b50eee0b93",
+  "scope": "Dated read-only public observations. A digest and provider response are not a cryptographic ledger-entry proof, current eligibility, signing authority, or permission to send. The projection omits unrelated fields.",
+  "ledgerEntryInclusionProven": false,
+  "currentStateVerified": false,
+  "paymentAuthority": false,
+  "maySign": false,
+  "maySend": false,
+  "newTransactionSubmitted": false,
+  "schema": "roundclose/rcusd-horizon-effects-observation/v1",
+  "round": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+  "assetContract": "CDFBC4ID5DVSNQKZK757R2YCXXZDMCGNJMT44M7WUW5GSGEQS3MLHLYE",
+  "asset": "self-issued test RCUSD (not USDC)",
+  "issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+  "observedDateUtc": "2026-12-28",
+  "proofSha256": "b5320b2f9427970a267da6b2142f1c62b18686616c62b780b4c704216f382a99",
+  "terminalResponsesRetained": 16,
+  "browserProjectionsRetained": 16,
+  "accountHandling": "RCUSD public participant addresses have been replaced by deterministic SHA-256 comparison labels. This is not anonymity; public addresses remain discoverable via the original transaction links. No private custody information is included.",
+  "records": [
+    {
+      "hash": "b369448490791d418d9e06f32fbeb937fee4cd7e786ea9920a967f2d83565c9f",
+      "kind": "fund",
+      "slot": null,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/b369448490791d418d9e06f32fbeb937fee4cd7e786ea9920a967f2d83565c9f/effects",
+        "observedAtUtc": "2026-12-28T19:45:24.422Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "359f2af200a20d8df5406959cbeecb384535a8cce690c8921a987ff346c2e937",
+        "data": [
+          {
+            "accountSha256": "827f96af98e725f2bb198ade40b5e37a78d4e4ad60e1f240f1c643bb5e01fee9",
+            "amount": "50.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:38:35Z",
+            "type": "account_debited"
+          },
+          {
+            "accountSha256": "827f96af98e725f2bb198ade40b5e37a78d4e4ad60e1f240f1c643bb5e01fee9",
+            "amount": "50.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:38:35Z",
+            "type": "contract_credited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "bbe4fe4c3a6f53ce7f3756ebde19da91a85e269f198117043ffade64d90d7855",
+      "kind": "fixed",
+      "slot": 1,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/bbe4fe4c3a6f53ce7f3756ebde19da91a85e269f198117043ffade64d90d7855/effects",
+        "observedAtUtc": "2026-12-28T19:45:25.094Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "cc1dbda049459f3d2bddb3cbc4bc3f9e8990275f4f7def2004a4a9d94febd637",
+        "data": [
+          {
+            "accountSha256": "74d320e4da504542f22cdf159868132a0847c9d8d2bbe3995b7ea0dc000d4b5e",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:38:40Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "74d320e4da504542f22cdf159868132a0847c9d8d2bbe3995b7ea0dc000d4b5e",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:38:40Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "5508566b6ee42e85f6da552779e9c5578b7b2f69035eb94d7cc819edb6bdf1d0",
+      "kind": "fixed",
+      "slot": 3,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/5508566b6ee42e85f6da552779e9c5578b7b2f69035eb94d7cc819edb6bdf1d0/effects",
+        "observedAtUtc": "2026-12-28T19:45:25.485Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "e454d32b00fa731ed85222709303ab863dc6bd471e2404df68a72ea61f4a06e9",
+        "data": [
+          {
+            "accountSha256": "3b9910d56c825fabf21fdafbe6e035d34c17c2ca1d8e9f1c982c4b318f940321",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:05Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "3b9910d56c825fabf21fdafbe6e035d34c17c2ca1d8e9f1c982c4b318f940321",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:05Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "e72b93c498a5f67accc09037ac5f96eaa6b8bff5baafc100e265c74976452243",
+      "kind": "fixed",
+      "slot": 2,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/e72b93c498a5f67accc09037ac5f96eaa6b8bff5baafc100e265c74976452243/effects",
+        "observedAtUtc": "2026-12-28T19:45:25.914Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "5a14cc6d1bbb67765d5e34e884c027359991fee6609dca5c3fdf4ed450cb63d9",
+        "data": [
+          {
+            "accountSha256": "899b43b1f7c53274e17004ed0594b357010f2fd10da4ee9a0c221d72f57b5dd9",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:20Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "899b43b1f7c53274e17004ed0594b357010f2fd10da4ee9a0c221d72f57b5dd9",
+            "amount": "5.0000000",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:20Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22",
+      "kind": "fixed",
+      "slot": 4,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22/effects",
+        "observedAtUtc": "2026-12-28T19:43:26+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "537074a7dc7d59215beb1951b5287c7708893b5453756fd6dafb6765cc406a3d",
+        "dataSha256": "b4bc4ba8796509daea0215dca2eecba0530c5e13ea64ecae0561334d5e0f4a13",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "4.9879300",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:30Z",
+            "accountSha256": "b53f6c54dba9fbdb5d676265189b51fb7d43eaee8d8cc17a9a40209480dfcc14"
+          },
+          {
+            "type": "account_credited",
+            "amount": "4.9879300",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:39:30Z",
+            "accountSha256": "b53f6c54dba9fbdb5d676265189b51fb7d43eaee8d8cc17a9a40209480dfcc14"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "5c05e83d734bbf972da63ca1e30674e89a4441d53c89a7230a88f380063da93e",
+      "kind": "fixed",
+      "slot": 6,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/5c05e83d734bbf972da63ca1e30674e89a4441d53c89a7230a88f380063da93e/effects",
+        "observedAtUtc": "2026-12-28T19:43:26+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "38fbdf906b9074fc4454878b15b2f133b406df8dc9aee366a1cd66bca37ad207",
+        "dataSha256": "efefb6f194804034bf4c2ce31e34b811a8fa9c221832c865e107bd8e1c134c19",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "4.4918300",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:15Z",
+            "accountSha256": "e8079f7217a1aae875ff4506a0f97123553f87c961699d89243c11fe2a5eeed5"
+          },
+          {
+            "type": "account_credited",
+            "amount": "4.4918300",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:15Z",
+            "accountSha256": "e8079f7217a1aae875ff4506a0f97123553f87c961699d89243c11fe2a5eeed5"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "36b9a33e860cc06ef098957c098d79c4856bdc13aebdfa5518d677b8352437d0",
+      "kind": "fixed",
+      "slot": 5,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/36b9a33e860cc06ef098957c098d79c4856bdc13aebdfa5518d677b8352437d0/effects",
+        "observedAtUtc": "2026-12-28T19:43:26+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "dde575e4101bb2ba1b49f81efe135a4f752c09a1595b65d35dbae6b7e2aee698",
+        "dataSha256": "c408b2a052465394db4ead4b80af51f3dd64a5a10931b577931322567f32cf85",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "4.5480000",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:00Z",
+            "accountSha256": "b24f012633a5efe4f66b6f380b015551b41a497c321bf6dfebeda337c56806bc"
+          },
+          {
+            "type": "account_credited",
+            "amount": "4.5480000",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:00Z",
+            "accountSha256": "b24f012633a5efe4f66b6f380b015551b41a497c321bf6dfebeda337c56806bc"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "19a8475edb1e29496251e448da597149c08691de4298be9d4abbee7b511a78f6",
+      "kind": "fixed",
+      "slot": 7,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/19a8475edb1e29496251e448da597149c08691de4298be9d4abbee7b511a78f6/effects",
+        "observedAtUtc": "2026-12-28T19:43:26+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "117858cace5671931d4bf2b72850e4652da41af0098f081356452dcf775e34cf",
+        "dataSha256": "7db2eaa20c12965a60e1183c07aa2f711b2c782ff3400e8dc30bcc318466d8d4",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "4.2856600",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:30Z",
+            "accountSha256": "4ccf86ccaeb0cc5b4232a11cb8bab26eaaf7d8294cd8b29de60410daa58a0bad"
+          },
+          {
+            "type": "account_credited",
+            "amount": "4.2856600",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:30Z",
+            "accountSha256": "4ccf86ccaeb0cc5b4232a11cb8bab26eaaf7d8294cd8b29de60410daa58a0bad"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "cb01dab311f45625591cdbfb6bb7fe1b8e963ef3bb6b2bd57a1d3fafb596f548",
+      "kind": "fixed",
+      "slot": 9,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/cb01dab311f45625591cdbfb6bb7fe1b8e963ef3bb6b2bd57a1d3fafb596f548/effects",
+        "observedAtUtc": "2026-12-28T19:45:26.372Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "c586d57edfb3a703e5b54279688f7c47ccd05369eecc5ae5bd0884768da20711",
+        "data": [
+          {
+            "accountSha256": "5afeaeace8c1ed0ba4777837e0f8e598185a80fbc8f161a5dd9058b780cec65a",
+            "amount": "2.4646100",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:55Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "5afeaeace8c1ed0ba4777837e0f8e598185a80fbc8f161a5dd9058b780cec65a",
+            "amount": "2.4646100",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:40:55Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "1dd07aa7a2e39d9f644304f70f0ea10e1a478bc75bf2cab6ba6f46d3cbd43624",
+      "kind": "fixed",
+      "slot": 8,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/1dd07aa7a2e39d9f644304f70f0ea10e1a478bc75bf2cab6ba6f46d3cbd43624/effects",
+        "observedAtUtc": "2026-12-28T19:45:26.946Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "9762fdfb27a7bfa6c759a71dec3b90d9f879dc80b6a15c02d0d41c087a3534c1",
+        "data": [
+          {
+            "accountSha256": "61e363ceeac1a4e8255d1ecba16a0cf73a7508110c8c137c0e99bdb68912a4b5",
+            "amount": "4.0638600",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:15Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "61e363ceeac1a4e8255d1ecba16a0cf73a7508110c8c137c0e99bdb68912a4b5",
+            "amount": "4.0638600",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:15Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "9154fb4d1c91ffbc56a947818e107262bab537fe62e4d13903427b6e5123e495",
+      "kind": "fixed",
+      "slot": 10,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/9154fb4d1c91ffbc56a947818e107262bab537fe62e4d13903427b6e5123e495/effects",
+        "observedAtUtc": "2026-12-28T19:45:27.461Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "80fb10933b6e82238d80d2849a52b1cdc6307d4259d8c7d9960844165c58ab47",
+        "data": [
+          {
+            "accountSha256": "b9cae34ff7781efd571c6aee3a705707fde6c5eca84f4825d5e37f2e68f86790",
+            "amount": "1.8501600",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:25Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "b9cae34ff7781efd571c6aee3a705707fde6c5eca84f4825d5e37f2e68f86790",
+            "amount": "1.8501600",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:25Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "a8e06d15dcc1d33904003936ac47f86681b5e638588465cc99b5afadfd536a69",
+      "kind": "fixed",
+      "slot": 11,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/a8e06d15dcc1d33904003936ac47f86681b5e638588465cc99b5afadfd536a69/effects",
+        "observedAtUtc": "2026-12-28T19:45:27.970Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "dd6de3fe18051d03603289305a7604a5130a9ef5be17d4cf841ffdb52ea2c800",
+        "data": [
+          {
+            "accountSha256": "5d3d6e5083b3564497a8e246e68ac7d2d1bcfe55b892031c53faa021459236d7",
+            "amount": "1.6452500",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:55Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "5d3d6e5083b3564497a8e246e68ac7d2d1bcfe55b892031c53faa021459236d7",
+            "amount": "1.6452500",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:55Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "04fc30a5da08e746ab26be3018ee039f0603a1ec2ab657366de7d11c56c0d4f4",
+      "kind": "fixed",
+      "slot": 12,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/04fc30a5da08e746ab26be3018ee039f0603a1ec2ab657366de7d11c56c0d4f4/effects",
+        "observedAtUtc": "2026-12-28T19:43:38+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "46bcaff291f0994da2fca1e3d45669c74590e317527961dd828d7de4cf046f9e",
+        "dataSha256": "d86e040b46c5d6839fb3422c735f4437bfb91fd457ccdb81e7627c9e71c3970d",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "1.4926400",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:55Z",
+            "accountSha256": "0ac2d57d3632c3aeee1211797134d7d902da8ba114165021625d696e077b2cab"
+          },
+          {
+            "type": "account_credited",
+            "amount": "1.4926400",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:41:55Z",
+            "accountSha256": "0ac2d57d3632c3aeee1211797134d7d902da8ba114165021625d696e077b2cab"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "81c5f6533758a6083abba900c8dbc693bfe81f9a7e327c4f2b09feb01158c600",
+      "kind": "fixed",
+      "slot": 14,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/81c5f6533758a6083abba900c8dbc693bfe81f9a7e327c4f2b09feb01158c600/effects",
+        "observedAtUtc": "2026-12-28T19:43:38+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "d34df40d7e115d38cc3954929dd2f77b43e25c41d0e58cdff49cb7ae781325c9",
+        "dataSha256": "a016fed085634b1de91dd0880bc437000db1f07274774747a2b5e5cf8ed00ee0",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "1.3128800",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:00Z",
+            "accountSha256": "e8d5a8733d700a64b5cfe41c9c689b44600e8c5fd40828888bd2b972fc494a39"
+          },
+          {
+            "type": "account_credited",
+            "amount": "1.3128800",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:00Z",
+            "accountSha256": "e8d5a8733d700a64b5cfe41c9c689b44600e8c5fd40828888bd2b972fc494a39"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "77fcf480a9d3f911fa1f3e62da2986d74f76f396c6ff1dd108f39ce6b18332f9",
+      "kind": "fixed",
+      "slot": 15,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/77fcf480a9d3f911fa1f3e62da2986d74f76f396c6ff1dd108f39ce6b18332f9/effects",
+        "observedAtUtc": "2026-12-28T19:43:38+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "b1fbd927397e3ab564e6fd8a6d6314c400d5e18a0f00241b85e1ed22774b180a",
+        "dataSha256": "4e9368e4e0510bb1238cd1656bb2c90aba574110387bbdc87eba7219bf47d8bd",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "1.2868400",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:00Z",
+            "accountSha256": "da10b7ca4052241e26a9acbb209808987db092af202211f36f605c843e233717"
+          },
+          {
+            "type": "account_credited",
+            "amount": "1.2868400",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:00Z",
+            "accountSha256": "da10b7ca4052241e26a9acbb209808987db092af202211f36f605c843e233717"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "b5dc93489de7aa2507d6c7ddcdef483fb2731881789ec2ef85b121c28b962ee6",
+      "kind": "fixed",
+      "slot": 16,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/b5dc93489de7aa2507d6c7ddcdef483fb2731881789ec2ef85b121c28b962ee6/effects",
+        "observedAtUtc": "2026-12-28T19:43:38+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "d2aa5c7fa363b06ffee03e811583b397ecf2a001d2b88469a6c3c44e96861096",
+        "dataSha256": "e1109f62de272e73b721c9d7b2ea74418e120f898847c02ea2121f2a99ce038d",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "1.1556500",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:10Z",
+            "accountSha256": "cc5935fb016a4dab5173094b5cc54c11138ecf75d374a7b6dce57078fdf970a5"
+          },
+          {
+            "type": "account_credited",
+            "amount": "1.1556500",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T08:42:10Z",
+            "accountSha256": "cc5935fb016a4dab5173094b5cc54c11138ecf75d374a7b6dce57078fdf970a5"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "04c3aa63e17cb9f7734d078645bb7c869b549b9ea838a6c68b11123cc5634181",
+      "kind": "vote",
+      "slot": null,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/04c3aa63e17cb9f7734d078645bb7c869b549b9ea838a6c68b11123cc5634181/effects",
+        "observedAtUtc": "2026-12-28T19:45:28.480Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "data": []
+      },
+      "voteOperation": {
+        "url": "https://horizon-testnet.stellar.org/transactions/04c3aa63e17cb9f7734d078645bb7c869b549b9ea838a6c68b11123cc5634181/operations",
+        "observedAtUtc": "2026-12-28T19:44:02+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "afccfa112089d09aed1e9027910bdce762dceeccf92b871caa6a90b027b6ae95",
+        "dataSha256": "c3a391803d795c419acb73055b1d8ae22c96b5426f12dcca680bf92fb08a3da2",
+        "data": [
+          {
+            "type": "invoke_host_function",
+            "transaction_successful": true,
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "created_at": "2026-12-18T09:01:15Z",
+            "transaction_hash": "04c3aa63e17cb9f7734d078645bb7c869b549b9ea838a6c68b11123cc5634181",
+            "sourceAccountSha256": "8238cde8451dc62e2d423e42487d14162a840a56375dbe298ade6078083c378e",
+            "parameterSha256": "df59c3c1c5a39d649fe88fcc47b8ba7742fa4eb4d350710c44c11b94d3019650",
+            "methodParameter": {
+              "value": "AAAADwAAAAZyZWplY3QAAA==",
+              "type": "Sym"
+            },
+            "contractParameterSha256": "946a6542c7f491da9e89ae036f9d558ae9955f176bb7f5eaa90d9ee131e49b1b"
+          }
+        ]
+      }
+    },
+    {
+      "hash": "56195860b570921a40fae98805c1c9494162bc7f5f60b7605afb46f46c4cbc47",
+      "kind": "vote",
+      "slot": null,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/56195860b570921a40fae98805c1c9494162bc7f5f60b7605afb46f46c4cbc47/effects",
+        "observedAtUtc": "2026-12-28T19:45:28.995Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "data": []
+      },
+      "voteOperation": {
+        "url": "https://horizon-testnet.stellar.org/transactions/56195860b570921a40fae98805c1c9494162bc7f5f60b7605afb46f46c4cbc47/operations",
+        "observedAtUtc": "2026-12-28T19:44:02+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "d59499429612f69697aef125ae34963e7ce9d7da7c47cb1a200f252c6bfc9105",
+        "dataSha256": "04f87f071513accf10b331d4ef86ec66851ea9ee26b196216d5e898794846f55",
+        "data": [
+          {
+            "type": "invoke_host_function",
+            "transaction_successful": true,
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "created_at": "2026-12-18T09:08:10Z",
+            "transaction_hash": "56195860b570921a40fae98805c1c9494162bc7f5f60b7605afb46f46c4cbc47",
+            "sourceAccountSha256": "65c12d71d874c730e4f2df8d6b8c2a12fdc992e4f6f774a2c9083a8ed7a0676b",
+            "parameterSha256": "70020dae1a91d97cd7caf1c7748a8788c4f7aefc6c6b0cae2a72725ae380cf17",
+            "methodParameter": {
+              "value": "AAAADwAAAAZyZWplY3QAAA==",
+              "type": "Sym"
+            },
+            "contractParameterSha256": "946a6542c7f491da9e89ae036f9d558ae9955f176bb7f5eaa90d9ee131e49b1b"
+          }
+        ]
+      }
+    },
+    {
+      "hash": "bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa",
+      "kind": "credit",
+      "slot": 4,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa/effects",
+        "observedAtUtc": "2026-12-28T19:45:29.576Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "782f0b60e7c479fcc2ed36480daa6c061a800445cd531b361afddf4b4a1a1966",
+        "data": [
+          {
+            "accountSha256": "b53f6c54dba9fbdb5d676265189b51fb7d43eaee8d8cc17a9a40209480dfcc14",
+            "amount": "0.0120700",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:08:55Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "b53f6c54dba9fbdb5d676265189b51fb7d43eaee8d8cc17a9a40209480dfcc14",
+            "amount": "0.0120700",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:08:55Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "aa8fd7ef082d94505dfe2b903eb9ffe0dc6bb864c987bc659bfd279e243da223",
+      "kind": "credit",
+      "slot": 5,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/aa8fd7ef082d94505dfe2b903eb9ffe0dc6bb864c987bc659bfd279e243da223/effects",
+        "observedAtUtc": "2026-12-28T19:45:29.978Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "2189331c4fedc5b1a2e10b77a72a37cb13f44794cdf72e0aedceef76d5708f7b",
+        "data": [
+          {
+            "accountSha256": "b24f012633a5efe4f66b6f380b015551b41a497c321bf6dfebeda337c56806bc",
+            "amount": "0.2230665",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:20Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "b24f012633a5efe4f66b6f380b015551b41a497c321bf6dfebeda337c56806bc",
+            "amount": "0.2230665",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:20Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "1ee69ed69c3325a03aca719fa4c0d2d07dd5681ab0b64aed21584d22f54caef0",
+      "kind": "credit",
+      "slot": 6,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/1ee69ed69c3325a03aca719fa4c0d2d07dd5681ab0b64aed21584d22f54caef0/effects",
+        "observedAtUtc": "2026-12-28T19:43:49+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "5d74a15dc94ea143dc1cb5ef9208c8120867fb5f4523b31ad04a211d3e8a2f91",
+        "dataSha256": "d10ce3900690c831cbfc002023fb4e249df2e6fd397acd57b32d845a540218e9",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.2203115",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:30Z",
+            "accountSha256": "e8079f7217a1aae875ff4506a0f97123553f87c961699d89243c11fe2a5eeed5"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.2203115",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:30Z",
+            "accountSha256": "e8079f7217a1aae875ff4506a0f97123553f87c961699d89243c11fe2a5eeed5"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "3f1e458cf3159a0ec061aed7613c31679137f63d61e319a0b973ee31d6b75c4c",
+      "kind": "credit",
+      "slot": 7,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/3f1e458cf3159a0ec061aed7613c31679137f63d61e319a0b973ee31d6b75c4c/effects",
+        "observedAtUtc": "2026-12-28T19:43:49+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "1001866b51193a7fabe2600a9023fcfa0a2dc0b60ee9d98b780075fe923cd8c1",
+        "dataSha256": "b3be9497d12a434c3b99e6d38f9f8832169b8fb3f617e97c2f06180c96237aa7",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.2101994",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:45Z",
+            "accountSha256": "4ccf86ccaeb0cc5b4232a11cb8bab26eaaf7d8294cd8b29de60410daa58a0bad"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.2101994",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:09:45Z",
+            "accountSha256": "4ccf86ccaeb0cc5b4232a11cb8bab26eaaf7d8294cd8b29de60410daa58a0bad"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "b384537268ce450d6e592c7b70f9ec0af32b7b30dd988950cdc4aab2f4b8e064",
+      "kind": "credit",
+      "slot": 9,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/b384537268ce450d6e592c7b70f9ec0af32b7b30dd988950cdc4aab2f4b8e064/effects",
+        "observedAtUtc": "2026-12-28T19:43:49+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "70da4cf0f11469f23b1bba17035783c6b3a9a5d1906d815f9d5607a8bb3c4df8",
+        "dataSha256": "a689ac6ce9d24b1ed26f02dfa20580c1761298525acddf0c726958d558081a5e",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.1208821",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:10Z",
+            "accountSha256": "5afeaeace8c1ed0ba4777837e0f8e598185a80fbc8f161a5dd9058b780cec65a"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.1208821",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:10Z",
+            "accountSha256": "5afeaeace8c1ed0ba4777837e0f8e598185a80fbc8f161a5dd9058b780cec65a"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "03edf01b76b1071290076eb895b8458787684e39ea7373d2512dc77e42f5d14b",
+      "kind": "credit",
+      "slot": 8,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/03edf01b76b1071290076eb895b8458787684e39ea7373d2512dc77e42f5d14b/effects",
+        "observedAtUtc": "2026-12-28T19:43:49+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "2775ec50fee71df9c57d834f60e3cb264cf75fe2682ff149ff8a609c41d6ba8d",
+        "dataSha256": "36714bdb3724ef8e60c1b12c2561472d7a875cedee8be837186dd0fa1b3c3354",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.1993208",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:10Z",
+            "accountSha256": "61e363ceeac1a4e8255d1ecba16a0cf73a7508110c8c137c0e99bdb68912a4b5"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.1993208",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:10Z",
+            "accountSha256": "61e363ceeac1a4e8255d1ecba16a0cf73a7508110c8c137c0e99bdb68912a4b5"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "96024e20871e55654a15663349bda05a921673bf96449a1e49f032531f3b028b",
+      "kind": "credit",
+      "slot": 11,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/96024e20871e55654a15663349bda05a921673bf96449a1e49f032531f3b028b/effects",
+        "observedAtUtc": "2026-12-28T19:45:30.408Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "a13ddd0851b28944cbe58aa174473cfa6433db61b81704979daa54c97282084e",
+        "data": [
+          {
+            "accountSha256": "5d3d6e5083b3564497a8e246e68ac7d2d1bcfe55b892031c53faa021459236d7",
+            "amount": "0.0806948",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:15Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "5d3d6e5083b3564497a8e246e68ac7d2d1bcfe55b892031c53faa021459236d7",
+            "amount": "0.0806948",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:15Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "81537ca371f093e734321cc12782124d31b5356ad22b8bcd6dfb246ec6fed031",
+      "kind": "credit",
+      "slot": 10,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/81537ca371f093e734321cc12782124d31b5356ad22b8bcd6dfb246ec6fed031/effects",
+        "observedAtUtc": "2026-12-28T19:45:30.873Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "d870a6de8b2a8433176c004cbca46af3fdcff29bc2dc6b572354e5efe64582e1",
+        "data": [
+          {
+            "accountSha256": "b9cae34ff7781efd571c6aee3a705707fde6c5eca84f4825d5e37f2e68f86790",
+            "amount": "0.0907451",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:15Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "b9cae34ff7781efd571c6aee3a705707fde6c5eca84f4825d5e37f2e68f86790",
+            "amount": "0.0907451",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:15Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "66b20eadc4e23ae4f171151c449a59ff63e0cd7aa80b1cacaddcf039ccac8090",
+      "kind": "credit",
+      "slot": 12,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/66b20eadc4e23ae4f171151c449a59ff63e0cd7aa80b1cacaddcf039ccac8090/effects",
+        "observedAtUtc": "2026-12-28T19:45:31.309Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "657f1967f2274e27d3deefdef8d747fa7445b356436da6141e3a5dc04cb0c95d",
+        "data": [
+          {
+            "accountSha256": "0ac2d57d3632c3aeee1211797134d7d902da8ba114165021625d696e077b2cab",
+            "amount": "0.0732097",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:40Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "0ac2d57d3632c3aeee1211797134d7d902da8ba114165021625d696e077b2cab",
+            "amount": "0.0732097",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:40Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "8ffc8331ab9b3f1f0e984a9628b798b026d6bb43dc21359bc77af190d7539d2c",
+      "kind": "credit",
+      "slot": 14,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/8ffc8331ab9b3f1f0e984a9628b798b026d6bb43dc21359bc77af190d7539d2c/effects",
+        "observedAtUtc": "2026-12-28T19:45:31.656Z",
+        "method": "browser-visible-json",
+        "rawResponseSha256": null,
+        "dataSha256": "3addaa6b46f759d198fac6b9d040142ec45d4ce2ca943df6805f224a2a6f1db1",
+        "data": [
+          {
+            "accountSha256": "e8d5a8733d700a64b5cfe41c9c689b44600e8c5fd40828888bd2b972fc494a39",
+            "amount": "0.0643930",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:45Z",
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN"
+          },
+          {
+            "accountSha256": "e8d5a8733d700a64b5cfe41c9c689b44600e8c5fd40828888bd2b972fc494a39",
+            "amount": "0.0643930",
+            "asset_code": "RCUSD",
+            "asset_type": "credit_alphanum12",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:10:45Z",
+            "type": "account_credited"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "425cce3a21ad4ec9c69f1747cdbbd5c6ecb7fb16aa5441d2a9f49a9f29f48fb5",
+      "kind": "credit",
+      "slot": 16,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/425cce3a21ad4ec9c69f1747cdbbd5c6ecb7fb16aa5441d2a9f49a9f29f48fb5/effects",
+        "observedAtUtc": "2026-12-28T19:44:02+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "afb84d83928385acd081aaaf79c5451ee0efbfa8f452cad6ffe89a3df81fec46",
+        "dataSha256": "e3f1827de2b237e9511fe9f872f9dd1b5971f531508fe720dc70aac93a246f7e",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.0566813",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:11:10Z",
+            "accountSha256": "cc5935fb016a4dab5173094b5cc54c11138ecf75d374a7b6dce57078fdf970a5"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.0566813",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:11:10Z",
+            "accountSha256": "cc5935fb016a4dab5173094b5cc54c11138ecf75d374a7b6dce57078fdf970a5"
+          }
+        ]
+      },
+      "voteOperation": null
+    },
+    {
+      "hash": "545479f46b8c31606e7c517e46dd4236634f4b8e606afac7bdc660155d353815",
+      "kind": "credit",
+      "slot": 15,
+      "effects": {
+        "url": "https://horizon-testnet.stellar.org/transactions/545479f46b8c31606e7c517e46dd4236634f4b8e606afac7bdc660155d353815/effects",
+        "observedAtUtc": "2026-12-28T19:44:02+00:00",
+        "method": "https-direct-json",
+        "rawResponseSha256": "00b270531ac0266e5be71a2d4172ccd4da5883660c99670edeee1cb122cc9334",
+        "dataSha256": "47c90fe739cc078456e7f5d2449babc731a6f18d154b91cc8d28f405e9ed8b07",
+        "data": [
+          {
+            "type": "contract_debited",
+            "contract": "CBYRNERHHX2FCSTKASDQZIIMFTCBFYENDF2PUP46ZK73JIRUVOOKT7TN",
+            "amount": "0.0631158",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:11:25Z",
+            "accountSha256": "da10b7ca4052241e26a9acbb209808987db092af202211f36f605c843e233717"
+          },
+          {
+            "type": "account_credited",
+            "amount": "0.0631158",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "RCUSD",
+            "asset_issuer": "GAEHHHUVUKBAQMNEURMQUOV66I6EOHRIF4XMOTAUJGBH4HAHQZ5GBKXM",
+            "created_at": "2026-12-18T09:11:25Z",
+            "accountSha256": "da10b7ca4052241e26a9acbb209808987db092af202211f36f605c843e233717"
+          }
+        ]
+      },
+      "voteOperation": null
+    }
+  ]
+}

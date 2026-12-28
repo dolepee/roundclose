@@ -6,6 +6,7 @@ const Policy=require('./organizer-policy-artifact.cjs');
 const {reviewPlan}=require('./organizer-round-intake.cjs');
 const {verifyReceiptPrefix}=require('./organizer-round-receipts.cjs');
 const {importedReport}=require('./policy-settlement-handoff.cjs');
+const {closedLedgerWindows}=require('./operator-state-reconciliation.cjs');
 const H=raw=>createHash('sha256').update(raw).digest('hex');
 const J=JSON.stringify;
 const pretty=v=>J(v,null,2)+'\n';
@@ -83,7 +84,7 @@ function observe(plan,artifactRaw,history){
    recipients:q.rows.map(r=>({index:r.index,address:r.recipient,paidStroops:r.paidStroops,
      remainingStroops:r.remainingCommittedStroops,refundAttributionStroops:r.sponsorRefundAttributionStroops}))}};
 }
-function next(plan,proof,summary){
+function next(plan,proof,summary,legacyBoundary=false){
  const n=proof?.count??0;
  if(n===7)return {status:'CLOSED_IN_FILES',step:null};
  const s=plan.stages[n];
@@ -91,9 +92,14 @@ function next(plan,proof,summary){
  // A later state can still agree with the receipts after a deadline.
  // The route described by this planner needs BOTH approvals before that cutoff.
  if(summary){
-  if(n<5&&summary.ledger>plan.decisionThrough||n===5&&summary.ledger>plan.claimThrough)
+  const windows=closedLedgerWindows(summary.ledger,plan.decisionThrough,plan.claimThrough);
+  // Legacy wording is used only to verify an exact older export, never to
+  // generate or return a fresh action recommendation.
+  const decisionEnded=legacyBoundary?summary.ledger>plan.decisionThrough:windows.decisionEnded;
+  const claimEnded=legacyBoundary?summary.ledger>plan.claimThrough:windows.claimEnded;
+  if((n<5&&decisionEnded)||(n===5&&claimEnded))
    return {status:'WINDOW_ENDED_IN_FILES',step:null};
-  if(n===6)status=summary.ledger<=plan.claimThrough?'CLAIM_WINDOW_IN_FILES':'RECHECK_UNCLAIMED_BALANCE';
+  if(n===6)status=claimEnded?'RECHECK_UNCLAIMED_BALANCE':'CLAIM_WINDOW_IN_FILES';
  }
  return {status,step:{ordinal:s.ordinal,stage:s.stage,method:s.method,role:s.role,index:s.index,
   feePayer:s.feePayer,destination:n===1?summary.round:s.destination,
@@ -116,7 +122,14 @@ function reviewProgress(inputs,history=null){
 function verifyProgress(raw,inputs,history=null){
  need(typeof raw==='string'&&Buffer.byteLength(raw,'utf8')<=65536,'EXPORT_SIZE','Choose the complete progress file.');
  const v=reviewProgress(inputs,history);
- need(raw===pretty(v.progress),'EXPORT_MISMATCH','This export cannot be reproduced from the selected inputs.');
+ if(raw!==pretty(v.progress)){
+  // Accept only the exact canonical legacy v1 export rederived from these
+  // same independently selected inputs. Always return corrected guidance.
+  const {progressSha256,...body}=v.progress;
+  const legacyBody={...body,next:next(v.plan,{count:body.receiptCount},body.observation,true)};
+  const legacy={...legacyBody,progressSha256:H(J(legacyBody))};
+  need(raw===pretty(legacy),'EXPORT_MISMATCH','This export cannot be reproduced from the selected inputs.');
+ }
  return v;
 }
 module.exports=Object.freeze({reviewProgress,verifyProgress,pretty});
