@@ -1,5 +1,5 @@
 'use strict';
-// No network or wallet requests; all comparison requires a separate explicit selection.
+// Lookup and comparison stay offline. Only a separate, optional control can check a wallet message.
 const A=require('./organizer-policy-artifact.cjs'),Reg=require('./operator-state-register.cjs'),{sample,DRAFT_LIMIT}=require('./operator-model.cjs'),{buildCustomDraft}=require('./product-model.cjs');
 const {createSettlementHandoff,importedReport}=require('./policy-settlement-handoff.cjs');
 // Keep the original raw text for duplicate-key, size and digest checks.
@@ -42,6 +42,7 @@ function roleBox(){
   <p id="role-help" class="subtle">Use a 56-character public G address. Never paste a secret key. Your lookup stays on this device.</p>
   <p id="role-status" role="status" aria-live="polite" aria-atomic="true"></p>
   <div id="role-result"></div>
+  <div id="role-proof" hidden></div>
   <button class="button secondary" id="role-jump" type="button" disabled hidden>Compare with a record</button>
  </section>`;
 }
@@ -316,6 +317,13 @@ function mount(doc,recorded,storage){
  const desk=createSettlementHandoff(recorded,register,()=>supplied?.raw);
  const choices=new Map();
  let current=null,comparedKey='',priorRegister=null,availability='initial';
+ // The lookup, signature check and settlement report cannot contribute to one another.
+ let proofInput=null;
+ const wallet=require('./role-address-panel.cjs').mount(doc,q('#role-proof'),()=>{
+  if(!proofInput||!artifact||current!==proofInput.selection||current.address!==address.value||
+    input.value!==proofInput.raw||JSON.stringify(artifact,null,2)!==proofInput.raw)return null;
+  return proofInput;
+ });
  function option(key,label,view,source){
   choices.set(key,{view,source});
   const o=el('option',key.startsWith('saved:')?'Saved · '+view.round.slice(-6)+' · '+view.ledger:label);
@@ -331,6 +339,7 @@ function mount(doc,recorded,storage){
   jump.textContent='Compare with a record';
  }
  function invalidateResult(){
+  wallet.stop('CHANGED');
   comparison=null;
   packet=null;
   comparedKey='';
@@ -417,6 +426,8 @@ function mount(doc,recorded,storage){
  }
  const roleUI=mountRole(doc,el,units,currentPolicy,value=>{
   current=value;
+  proofInput=current?Object.freeze({raw:input.value,selection:current}):null;
+  wallet.select();
   refreshPersonal();
  });
  function invalidateDraft(){
@@ -437,7 +448,7 @@ function mount(doc,recorded,storage){
   if(watchRegister())return;
   if(packet&&comparedKey!==selection.value)chooseAgain();
  }
- doc.defaultView?.addEventListener('storage',e=>{if(e.key===null||e.key===Reg.KEY)reconcile();});
+ doc.defaultView?.addEventListener('storage',e=>{if(e.key===null||e.key===Reg.KEY){wallet.stop('CHANGED');reconcile();}});
  doc.defaultView?.addEventListener('focus',reconcile);
  doc.defaultView?.addEventListener('pageshow',reconcile);
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible')reconcile();});

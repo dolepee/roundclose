@@ -183,6 +183,14 @@ On Evidence, choose **See payments and award notices**. The closed round shows e
 
 In the static build, choose **Check my role** on the home page. Open a shared policy or recorded example, then paste a public Stellar address or choose one listed in the policy. The lookup runs in your browser and proves no account ownership. Keep private keys out of this page.
 
+**Optional address check.** On the [policy page](https://roundclose.dolepee.com/policy/), load a native Testnet practice policy with three recipients and the second award held. Check a listed address, then open **Check this address with Varial**. Lookup and comparison also work without a wallet.
+
+1. Select that Testnet account in Varial. **Check Varial access** checks existing access without requesting permission.
+2. If access is missing, **Connect Varial** lets you choose whether to share the selected public address. Verify the site and account in Varial. [Varial can remember the grant](https://github.com/stellar/freighter-developer-docs/blob/main/extension/connecting.md) after **Clear check**. Manage that permission in the extension.
+3. Only **Verify one message** requests a signature. Compare the origin, address, role, policy digest, random challenge and times on both screens. Decline any further permission request, different message or transaction.
+
+The browser verifies the message locally with Stellar's SDK. The result is limited to that key and message at the displayed time. It expires within two minutes and never enters a report or a stored session. No ledger query checks the signer’s account weight, current account control, eligibility or balance. The check grants no authority and cannot deploy, fund, claim, vote or send. The extension handles its own permission prompts. A signed message can be visible to the extension. No public wallet interoperability is claimed from offline tests.
+
 To check a report on another device, select **Download state-only JSON** in Inspect. Open the intended policy in **Check my role**, find your address, then choose **Open a state report**. Check the full round address against your own records before comparing. A file stays in that tab. The comparison labels it as user supplied and never attaches an archived receipt to it.
 
 For a historical result, choose an observation and compare explicitly. A sponsor sees the pool totals, a reviewer sees their recorded vote and a recipient sees their award at that ledger. Any refund shown on a recipient row went to the sponsor. Only the exact retained observations can link to archived award notices. A saved observation stays separate from the receipt archive. Changing the address clears the personal result. The downloads omit the lookup and still include the policy roster.

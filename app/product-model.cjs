@@ -92,7 +92,7 @@ function reduce(source,action,index){
  }else if(action==='close'){
   if(m.ledger<=p.claim_end)error('Close is unavailable until the claim cutoff.');
   if(before.pending){s.decision='Expired';s.tranche_expired=true;}
-  s.closed=true;s.total_refunded+=before.remaining;event('Closed: remaining committed funds returned to sponsor',before.remaining);
+  s.closed=true;s.total_refunded+=before.remaining;event(before.remaining===0n?'Round closed with no balance left to return':'Round closed and the remaining balance was returned to the sponsor',before.remaining);
  }else error('Unknown practice action.');
  accounting(m);return m;
 }

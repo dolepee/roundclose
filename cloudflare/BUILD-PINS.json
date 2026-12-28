@@ -17,9 +17,17 @@
       "name": "ieee754",
       "version": "1.2.1",
       "sha256": "fe3e2b20c1ebb57c3b390c8f685ad1e04e6f493517fa7e432f4351bb77a1a4d0"
+    },
+    {
+      "name": "@stellar/varial-sdk",
+      "version": "7.0.0",
+      "sha256": "13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c",
+      "noticeSha256": "873369f725d9c6f4502b13e2eb488e50817cacb5ff441a4c1323ec330f996e32"
     }
   ],
   "sourceModules": {
+    "role-address-panel.cjs": "1e524406e3ee110493d8acbf48bec808dbcbc207bd4a69995259bfc8e1083ddf",
+    "role-address-proof.cjs": "c58c5096438e0362daafe588bfc870ef758534d1e9342e6d7c285d634c92b3f0",
     "organizer-round-statement.cjs": "7283f2b1b257455bf7d2f4669e01431d353d9ae54fcd51c58bfa5f12a80357b5",
     "organizer-round-intake.cjs": "2f30b7d7644943ee3cafe14ade3b66c66dc029885ee25574c2dd2a95d593fe12",
     "organizer-round-receipts.cjs": "5a23eaba37a0706ceb9d2834d0d0e38f376992dfe9531068a85d0826f5cc4122",
@@ -30,7 +38,7 @@
     "inspector-browser.cjs": "c956c4da8d663b8efeda505d9ef0d6ce969ad947f82fa67b498c50c8b093f084",
     "operator-model.cjs": "2b032d97a8095685ffeb8b344672c5f31cad33b516d84cdfbcdee575850de7ac",
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
-    "product-model.cjs": "131e9ab34573768bfe4ff17a92bbf1f2ff658ea22a933f50cd2f15ceb7c63450",
+    "product-model.cjs": "170c38950006108e48a36aafc79735900345c47683c050989652967c6ebc6da0",
     "product-view.cjs": "0fc37c75f985281558e0c046dd816142be321db21db11432b7684baf1653d209",
     "public-native-round-readonly.cjs": "0a6363867bb8c4e2d31f6bc0a668c5c84a96c03b8f36490ffc7ecf4d25f5a28f",
     "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
@@ -43,7 +51,7 @@
     "recipient-award-widget.cjs": "849b872f0522b6febb822269a7591a03012fc11bfc5a7cec99705968adb1b6c9",
     "organizer-policy-artifact.cjs": "4f301ccc04df79963d00c45f4cc7e4232683bc14227dc307b23065f3e62bfc15",
     "policy-settlement-handoff.cjs": "1b085c2527912f6300a21756028941be7b1284713daca6b9aa773224b7f0963e",
-    "organizer-policy-view.cjs": "fc324adee89fe35f1d953fea23c52c9f756d3c66403b36bea50401f8218e0d4f"
+    "organizer-policy-view.cjs": "160906d751ef0ba01d2f55cd0815e96c6285f55e02d847a169a6d49f98ca443b"
   },
   "staticInputs": {
     "app/round-3gry-build.cjs": "12a2fc995e6d957cc25a2e993d9a093a36fecdda126c4355ac09d5542d500caa",
@@ -57,15 +65,15 @@
     "app/product-evidence.cjs": "3e071316d3cc1d91d08c8f423a5cf688a114a61a3d10d68d1f129fa9ae24250d",
     "app/inspection-page.cjs": "140105e84c1d7a34779e9f966d3eda78217bdf75dd1f3063589106a7596d153f",
     "cloudflare/browser-entry.js": "1bba886fbf7c56759cf3dc5e01ae5b06392234d8dbeadeda84bfb63d25a6f058",
-    "cloudflare/build.cjs": "31cd46cc4c5c909378226ee3919ac7e15176ceeba67342368bbc61e115e4baf9",
-    "app/product.css": "da3b4e854232cfa0bde1a6218ef6908f02a24b7450bfd1e4b73dcf544167161d",
+    "cloudflare/build.cjs": "b70a94fe32f5727d003c6f7634e3d43516926522c8dd500741e5b49f654df002",
+    "app/product.css": "6503b33872d5e8b3f13cfa8e2f3c845afe71e81509eb3e8585d6498ac188aa1d",
     "app/operator-state-change.cjs": "0a4fda1728f1a530029de96f6071e4f3eb986d55a20667c41bdad0eacd5a73b8",
     "app/operator-state-change-build.cjs": "1060c09f17b963ceb7d38c082680f023dc0c869b0b186e388d5fb79cd377c719",
     "app/operator-state-change-view.cjs": "b9047a1de9592bcebe1a3cd42901907b9c48ce2a2adfd8ed7928f2fdb92fc98b",
     "app/operator-state-change.css": "b604a7e8fe1003d80363fe94fead5b328325e8f0fbdca64eae34097f61d5413c",
     "app/recipient-award-build.cjs": "6def627e17eb4e224fa007d653ae79ddb03d954ec6d05b05131739a5b5f28a89"
   },
-  "bundleSha256": "d150b5c06277ca2a98833fa473c1663e0c7d87cdba0debaa8a60085b987bbb66",
-  "staticInventorySha256": "4d16f98533dc9ff4b811ace28c31fa5eb710cc8ad48dc6ed5a50f57bb63dc255",
+  "bundleSha256": "28a2d91b5c3e14bbd64d9ca3c07a615ba00aa142aa1f4355093d12e9328125f4",
+  "staticInventorySha256": "9e99bea4b23a11bf8a44af2fe38985bcdeb3901d0d8a29ed2a64907812d13731",
   "actualDirectCorsVerified": false
 }

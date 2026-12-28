@@ -618,3 +618,11 @@ button:disabled{opacity:1;color:#626c62;background:#efeee6;border-color:#d5d8c9}
 @media(forced-colors:active){
  #round-review .round-payers select,.route-workspace #roster-editor select[data-col="lane"]{appearance:auto;background-image:none}
 }
+
+/* Local role message check. Keep the read-only role result visible independently. */
+#role-proof[hidden],#role-proof [hidden]{display:none!important}
+.role-proof{min-width:0;overflow-wrap:anywhere}
+.role-proof code{display:block;margin-top:.35rem;font-size:.84rem;overflow-wrap:anywhere}
+.role-proof .button{min-height:44px;white-space:normal}
+.role-proof-message{max-width:100%;padding:.85rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:.6rem;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:.9rem;line-height:1.55}
+.role-proof :is(summary,button,[tabindex]):focus-visible{outline:3px solid #875c1a;outline-offset:3px}

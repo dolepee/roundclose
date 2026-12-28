@@ -6,7 +6,7 @@ if(fs.existsSync(out))throw Error('Refuse to overwrite previously built static a
 const packageDir=(name)=>{let p=path.dirname(req.resolve(name==='buffer'?'buffer/':name));while(!fs.existsSync(path.join(p,'package.json'))||JSON.parse(fs.readFileSync(path.join(p,'package.json'))).name!==name){const next=path.dirname(p);if(next===p)throw Error('Package root');p=next;}return p;};
 const sdkDir=packageDir('@stellar/stellar-sdk'),sdkPkg=JSON.parse(fs.readFileSync(path.join(sdkDir,'package.json')));if(sdkPkg.version!=='17.5.0')throw Error('SDK_PIN');
 const sdk=fs.readFileSync(path.join(sdkDir,'dist','stellar-sdk.min.js'));write('stellar-sdk.min.js',sdk);
-const mods=['organizer-round-statement.cjs','organizer-round-intake.cjs','organizer-round-receipts.cjs','organizer-round-progress.cjs','organizer-round-files.cjs','organizer-round-view.cjs','inspection-history.cjs','inspector-browser.cjs','operator-model.cjs','round-accounting.cjs','product-model.cjs','product-view.cjs','public-native-round-readonly.cjs','closed-round-probe.cjs','closed-round-probe-ui.cjs','operator-state-reconciliation.cjs','operator-state-register.cjs','operator-state-change.cjs','operator-state-view.cjs','recipient-award-notice.cjs','recipient-award-widget.cjs','organizer-policy-artifact.cjs','policy-settlement-handoff.cjs','organizer-policy-view.cjs'];
+const mods=['role-address-panel.cjs','role-address-proof.cjs','organizer-round-statement.cjs','organizer-round-intake.cjs','organizer-round-receipts.cjs','organizer-round-progress.cjs','organizer-round-files.cjs','organizer-round-view.cjs','inspection-history.cjs','inspector-browser.cjs','operator-model.cjs','round-accounting.cjs','product-model.cjs','product-view.cjs','public-native-round-readonly.cjs','closed-round-probe.cjs','closed-round-probe-ui.cjs','operator-state-reconciliation.cjs','operator-state-register.cjs','operator-state-change.cjs','operator-state-view.cjs','recipient-award-notice.cjs','recipient-award-widget.cjs','organizer-policy-artifact.cjs','policy-settlement-handoff.cjs','organizer-policy-view.cjs'];
 const code=new Map(mods.map(n=>['./'+n,fs.readFileSync(path.join(app,n),'utf8')]));
 // Never serve product-evidence.cjs or any raw receipt/module path; the two view
 // helpers below are exact pure equivalents, and evidence HTML is built offline.
@@ -16,6 +16,19 @@ const locked=JSON.parse(fs.readFileSync(path.join(root,'package-lock.json'))).pa
 for(const name of ['buffer','base64-js','ieee754']){const p=packageDir(name),pkg=JSON.parse(fs.readFileSync(path.join(p,'package.json')));if(pkg.version!==locked['node_modules/'+name].version)throw Error('DEPENDENCY_PIN');const js=fs.readFileSync(path.join(p,'index.js'),'utf8');code.set(name,js);third.push({name,version:pkg.version,sha256:H(js)});licenses+='\n\n'+name+' '+pkg.version+' license\n'+fs.readFileSync(path.join(p,'LICENSE'),'utf8');}
 code.set('node:crypto',`const S=globalThis.StellarSdk,B=require('buffer').Buffer;module.exports={createHash(name){if(name!=='sha256')throw Error('HASH');const chunks=[];return {update(v){chunks.push(B.from(v));return this},digest(enc){const x=B.from(S.hash(B.concat(chunks)));return enc?x.toString(enc):x;}}},randomBytes(n){if(!Number.isInteger(n)||n<1||n>65536)throw Error('RANDOM');return B.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));}};`);
 code.set('@stellar/stellar-sdk','module.exports=globalThis.StellarSdk;');
+// Vendored CommonJS module, never a window global. Loaded on explicit access check only.
+{
+ const name='@stellar/varial-sdk',dir=packageDir(name);
+ const vendor=fs.readFileSync(path.join(dir,'build','index.min.js'));
+ const notice=fs.readFileSync(path.join(dir,'NOTICE.md'));
+ const {version}=JSON.parse(fs.readFileSync(path.join(dir,'package.json')));
+ if(version!=='7.0.0'||version!==locked['node_modules/'+name].version||
+    H(vendor)!=='13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c'||
+    H(notice)!=='873369f725d9c6f4502b13e2eb488e50817cacb5ff441a4c1323ec330f996e32')throw Error('VARIAL_DEPENDENCY_PIN');
+ code.set(name,vendor.toString('utf8'));
+ third.push({name,version,sha256:H(vendor),noticeSha256:H(notice)});
+ licenses+='\n\n'+name+' '+version+' (Apache 2.0, license text above)\n'+notice.toString('utf8');
+}
 // Exact historical public-state captures are projected offline; only derived summary/report is bundled.
 const stateReader=require('../app/public-native-round-readonly.cjs'),recorded={};
 for(const [id,file,inputSha,reportSha] of [

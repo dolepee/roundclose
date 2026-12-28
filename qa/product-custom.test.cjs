@@ -90,6 +90,7 @@ test('approved or rejected unclaimed payout presentation tracks cutoff, close an
   a.match(rows()[1],/Claim window ended; awaiting close/);a.doesNotMatch(rows()[1],/>Claim clear award</);a.match(rows()[0],/>Collected</);a.deepEqual(vector(),['900','600','0','300']);
   await post({action:'close'});a.match(rows()[2],/Unclaimed; returned to sponsor/);a.match(rows()[1],/Unclaimed; returned to sponsor/);a.match(rows()[0],/>Collected</);a.deepEqual(vector(),['900','600','300','0']);
   a.doesNotMatch(body,/>Claim held award<|>Claim clear award<|>Claim bonus<|Held award unlocked/);
+  a.match(body,/Round closed and the remaining balance was returned to the sponsor/);
   // Rejection activates prospective capped bonuses independently of base; one collected bonus and unclaimed counterpart remain distinct.
   await post({action:'reset'});await post({action:'fund'});await post({action:'reject',index:'0'});await post({action:'reject',index:'1'});
   a.match(rows()[0],/Bonus 100: Available/);a.match(rows()[1],/Bonus 100: Available/);a.match(rows()[1],/>Claim bonus</);
@@ -102,7 +103,17 @@ test('approved or rejected unclaimed payout presentation tracks cutoff, close an
   await post({action:'claim-base',index:'0'});await post({action:'claim-base',index:'1'});await post({action:'claim-tranche',index:'2'});
   a.deepEqual(vector(),['900','900','0','0']);a.match(rows()[2],/Held award collected/);a.doesNotMatch(body,/>Claim bonus<|>Claim clear award<|>Claim held award</);
   await post({action:'claim-passed'});await post({action:'close'});a.deepEqual(vector(),['900','900','0','0']);a.match(rows()[2],/Held award collected/);a.doesNotMatch(body,/Unclaimed; returned to sponsor/);
+  a.match(body,/Round closed with no balance left to return/);
   // Huge ledger is hypothetical, not falsely made equivalent to a live TTL-safe plan.
   await post({action:'reset'});await post({action:'plan-custom',...make(2),claim:'3999999999'});a.match(body,/3,999,999,999/);a.match(body,/no current ledger, on-network TTL, asset contract or trustline check/);
  }finally{await server.close();}
+});
+
+test('expiry refund must not be reported as a second transfer at close',()=>{
+ let m=buildDraft();
+ for(const [act,i] of [['fund'],['claim-base',0],['claim-base',1],['decision-passed'],['expire'],['claim-passed'],['close']])m=reduce(m,act,i);
+ a.equal(m.state.total_refunded,2000000000n);
+ a.equal(m.events.at(-1).amount,0n);
+ a.equal(m.events.at(-1).message,'Round closed with no balance left to return');
+ a.equal(m.events.filter(e=>e.action==='expire'&&e.amount>0n).length,1);
 });
