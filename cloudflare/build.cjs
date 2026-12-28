@@ -6,7 +6,7 @@ if(fs.existsSync(out))throw Error('Refuse to overwrite previously built static a
 const packageDir=(name)=>{let p=path.dirname(req.resolve(name==='buffer'?'buffer/':name));while(!fs.existsSync(path.join(p,'package.json'))||JSON.parse(fs.readFileSync(path.join(p,'package.json'))).name!==name){const next=path.dirname(p);if(next===p)throw Error('Package root');p=next;}return p;};
 const sdkDir=packageDir('@stellar/stellar-sdk'),sdkPkg=JSON.parse(fs.readFileSync(path.join(sdkDir,'package.json')));if(sdkPkg.version!=='17.5.0')throw Error('SDK_PIN');
 const sdk=fs.readFileSync(path.join(sdkDir,'dist','stellar-sdk.min.js'));write('stellar-sdk.min.js',sdk);
-const mods=['inspection-history.cjs','inspector-browser.cjs','operator-model.cjs','round-accounting.cjs','product-model.cjs','product-view.cjs','public-native-round-readonly.cjs','closed-round-probe.cjs','closed-round-probe-ui.cjs','operator-state-reconciliation.cjs','operator-state-register.cjs','operator-state-view.cjs','recipient-award-notice.cjs','recipient-award-widget.cjs','organizer-policy-artifact.cjs','policy-settlement-handoff.cjs','organizer-policy-view.cjs'];
+const mods=['organizer-round-statement.cjs','organizer-round-intake.cjs','organizer-round-receipts.cjs','organizer-round-progress.cjs','organizer-round-files.cjs','organizer-round-view.cjs','inspection-history.cjs','inspector-browser.cjs','operator-model.cjs','round-accounting.cjs','product-model.cjs','product-view.cjs','public-native-round-readonly.cjs','closed-round-probe.cjs','closed-round-probe-ui.cjs','operator-state-reconciliation.cjs','operator-state-register.cjs','operator-state-change.cjs','operator-state-view.cjs','recipient-award-notice.cjs','recipient-award-widget.cjs','organizer-policy-artifact.cjs','policy-settlement-handoff.cjs','organizer-policy-view.cjs'];
 const code=new Map(mods.map(n=>['./'+n,fs.readFileSync(path.join(app,n),'utf8')]));
 // Never serve product-evidence.cjs or any raw receipt/module path; the two view
 // helpers below are exact pure equivalents, and evidence HTML is built offline.
@@ -30,7 +30,14 @@ bundle+="function RC_REQUIRE(n){if(Object.hasOwn(cache,n))return cache[n].export
 write('roundclose-browser.js',bundle);write('LICENSES.txt',licenses+'\n');
 const e=readEvidence(),decorate=(html,script=false,inspect=false)=>view.inspectorNav(html,inspect,true).replace('Private preview','Public Testnet').replace('Local practice is not a transaction.','Practice is not a transaction.').replace('</body>',(script?'<noscript><p class="frame">Enable JavaScript for browser-local practice and the optional read-only inspector. Recorded evidence remains available without JavaScript.</p></noscript><script src="/stellar-sdk.min.js" defer></script><script src="/roundclose-browser.js" defer></script>':'')+'</body>');
 write('index.html',decorate(view.home(e,false,{staticPages:true})));
-write('evidence/index.html',decorate(view.proof(e,{staticPages:true})));
+const additional=require('../app/round-3gry-build.cjs').assets();
+const original=view.proof(e,{staticPages:true}).replace('Three native-XLM rounds with exact receipt links, plus a separate historical issued-test RCUSD rejection and capped redistribution proof.', 'Open 3GRY for the second approval round. Below are three earlier native-XLM rounds and a separate RCUSD rejection and redistribution record.');
+const marker='See payments and award notices</a>';
+if(original.split(marker).length!==2)throw Error('EVIDENCE_NAV');
+const entry3gry='<a class="button secondary" href="/evidence/3gry/">3GRY · '+additional.doc.receiptCount+' receipts</a>';
+write('evidence/index.html',decorate(original.replace('<div class="head-actions">','<div class="actions">').replace(marker,marker+entry3gry)));
+write('evidence/3gry/index.html',decorate(additional.html));
+for(const [name,data]of additional.files)write('reports/3gry/'+name,data);
 const packetModule=require('../app/sbr7q-packet.cjs'),packet=packetModule.buildPacket();write('reports/sbr7q-reconciliation.json',packetModule.J(packet));write('reports/sbr7q-reconciliation.csv',packetModule.csv(packet));
 write('guide/index.html',decorate(view.guide(false,true,true,true)));
 write('workspace/index.html',decorate(view.workspace(model.buildDraft(),'browser-local-no-token','Browser-local practice needs JavaScript. You can view recorded receipts and recipient notices without it.',false).replace(/<button\b(?![^>]*\bdisabled\b)/g,'<button disabled'),true));
@@ -54,7 +61,9 @@ const inventory=fs.readdirSync(out,{recursive:true,withFileTypes:true})
   .sort()
   .map(file=>H(fs.readFileSync(path.join(out,file)))+'  '+file+'\n').join('');
 fs.writeFileSync(path.join(__dirname,'STATIC-SHA256SUMS.txt'),inventory);
-const staticInputs=['app/product-evidence.cjs','app/inspection-page.cjs','cloudflare/browser-entry.js','cloudflare/build.cjs','app/product.css',
+const staticInputs=['app/round-3gry-build.cjs','app/round-file-check.cjs','evidence/3gry/files.json',
+  ...Object.keys(require('../evidence/3gry/files.json')).map(k=>'evidence/3gry/'+k),
+  'app/product-evidence.cjs','app/inspection-page.cjs','cloudflare/browser-entry.js','cloudflare/build.cjs','app/product.css',
   'app/operator-state-change.cjs','app/operator-state-change-build.cjs',
   'app/operator-state-change-view.cjs','app/operator-state-change.css','app/recipient-award-build.cjs'];
 const pins={

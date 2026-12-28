@@ -5,6 +5,7 @@ const Policy = require('./organizer-policy-artifact.cjs');
 const Register = require('./operator-state-register.cjs');
 const {verifyReport} = require('./operator-state-reconciliation.cjs');
 const Notice = require('./recipient-award-notice.cjs');
+const Change = require('./operator-state-change.cjs');
 const J = JSON.stringify;
 const LIMIT = 262144;
 const pinned = Object.freeze({
@@ -42,10 +43,24 @@ function parsePacket(text) {
     'COMPARISON_ENCODING');
   return packet;
 }
-// The caller selects from the same two independent sources as /policy/.
-// Never let the packet itself provide its own observation, source or link.
-function pick(recorded, storage, key) {
+// A supplied file is always untrusted, even if its bytes match a retained
+// record. Keep its report digest separate from the selected policy digest.
+function importedReport(raw) {
+  requireTrue(typeof raw === 'string' && raw.length <= Change.LIMIT &&
+    Buffer.byteLength(raw,'utf8') <= Change.LIMIT, 'REPORT_SIZE');
+  const view = Change.viewFromReport(Change.parseReport(raw));
+  return freezeTree({key:'file:'+view.reconciliation.reportSha256,view,
+    source:'user-supplied-state-report',recorded:false});
+}
+// Never let the comparison packet provide its own observation, source or link.
+function pick(recorded, storage, key, readReport) {
   requireTrue(typeof key === 'string', 'CHOOSE_OBSERVATION');
+  if (key.startsWith('file:')) {
+    requireTrue(typeof readReport === 'function', 'CHOOSE_REPORT_FILE');
+    const selected = importedReport(readReport());
+    requireTrue(selected.key === key, 'REPORT_FILE_CHANGED');
+    return selected;
+  }
   if (Object.hasOwn(pinned,key)) {
     const v = recorded[key];
     requireTrue(v && v.reconciliation.reportSha256 === pinned[key], 'RECORDED_INPUT_CHANGED');
@@ -101,7 +116,7 @@ function projection(q, view, selected, recorded) {
   const link = recorded ? '/award/'+q.round+'/'+q.ledger+'/'+(index+1)+'/' : null;
   return {type:'recipient-state',recipientIndex:index,beneficiary:address,notice,recordedNoticePath:link};
 }
-function createSettlementHandoff(recorded, storage = null) {
+function createSettlementHandoff(recorded, storage = null, readReport = null) {
   // The host supplies its build-time records and optional local register.
   // The selected policy, observer and role must all be supplied again per call.
   function review(input) {
@@ -110,7 +125,7 @@ function createSettlementHandoff(recorded, storage = null) {
     const selected = bindSelection(a,input.selection);
     const packet = parsePacket(input.packetRaw);
     requireTrue(J(packet.intent) === J(a),'INTENT_CHANGED');
-    const chosen = pick(recorded,storage,input.observationKey);
+    const chosen = pick(recorded,storage,input.observationKey,readReport);
     const verified = Policy.verifyComparison(packet,chosen.view,chosen.source);
     const v = verified.observed;
     const q = verifyReport(v.reconciliation,v);
@@ -133,4 +148,4 @@ function createSettlementHandoff(recorded, storage = null) {
   }
   return Object.freeze({review});
 }
-module.exports = Object.freeze({createSettlementHandoff});
+module.exports = Object.freeze({createSettlementHandoff,importedReport});

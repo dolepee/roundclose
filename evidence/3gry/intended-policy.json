@@ -1,0 +1,73 @@
+{
+  "schema": "roundclose/organizer-policy/v1",
+  "scope": "INTENDED POLICY ONLY - NOT FUNDED, SIGNED OR APPROVED",
+  "origin": "practice-manifest",
+  "network": "Stellar Testnet",
+  "policy": {
+    "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "sponsor": "GAIUUISUBNQSHBBOKPV56CJQCUMGBCOJXUM5ZAO5FJWGHAIX2YPHNO2R",
+    "reviewers": [
+      "GC75OFCZUJTJILEY2FO5SRZTLXD6YFNHI2MB5SYUUQIOPYK2OEIEX3YH",
+      "GBTAQP7YEGZKDXT6G5XJQ2Q5DVSHY4STGH6EQLMOHYYQGKPAGHQ25MLN",
+      "GAPLEH7YCLJ73ENX4DU3FBAUXPSRMDSMI5RVUT5O5YGYQQ53IPQBH2MY"
+    ],
+    "recipients": [
+      "GBWHC3BIMK2TJ7EXYWTBGJXHQWOW3LE4YCE4KULW4LZR5PICOLQVDJBF",
+      "GDJJZXD3MTKB3TUL62T7N5NGP6YOR6E2KCYSXZCL5FBYLICWB5VQEREN",
+      "GCQBMOJ6PRAAJOP6X44GTQY3UNKLED37YCOYKUO52C4LNJ6MA66VRTIM"
+    ],
+    "baseline": [
+      "4000000",
+      "3000000",
+      "2000000"
+    ],
+    "dispute": 1,
+    "recipient_cap": "6000000",
+    "decision_end": 6489644,
+    "claim_end": 6490844
+  },
+  "branches": {
+    "pool": "9000000",
+    "clearBeforeDecision": "6000000",
+    "timeoutSponsorReturn": "3000000",
+    "rows": [
+      {
+        "index": 0,
+        "address": "GBWHC3BIMK2TJ7EXYWTBGJXHQWOW3LE4YCE4KULW4LZR5PICOLQVDJBF",
+        "lane": "clear",
+        "base": "4000000",
+        "beforeDecision": "4000000",
+        "approval": "4000000",
+        "rejection": "6000000",
+        "timeout": "4000000",
+        "rejectionBonus": "2000000",
+        "rejectionHeadroom": "0"
+      },
+      {
+        "index": 1,
+        "address": "GDJJZXD3MTKB3TUL62T7N5NGP6YOR6E2KCYSXZCL5FBYLICWB5VQEREN",
+        "lane": "held",
+        "base": "3000000",
+        "beforeDecision": "0",
+        "approval": "3000000",
+        "rejection": "0",
+        "timeout": "0",
+        "rejectionBonus": "0",
+        "rejectionHeadroom": "6000000"
+      },
+      {
+        "index": 2,
+        "address": "GCQBMOJ6PRAAJOP6X44GTQY3UNKLED37YCOYKUO52C4LNJ6MA66VRTIM",
+        "lane": "clear",
+        "base": "2000000",
+        "beforeDecision": "2000000",
+        "approval": "2000000",
+        "rejection": "3000000",
+        "timeout": "2000000",
+        "rejectionBonus": "1000000",
+        "rejectionHeadroom": "3000000"
+      }
+    ]
+  },
+  "artifactSha256": "b840b6cfdf6abba0a971999ccbdfda57f651964ac70c35d0f55b68d263c6e5e3"
+}

@@ -22,7 +22,9 @@ function parseReport(raw) {
 
 // Match a report to its own source fields, just as for an exported award notice.
 // This verifies consistency only. A digest cannot authenticate who made a file.
-function checked(report) {
+// The report supplies every field. Checking its accounting does not establish
+// who supplied the file or whether it was included in a ledger.
+function viewFromReport(report) {
   const q = report, t = q?.totals, s = q?.state;
   check(q?.schema === 'roundclose/operator-state-report/v1' && t && s &&
     typeof q.headerHash === 'string' && typeof q.reportSha256 === 'string' &&
@@ -36,7 +38,10 @@ function checked(report) {
     refunded: t.sponsorRefundStroops, remaining: t.remainingCommittedStroops,
     nativeBalance: t.nativeBalanceStroops, nativeSurplus: t.uncommittedNativeSurplusStroops
   };
-  return verifyReport(q, view);
+  return {...view, reconciliation:verifyReport(q, view)};
+}
+function checked(report) {
+  return viewFromReport(report).reconciliation;
 }
 
 function checkTransition(a, b) {
@@ -199,4 +204,4 @@ function verifyExport(exportText, earlierText, laterText) {
   return expected;
 }
 
-module.exports = {compareReports, parseReport, serialize, verifyExport, LIMIT};
+module.exports = {compareReports, parseReport, viewFromReport, serialize, verifyExport, LIMIT};

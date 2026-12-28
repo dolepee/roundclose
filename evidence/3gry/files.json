@@ -1,0 +1,7 @@
+{
+  "receipt-index.json": "260d65421e9e9a63a797a0fab06a373142d3bc03cd379ee3aa200768839ab936",
+  "intended-policy.json": "9a3a4faeaa1d0a654f34a8be530464454893881917a77802382a4798cc32e0a9",
+  "after-funding.json": "1d9b15ea584e4777a258711cfe4106093fb628553e8a650f1f1d15b74b05589d",
+  "after-awards.json": "74a3a36e7cb1451040cb0c0ce89e31dae53fce380249c4dc987a2c97beb202a1",
+  "after-close.json": "6ce73f6a66df9b40c7395043172b57b8714c1f6d9ddd9cbf4befcb7aab88ee67"
+}

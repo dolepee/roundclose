@@ -10,7 +10,7 @@ if(current==='/workspace'){
  const token='browser-local-no-token';
  const planKeys=['action','csrf',...model.CUSTOM_FIELDS];
  let m=model.buildDraft(),notice='',failure=false;
- let dirty=false,editor=null;
+ let dirty=false,editor=null,roundReview=null;
  const draftForm=()=>q('form.draft-form:has(input[name="action"][value="plan-custom"])');
  const fundButton=()=>q('form.inline-action:has(input[name="action"][value="fund"]) button');
  // Check entries directly so duplicate names cannot be flattened into a valid form.
@@ -40,6 +40,7 @@ if(current==='/workspace'){
   const blocked=dirty||importing||!draftMatches();
   button.disabled=blocked;
   q('#manifest-save').disabled=blocked;
+  if(blocked&&roundReview)roundReview.reset();
   q('#plan-share').hidden=blocked;
   q('#plan-pending').hidden=!blocked;
   if(blocked)q('#manifest-status').textContent='';
@@ -293,7 +294,12 @@ if(current==='/workspace'){
    status.textContent='Download unavailable. Copy the validated plan JSON below instead.';
   }
  }
+ function reviewDraft(){
+  if(!m.state.funded&&(dirty||editor?.importing()||!draftMatches()))return null;
+  return JSON.stringify(model.exportPracticeManifest(m),null,2)+'\n';
+ }
  function render(focus=false){
+  if(roundReview){roundReview.destroy();roundReview=null}
   dirty=false;
   editor=null;
   swap(view.workspace(m,token,notice,failure));
@@ -315,6 +321,7 @@ if(current==='/workspace'){
    });
    guard();
   }
+  roundReview=RC_REQUIRE('./organizer-round-view.cjs').mount(document,main,reviewDraft);
   if(focus){
    const target=q('.feedback[role="status"],.feedback[role="alert"]');
    if(target){target.tabIndex=-1;target.focus();}
@@ -375,6 +382,8 @@ if(current==='/workspace'){
  document.addEventListener('submit',submit);
  render();
  const jump=location.hash.slice(1);
+ if(jump==='round-review')roundReview.open();
+ window.addEventListener('pagehide',()=>roundReview?.reset());
  if(['sponsor','reviewers','recipients','cutoffs','fund-help'].includes(jump)){
   const target=document.getElementById(jump);
   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}

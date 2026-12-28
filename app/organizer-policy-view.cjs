@@ -1,7 +1,7 @@
 'use strict';
 // No network or wallet requests; all comparison requires a separate explicit selection.
 const A=require('./organizer-policy-artifact.cjs'),Reg=require('./operator-state-register.cjs'),{sample,DRAFT_LIMIT}=require('./operator-model.cjs'),{buildCustomDraft}=require('./product-model.cjs');
-const {createSettlementHandoff}=require('./policy-settlement-handoff.cjs');
+const {createSettlementHandoff,importedReport}=require('./policy-settlement-handoff.cjs');
 // Keep the original raw text for duplicate-key, size and digest checks.
 function openPolicy(raw){
  return JSON.parse(raw)?.schema===A.SCHEMA?A.parseArtifact(raw):A.fromManifest(raw);
@@ -11,6 +11,14 @@ async function readPolicyFile(file){
  const bytes=await file.arrayBuffer();
  if(bytes.byteLength!==file.size)throw Error('Incomplete file.');
  return openPolicy(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));
+}
+async function readReportFile(file){
+ const {LIMIT}=require('./operator-state-change.cjs');
+ if(!file||!Number.isSafeInteger(file.size)||file.size<=0||file.size>LIMIT)throw Error('Invalid report size.');
+ const bytes=await file.arrayBuffer();
+ if(bytes.byteLength!==file.size)throw Error('Incomplete report.');
+ const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+ return {raw,...importedReport(raw)};
 }
 function example(){
  const rows=sample.csv.split('\n').slice(1).map(r=>r.split(','));
@@ -199,7 +207,12 @@ function page(shell){
  </section>`+roleBox()+`
  <section class="panel policy-panel policy-history" aria-labelledby="history-title">
   <h2 id="history-title">3. Compare with a historical record</h2>
-  <p>Choose a recorded Testnet round or a public observation previously saved in this browser from <a href="/inspect/">Inspect</a>. Saved copies can be edited. No live request is made here.</p>
+  <p>Choose a recorded Testnet round or a public observation saved in this browser from <a href="/inspect/">Inspect</a>. No live request is made here.</p>
+  <div id="report-import" hidden>
+   <p class="subtle" id="report-help">Have a file from another device? Use the state-only JSON from Inspect. The file stays in this tab. Anyone can edit it, so check the round address and receipts separately.</p>
+   <button class="button secondary" id="report-choose" type="button" aria-describedby="report-help policy-status" disabled>Open a state report</button>
+   <input id="report-file" type="file" accept=".json,application/json" aria-label="Select one state report" hidden disabled>
+  </div>
   <label for="policy-observation">Historical observation</label>
   <select id="policy-observation" autocomplete="off" disabled><option value="">Choose observed round</option></select>
   <div class="actions">
@@ -216,11 +229,12 @@ function page(shell){
 function showSettlement(box,el,units,x){
  const {selection:s,observation:v,settlement:r}=x;
  const saved=v.source==='browser-local-saved-observation';
+ const imported=v.source==='user-supplied-state-report';
  const fmt=n=>units(n,v.asset);
  const who=s.role==='sponsor'?'Sponsor':(s.role==='reviewer'?'Reviewer ':'Recipient ')+(s.index+1);
- const header=el('p',(saved?'Saved in this browser':'Recorded Testnet')+' · Ledger '+v.ledger);
+ const header=el('p',(imported?'Imported report':saved?'Saved in this browser':'Recorded Testnet')+' · Ledger '+v.ledger);
  header.className='eyebrow';
- const heading=el('h3',who+' · Historical outcome');
+ const heading=el('h3',who+(imported?' · Reported outcome':' · Historical outcome'));
  heading.id='role-outcome-title';
  const time=el('time',v.closedAt.replace('T',' ').replace(/(\.000)?Z$/,' UTC'));
  time.dateTime=v.closedAt;
@@ -265,7 +279,7 @@ function showSettlement(box,el,units,x){
   state.className='history-state';
   box.append(state);
   if(x.intentOrigin!=='retrospective-example'){
-   const distinction=el('p','These amounts belong to the selected historical round. Matching terms do not prove that your plan was funded.');
+   const distinction=el('p',imported?'The file describes the selected round. Check its address against your own records.':'These amounts belong to the selected historical round. Matching terms do not prove that your plan was funded.');
    distinction.className='history-origin';
    box.append(distinction);
   }
@@ -278,7 +292,7 @@ function showSettlement(box,el,units,x){
   link.className='button secondary';
   box.append(link);
  }
- const scope=el('p',!r?'This comparison concerns the selected observation only. It says nothing about other rounds.':saved?'Locally saved historical data. No transaction receipts are attached.':
+ const scope=el('p',imported?'Amounts and votes come from the supplied file. No receipt, account access or current eligibility has been verified.':!r?'This comparison concerns the selected observation only. It says nothing about other rounds.':saved?'Locally saved historical data. No transaction receipts are attached.':
   'Historical state only. Check individual receipts separately. This does not verify current eligibility or ownership.');
  scope.className='subtle';
  const round=el('code','Round '+v.round);
@@ -297,7 +311,9 @@ function mount(doc,recorded,storage){
  let revision=0;
  const box=q('#role-settlement'),jump=q('#role-jump'),address=q('#role-address');
  const register=storage?{getItem:key=>storage.getItem(key)}:null;
- const desk=createSettlementHandoff(recorded,register);
+ const reportFile=q('#report-file'),reportChoose=q('#report-choose');
+ let supplied=null,reportRevision=0,readingReport=false;
+ const desk=createSettlementHandoff(recorded,register,()=>supplied?.raw);
  const choices=new Map();
  let current=null,comparedKey='',priorRegister=null,availability='initial';
  function option(key,label,view,source){
@@ -323,7 +339,19 @@ function mount(doc,recorded,storage){
   clearPersonal();
   status.textContent='';
  }
+ function forgetReport(){
+  reportRevision++;
+  readingReport=false;
+  if(supplied){
+   choices.delete(supplied.key);
+   for(const item of Array.from(selection.options))if(item.value===supplied.key)item.remove();
+  }
+  supplied=null;
+  reportFile.value='';
+  reportChoose.removeAttribute('aria-invalid');
+ }
  function chooseAgain(){
+  forgetReport();
   selection.value='';
   compare.disabled=true;
   invalidateResult();
@@ -395,6 +423,7 @@ function mount(doc,recorded,storage){
   revision++;
   file.removeAttribute('aria-invalid');
   artifact=null;
+  reportChoose.disabled=true;
   roleUI.reset(null);
   terms.open=false;
   terms.hidden=true;
@@ -420,6 +449,7 @@ function mount(doc,recorded,storage){
   input.value=JSON.stringify(a,null,2);
   input.removeAttribute('aria-invalid');
   preview(a);
+  reportChoose.disabled=reportFile.disabled;
   feedback.textContent='Policy loaded. Check a public address or choose a historical observation.';
   q('#role-pick').focus();
  }
@@ -436,6 +466,7 @@ function mount(doc,recorded,storage){
   feedback.textContent='Validate the edited policy before checking an address, comparing or exporting.';
  });
  selection.addEventListener('change',()=>{
+  if(selection.value!==supplied?.key)forgetReport();
   invalidateResult();
   compare.disabled=!artifact||!selection.value;
   const picked=choices.get(selection.value)?.view;
@@ -449,6 +480,37 @@ function mount(doc,recorded,storage){
  // edit, example or file choice always wins over an earlier pending read.
  if(typeof Blob!=='undefined'&&typeof Blob.prototype.arrayBuffer==='function'&&typeof TextDecoder==='function'){
   file.disabled=choose.disabled=false;
+  reportFile.disabled=false;
+  q('#report-import').hidden=false;
+  bind('#report-choose',()=>{if(currentPolicy())reportFile.click();});
+  reportFile.addEventListener('change',async e=>{
+   if(!e.isTrusted||!reportFile.files?.length)return;
+   const picked=reportFile.files.length===1?reportFile.files[0]:null;
+   chooseAgain();
+   if(!currentPolicy())return;
+   const request=reportRevision,plan=revision;
+   readingReport=true;
+   status.textContent='Checking the state report on this device…';
+   let item;
+   try{item=await readReportFile(picked);}
+   catch{
+    if(request!==reportRevision||plan!==revision)return;
+    readingReport=false;
+    status.textContent='Could not open this report. Choose the original state report JSON from Inspect, up to 128 KiB.';
+    reportChoose.setAttribute('aria-invalid','true');
+    reportChoose.focus();
+    return;
+   }
+   if(request!==reportRevision||plan!==revision||!ensureCurrent())return;
+   readingReport=false;
+   supplied=item;
+   const v=item.view;
+   option(item.key,'File · '+v.round.slice(-4)+' · '+v.ledger,v,item.source);
+   selection.value=item.key;
+   compare.disabled=false;
+   status.textContent='Imported report · Ledger '+v.ledger+' · '+v.round+'. Check the round address before comparing.';
+   compare.focus();
+  });
   bind('#policy-choose',()=>file.click(),feedback);
   file.addEventListener('change',async e=>{
    if(!e.isTrusted||!file.files?.length)return;
@@ -470,7 +532,7 @@ function mount(doc,recorded,storage){
    }
    if(request===revision)set(a);
   });
-  doc.defaultView?.addEventListener('pagehide',()=>{revision++;file.value='';});
+  doc.defaultView?.addEventListener('pagehide',()=>{revision++;file.value='';if(supplied||readingReport)chooseAgain();});
  }else{
   choose.hidden=true;
   feedback.textContent='Paste the saved JSON to open it in this browser.';
@@ -507,7 +569,9 @@ function mount(doc,recorded,storage){
   packet=next;
   comparison=packet.comparison;
   const c=comparison;
+  const imported=v.source==='user-supplied-state-report';
   const title=c.status==='POLICY_MISMATCH'?'Policy mismatch':
+   imported?(c.status==='POLICY_MATCH_UNFUNDED'?'Policy matches an unfunded report':'Policy matches the imported report'):
    c.status==='POLICY_MATCH_UNFUNDED'?'Policy matches — observed unfunded':'Policy matches — historical funding observed';
   const summary=el('h3','Whole round · '+title);
   summary.tabIndex=-1;
@@ -528,7 +592,7 @@ function mount(doc,recorded,storage){
     c.matchedAccounting.map(r=>[r.address,units(r.paid,c.asset),units(r.sponsorRefundAttribution,c.asset),units(r.remaining,c.asset),r.status])));
   result.append(summary,full);
   exportResult.disabled=false;
-  status.textContent=(comparedKey.startsWith('saved:')?'Locally saved':'Recorded')+' · Ledger '+c.ledger+
+  status.textContent=(imported?'Imported report':comparedKey.startsWith('saved:')?'Locally saved':'Recorded')+' · Ledger '+c.ledger+
    (c.policyDiffs.length?' · '+c.policyDiffs.length+' differences in the policy.':' · All policy terms match.');
   refreshPersonal();
   if(packet)(box.hidden?summary:box).focus();
@@ -543,4 +607,4 @@ function mount(doc,recorded,storage){
  });
  for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
 }
-module.exports={page,mount,example,openPolicy,readPolicyFile};
+module.exports={page,mount,example,openPolicy,readPolicyFile,readReportFile};

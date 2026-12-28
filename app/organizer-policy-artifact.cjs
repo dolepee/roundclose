@@ -55,7 +55,7 @@ function checkRole(raw,address){
 }
 function compareArtifact(artifact,view,observationSource){
  const a=parseArtifact(JSON.stringify(artifact)),p=a.policy;
- check(['retained-provider-observation','browser-local-saved-observation'].includes(observationSource),'Select an observed round explicitly.');
+ check(['retained-provider-observation','browser-local-saved-observation','user-supplied-state-report'].includes(observationSource),'Select an observed round explicitly.');
  const r=verifyReport(view.reconciliation,view),actual=canonicalPolicy(r.policy);
  const diffs=[];function add(field,intended,observed){if(!eq(intended,observed))diffs.push({field,intended,observed});}
  for(const k of ['asset','sponsor','reviewers','recipient_cap','decision_end','claim_end'])add(k,p[k],actual[k]);
@@ -71,6 +71,9 @@ function compareArtifact(artifact,view,observationSource){
  const matching=diffs.length===0;
  const status=!matching?'POLICY_MISMATCH':!r.state.funded?'POLICY_MATCH_UNFUNDED':'POLICY_MATCH_FUNDED_OBSERVED';
  const out={schema:'roundclose/policy-comparison/v1',artifactSha256:a.artifactSha256,status,observationSource,round:r.round,ledger:r.ledger,headerHash:r.headerHash,closedAt:r.closedAt,reportSha256:r.reportSha256,asset:r.policy.asset,nativeAssetOnly:r.policy.asset===NATIVE,policyDiffs:diffs,rows,observedState:{funded:r.state.funded,closed:r.state.closed,decision:r.state.decision[0],totals:r.totals},matchedAccounting:matching?r.rows.map(row=>({address:row.recipient,paid:row.paidStroops,sponsorRefundAttribution:row.sponsorRefundAttributionStroops,remaining:row.remainingCommittedStroops,status:row.status})):null,receiptProvenanceVerified:false,ledgerEntryInclusionProven:false,paymentAuthority:false,caveat:'Policy equality is not proof of advance commitment, author approval, current state or unique contract identity. Historical state accounting only; refund attribution is derived, not individual transfers.'};
+ if(observationSource==='user-supplied-state-report'){
+  out.caveat='This file reports a historical state. A matching policy cannot establish the author, contract identity, funding, payment or current eligibility. Check the contract and receipts separately.';
+ }
  return {...out,comparisonSha256:H(out)};
 }
 function exportComparison(artifact,view,observationSource){

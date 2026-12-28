@@ -161,3 +161,73 @@ test('a saved round stays historical and requires the same currently selected lo
  data='{';
  assert.throws(()=>history.review(after),/SAVED_OBSERVATION_INVALID/);
 });
+
+// A report and an intended policy have different roles. The comparison file
+// must never supply a missing report or select a receipt by itself.
+const {importedReport}=require('../app/policy-settlement-handoff.cjs');
+const reportFile=(bytes,size=bytes.length)=>({size,arrayBuffer:async()=>Uint8Array.from(bytes).buffer});
+const selectedFromFile=(a,file,address)=>({
+ artifactRaw:JSON.stringify(a),packetRaw:JSON.stringify(A.exportComparison(a,file.view,file.source)),
+ observationKey:file.key,selection:position(a,address)
+});
+test('a report opened on another device stays file-supplied even for an exact recorded observation',async()=>{
+ for(const original of [approval,timeout]){
+  const raw=JSON.stringify(original.reconciliation,null,2).replace(/\n/g,'\r\n')+'\r\n';
+  const file=await V.readReportFile(reportFile(Buffer.from(raw)));
+  assert.equal(file.raw,raw);
+  assert.equal(file.source,'user-supplied-state-report');
+  assert.equal(file.recorded,false);
+  assert.equal(file.key,'file:'+original.reconciliation.reportSha256);
+  const d=createSettlementHandoff(retained,null,()=>raw),a=intent(original),p=a.policy;
+  for(const user of [p.sponsor,...p.reviewers,...p.recipients]){
+   const args=selectedFromFile(a,file,user),x=d.review(args);
+   assert.equal(x.observation.source,file.source);
+   assert.equal(x.observation.round,original.round);
+   assert.equal(x.observation.ledger,original.ledger);
+   assert.ok(Object.values(x.limits).every(v=>v===false));
+   assert.equal(x.selection.address,user);
+   assert.ok(Object.isFrozen(x.settlement));
+   if(x.selection.role==='recipient'){
+    assert.equal(x.settlement.recordedNoticePath,null);
+    assert.deepEqual(x.settlement.notice.provenance.receiptLinks,[]);
+    const r=original.reconciliation.rows[x.selection.index];
+    assert.equal(x.settlement.notice.observed.paidStroops,r.paidStroops);
+    assert.equal(x.settlement.notice.observed.refundAttributionStroops,r.sponsorRefundAttributionStroops);
+   }
+  }
+ }
+});
+test('an independently selected report and its exact source are required on every read',()=>{
+ const a=intent(approval),raw=JSON.stringify(approval.reconciliation),f=importedReport(raw);
+ let current=raw;
+ const local=createSettlementHandoff(retained,null,()=>current);
+ const args=selectedFromFile(a,f,a.policy.recipients[2]);
+ assert.equal(local.review(args).settlement.notice.observed.paidStroops,'0');
+ assert.throws(()=>desk.review(args));
+ assert.throws(()=>local.review({...args,observationKey:'approved'}));
+ for(const source of ['browser-local-saved-observation','retained-provider-observation']){
+  const packetRaw=JSON.stringify(A.exportComparison(a,f.view,source));
+  assert.throws(()=>local.review({...args,packetRaw}));
+ }
+ for(const changed of [null,'',args.packetRaw,JSON.stringify(timeout.reconciliation)]){
+  current=changed;
+  assert.throws(()=>local.review(args));
+ }
+ const wrong=intent(timeout);
+ current=raw;
+ const mismatch=local.review(selectedFromFile(wrong,f,wrong.policy.sponsor));
+ assert.equal(mismatch.status,'POLICY_MISMATCH');assert.equal(mismatch.settlement,null);
+});
+test('truncated, oversized and malformed files or ambiguous accounting never become observations',async()=>{
+ const q=approval.reconciliation,raw=JSON.stringify(q),b=Buffer.from(raw);
+ const invalid=[Buffer.from([0x80]),Buffer.from(raw.slice(0,-1)),Buffer.from('{"schema":"x",'+raw.slice(1)),
+  Buffer.from(JSON.stringify({...q,maySend:true})),Buffer.from(JSON.stringify({...q,round:q.policy.asset})),
+  Buffer.from(JSON.stringify({...q,rows:q.rows.slice(1)})),Buffer.from(JSON.stringify({...q,receiptLinks:[]})),
+  Buffer.from(JSON.stringify({...q,totals:{...q.totals,paidStroops:'0'}})),Buffer.from(JSON.stringify(intent(approval)))];
+ for(const x of invalid)await assert.rejects(V.readReportFile(reportFile(x)));
+ await assert.rejects(V.readReportFile(reportFile(b,b.length+1)));
+ for(const size of [0,-1,NaN,131073]){
+  let read=false;
+  await assert.rejects(V.readReportFile({size,arrayBuffer:async()=>{read=true}}));assert.equal(read,false);
+ }
+});

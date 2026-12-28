@@ -12,7 +12,7 @@ One recipient collected **0.6 test XLM** from a locked **0.9 test XLM** pool **7
 2. **Recipients and reviewers** can collect a clear award, cast two matching approvals, collect the held award, advance the practice ledger and close. Start over for a rejection or timeout. Practice never writes to Stellar.
 3. **Anyone** can [inspect a round](https://roundclose.dolepee.com/inspect/). Review dated examples offline after page load, open an individual award notice or enter a compatible public Testnet contract address. Choose **Read round state** for a new read. No account or sign-in is required.
 
-[Source and history provenance](HISTORY-IMPORT.md) · [Public workflow](#try-it-without-a-wallet) · [Seven Testnet receipts](#genuine-testnet-proof) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
+[Source and history provenance](HISTORY-IMPORT.md) · [Public workflow](#try-it-without-a-wallet) · [SBR7Q receipts](#genuine-testnet-proof) · [3GRY receipts and role lookup](#follow-the-second-approval-round) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
 
 ## Genuine Testnet proof
 
@@ -51,6 +51,34 @@ The local verifier recomputes canonical transaction hashes, signatures, result c
 No live network read is claimed by the recorded evidence. No private owner approvals or custody artifacts are included.
 
 ![RoundClose recorded Stellar Testnet lifecycle: 0.6 clear paid, 0.2 held paid, 0.1 returned, zero remaining](docs/roundclose-overview.svg)
+
+## Review a three-recipient Testnet plan
+
+On the static site, use [Workspace](https://roundclose.dolepee.com/workspace/) to enter a native test XLM plan. Give the sponsor, three reviewers and three recipients distinct public accounts. Hold recipient 2. Validate the changes and choose **Review this plan** under **Save or reopen a practice plan**. Or [open a saved plan](https://roundclose.dolepee.com/workspace/#round-review). Use a separately saved intended policy to compare terms if you have one.
+
+Choose the fee payer for each of the two planned award transfers. Either the recipient or reviewer A may cover the fee. The recipient address stays fixed. The seven-step review assumes two approvals and a third award still unpaid when the window ends. That recipient can claim through the cutoff. A different sequence or rejection remains valid on its own terms, outside this review. Use the full practice planner or inspect the real contract for other paths.
+
+For a round already underway, expand **Resume from receipts**. Enter the complete Testnet contract address from your records. Choose original successful Stellar RPC getTransaction JSON files in order from creation, or the corresponding receipt set, plus a separately exported state-only report at or after the last receipt. Each result must include the signed envelope, result and transaction metadata. A transaction list, notice or policy comparison cannot substitute for the original records.
+
+The review checks transaction bodies, signatures, amounts, destinations, votes, fees as reported and the state after each step. It matches the final step against your state report. The browser exports a read-only summary with file digests and no transaction envelopes. With matched receipts and state, **Save round statement** creates a printable HTML file with public addresses, amounts and fees. Open it offline. Paste the full transaction hash to locate a recorded action. If the hash is missing, check the original transaction and current contract state before taking any action. Never infer failure or send again from a missing match. Only deliberate clicks on Testnet record links open Horizon. Keep the exact input files privately so someone else can reproduce the result. These records cannot establish ledger inclusion, wallet control or the latest eligibility. The public app does not deploy, fund, sign or send.
+
+## Follow the second approval round
+
+[Open the separate 3GRY record](https://roundclose.dolepee.com/evidence/3gry/) or [read the 7 transaction references](evidence/3gry/receipt-index.json). At ledger 6,490,884, recipients had received 0.7 from a 0.9 test XLM pool. The [closing receipt](https://horizon-testnet.stellar.org/transactions/6bfe6037b9c4a4ddc428d7f5c52983206d6106c5c1bdfd7586924d20d33d9e6f) shows the unclaimed 0.2 returning to sponsor NO2R, leaving zero.
+
+[DJBF received 0.4](https://horizon-testnet.stellar.org/transactions/cfa5b88624a0d94b4f7df90deb96798f5dc860bae0f607b2a8653ae7c1f9b6dd) before either reviewer voted. [Reviewer A](https://horizon-testnet.stellar.org/transactions/715087e2951f34d1de853966412ad5b7ad1963c4cb9d0833d32e3909738b10be) and [Reviewer B](https://horizon-testnet.stellar.org/transactions/b75dcf93009fc21494195ecd9a052bb31ae5dfb6c5a4f8c017d24c12f772b56b) each cast one approval with no transfer. A relayed [the 0.3 payment to EREN](https://horizon-testnet.stellar.org/transactions/9f29979dab13d0b3bfe83dc3b0d431790cbdc13aeaff3497b3530103709a3556). The contract fixed both recipients. The sponsor signed creation and funding only. A paid the network fees for both awards. The operator used a private local interface with Varial. This run establishes no public signing workflow or ownership of the recipient wallets.
+
+### Check your role and reproduce a comparison
+
+1. On the static site, open [Check my role](https://roundclose.dolepee.com/policy/#open-plan), load [the intended policy](evidence/3gry/intended-policy.json), select Recipient 2 and check the role.
+2. Choose **Open a state report**, load [the separate state report](evidence/3gry/after-close.json), check the contract address, and select **Compare policy to selected observation**. The report attributes 0.3 test XLM to EREN.
+3. Save **Download comparison packet JSON** as `comparison.json` in the repository root. With the pinned dependencies installed, run this from that directory.
+
+```sh
+node app/round-file-check.cjs CCU5KVLESVRV3Y3MPA3POOA4SCIGWMEJHXBZVLLGADHU7PJXUUEL3GRY evidence/3gry/intended-policy.json evidence/3gry/after-close.json comparison.json
+```
+
+The verifier must return `comparisonReproduced` as true at ledger 6,490,884. It recomputes the file from the separately selected policy and report. Never extract the source report from the comparison you are trying to check. A consistent file cannot authenticate a payer or prove ledger inclusion. Use the separate original transaction links to check the actual transfers. The stored version 1 report has a fixed Gateway label. This round used Stellar Testnet RPC and Horizon.
 
 ## Why use one pool?
 
@@ -154,6 +182,8 @@ On Evidence, choose **See payments and award notices**. The closed round shows e
 ### Check the intended policy
 
 In the static build, choose **Check my role** on the home page. Open a shared policy or recorded example, then paste a public Stellar address or choose one listed in the policy. The lookup runs in your browser and proves no account ownership. Keep private keys out of this page.
+
+To check a report on another device, select **Download state-only JSON** in Inspect. Open the intended policy in **Check my role**, find your address, then choose **Open a state report**. Check the full round address against your own records before comparing. A file stays in that tab. The comparison labels it as user supplied and never attaches an archived receipt to it.
 
 For a historical result, choose an observation and compare explicitly. A sponsor sees the pool totals, a reviewer sees their recorded vote and a recipient sees their award at that ledger. Any refund shown on a recipient row went to the sponsor. Only the exact retained observations can link to archived award notices. A saved observation stays separate from the receipt archive. Changing the address clears the personal result. The downloads omit the lookup and still include the policy roster.
 
