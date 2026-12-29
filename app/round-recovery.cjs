@@ -14,6 +14,7 @@ const {exportPracticeManifest} = require('./product-model.cjs');
 const {format} = require('./product-evidence.cjs');
 
 const SCHEMA = 'roundclose/round-handoff/v1';
+const REJECTION = 'roundclose/round-handoff/v2';
 const LOCAL = 'roundclose/browser-recovery/v1';
 const LIMIT = 8_000_000;
 const J = JSON.stringify;
@@ -57,7 +58,7 @@ function encode(record) {
   return raw;
 }
 function prefix(plan, round, rawReceipts) {
-  intact(Array.isArray(rawReceipts) && rawReceipts.length <= 7);
+  intact(Array.isArray(rawReceipts) && rawReceipts.length <= plan.stages.length);
   if (!rawReceipts.length) return null;
   try { return verifyReceiptPrefix({plan, round, rawReceipts}); }
   catch { need(false, 'RECEIPT', 'Check the original successful receipt files, fee payers, round and step order.'); }
@@ -91,7 +92,7 @@ function mergePrefix(saved,incoming) {
 
 // Restore a new review using neutral labels. Neither original text nor its hash
 // is shared. Policy identity, planning ledger and both claim fee payers survive.
-function publicInputs({policy, planningLedger, claimModes}) {
+function publicInputs({policy, planningLedger, claimModes, schema, path}) {
   const p = canonicalPolicy(policy);
   intact(ledger(planningLedger) && p.recipients.length === 3 && p.dispute === 1 && p.asset === NATIVE);
   const fields = {
@@ -104,16 +105,27 @@ function publicInputs({policy, planningLedger, claimModes}) {
   const {preview} = inspectDraft(fields);
   intact(preview);
   return {manifestRaw:J(exportPracticeManifest({fields,policy:preview.policy})),
-    artifactRaw:J(createArtifact(p, 'practice-manifest')), claimModes};
+    artifactRaw:J(createArtifact(p, 'practice-manifest')), claimModes,
+    ...(schema === REJECTION ? {path} : {})};
+}
+// Reviewers choose their own vote. The immutable on-chain policy covers all
+// outcomes, so a policy digest alone cannot identify a proposed sequence.
+// This comparison code uses public terms only and survives label redaction.
+function routeId({plan, saltHex, round}) {
+  return digest([REJECTION, plan.networkPassphrase, round, saltHex, plan.policyDigest, plan.planningLedger,
+    plan.path, plan.claimModes, plan.stages.map(t => [t.ordinal,t.method,t.index,t.role,t.actor,t.destination,
+      t.amountStroops,t.authorization,t.allowed.after,t.allowed.through])]);
 }
 function handoff(s) {
   const {plan, saltHex, round, rawReceipts, pending} = s;
-  const body = {schema:SCHEMA, network:plan.network, policy:plan.policy, policyDigest:plan.policyDigest,
-    planningLedger:plan.planningLedger, claimModes:plan.claimModes, saltHex, round, rawReceipts, pending};
+  const body = {schema:plan.path ? REJECTION : SCHEMA, network:plan.network, policy:plan.policy, policyDigest:plan.policyDigest,
+    planningLedger:plan.planningLedger, claimModes:plan.claimModes,
+    ...(plan.path ? {path:plan.path, routeSha256:s.routeSha256} : {}), saltHex, round, rawReceipts, pending};
   return {...body, packageSha256:digest(body)};
 }
 function samePolicy(a,b) {
   return a.round === b.round && a.saltHex === b.saltHex && a.plan.policyDigest === b.plan.policyDigest &&
+    a.plan.path === b.plan.path && a.routeSha256 === b.routeSha256 &&
     a.plan.planningLedger === b.plan.planningLedger && J(a.plan.claimModes) === J(b.plan.claimModes);
 }
 function checkMarker(p, plan, ordinal) {
@@ -194,6 +206,7 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
       intact(!proof || pending.ledger >= proof.stages.at(-1).ledger);
     }
     const s = {inputs, plan, saltHex, round, rawReceipts, completed, pending, proof, retired,
+      ...(plan.path ? {routeSha256:routeId(base)} : {}),
       locallyReserved:local && pending !== null, ...flags};
     validateRetired(retired,s);
     deepFreeze(s);
@@ -205,7 +218,8 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
     intact(hex(saltHex));
     const round = deriveRound(plan, saltHex);
     intact(contract(round));
-    const clean = {manifestRaw:inputs.manifestRaw,artifactRaw:inputs.artifactRaw,claimModes:plan.claimModes};
+    const clean = {manifestRaw:inputs.manifestRaw,artifactRaw:inputs.artifactRaw,claimModes:plan.claimModes,
+      ...(plan.path ? {path:plan.path} : {})};
     return make({inputs:clean,plan,saltHex,round}, [], null);
   }
   function serialize(s) {
@@ -215,9 +229,10 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
   function unpack(packet) {
     let base;
     try {
-      intact(packet?.schema === SCHEMA && packet.network === 'Stellar Testnet' && contract(packet.round));
+      intact([SCHEMA,REJECTION].includes(packet?.schema) && packet.network === 'Stellar Testnet' && contract(packet.round));
       base = start(publicInputs(packet), packet.saltHex);
       intact(base.round === packet.round && base.plan.policyDigest === packet.policyDigest);
+      if (packet.schema === REJECTION) intact(base.routeSha256 === packet.routeSha256 && hex(packet.routeSha256));
     } catch { intact(false); }
     const s = make(base, packet.rawReceipts, packet.pending);
     intact(J(packet) === J(handoff(s)));
@@ -298,7 +313,7 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
   }
   function original(s,q,o) {
     const m = meta(assertCurrent(s));
-    hold(!s.pending && s.completed < 7);
+    hold(!s.pending && s.completed < s.plan.stages.length);
     const step = s.plan.stages[s.completed];
     const sequence = checked(s,o,step.actor);
     need(q && isQuote(q) === true && Object.isFrozen(q) && q.round === s.round && Object.is(q.ordinal,s.completed) &&
@@ -340,8 +355,8 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
   }
   function guidance(s) {
     const m = meta(s);
-    if (!s.pending) return s.completed === 7 ?
-      'Seven receipts replayed. Check the final state separately.' :
+    if (!s.pending) return s.completed === s.plan.stages.length ?
+      (s.plan.path ? s.completed : 'Seven') + ' receipts replayed. Check the final state separately.' :
       'Check the current round and fee payer before reviewing another step.';
     if (!m.local || s.pending.sent)
       return 'Check the original transaction hash. Keep this step locked until its exact successful receipt can be reconciled.';

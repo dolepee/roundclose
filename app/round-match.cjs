@@ -2,14 +2,33 @@
 // Keep the supplied receipt sequence and the independently fetched balance
 // separate until their contract writes agree. Neither source is a login.
 const {TESTED_WASM}=require('./organizer-testnet-identity.cjs');
+const {isReviewedPlan}=require('./organizer-round-intake.cjs');
 const F=Object.freeze;
 const must=(x,c)=>{if(!x)throw Error(c)};
-const lastPayment=[null,null,1,2,2,2,5,6];
+const rejection=p=>p.schema==='roundclose/organizer-round-intake/v2';
+const sameSelection=(s,o)=>o.round===s.round&&o.completed===s.completed&&
+ o.policyDigest===s.plan.policyDigest&&o.reviewSha256===s.plan.reviewSha256&&
+ o.network===s.plan.networkPassphrase&&o.wasmHash===TESTED_WASM&&
+ o.asset===s.plan.policy.asset&&o.protocolVersion===30;
+
+// The receipt verifier has already checked the raw prefix. Bind its result to
+// the plan and the separately observed instance, including a zero-payment close.
+function matchRejection({plan,round,proof},o){
+ must(proof.instanceHash===o.instanceHash&&proof.balanceModifiedLedger===o.balanceModifiedLedger,
+  'RECEIPT_WRITES');
+ for(let i=0;i<proof.count;i++){
+  const r=proof.stages[i],s=plan.stages[i];
+  must(r&&s&&Object.is(r.ordinal,i)&&r.stage===s.stage&&r.method===s.method&&
+   Object.is(r.index,s.index)&&r.source===s.actor&&r.destination===(i===1?round:s.destination)&&
+   r.amountStroops===s.amountStroops&&Number.isSafeInteger(r.ledger)&&r.ledger>=plan.planningLedger&&
+   (s.allowed.after===null||r.ledger>s.allowed.after)&&
+   (s.allowed.through===null||r.ledger<=s.allowed.through),'RECEIPT_TERMS');
+ }
+}
 function compare(session,o,nowMs,isObservation){
  const {plan:p,round,completed:n,proof}=session;
- must(isObservation(o)&&Object.isFrozen(o)&&o.round===round&&o.policyDigest===p.policyDigest&&
-  o.reviewSha256===p.reviewSha256&&o.completed===n&&o.network===p.networkPassphrase&&
-  o.wasmHash===TESTED_WASM&&o.asset===p.policy.asset&&o.protocolVersion===30,'OTHER_ROUND');
+ must(isObservation(o)&&Object.isFrozen(o)&&sameSelection(session,o)&&
+  (!rejection(p)||isReviewedPlan(p)),'OTHER_ROUND');
  must(Number.isSafeInteger(nowMs)&&Number.isSafeInteger(o.checkedAtMs)&&o.checkedAtMs<=nowMs&&
   nowMs-o.closedAtMs>=-2000&&nowMs-o.closedAtMs<=35000&&nowMs-o.checkedAtMs<=35000&&
   o.checkpointLedger===o.ledger,'STALE_LEDGER');
@@ -19,6 +38,7 @@ function compare(session,o,nowMs,isObservation){
  }else{
   must(proof?.count===n&&proof.stages.length===n&&proof.round===round&&proof.policyDigest===p.policyDigest&&
    proof.reviewSha256===p.reviewSha256&&o.state&&o.instanceHash,'RECEIPTS');
+  if(rejection(p))matchRejection(session,o);
   const last=proof.stages[n-1],at=Date.parse(last.closedAtUtc);
   must(last.ledger===o.instanceModifiedLedger&&
    (last.ledger===o.ledger?at===o.closedAtMs:(last.ledger<o.ledger&&at<o.closedAtMs)),'INSTANCE_WRITE');
@@ -26,8 +46,9 @@ function compare(session,o,nowMs,isObservation){
    o.instanceUntil>=p.requiredLiveUntil&&o.storageCoverageAtCapture===true,'LIFETIMES');
   if(n===1)must(o.remainingStroops==='0'&&o.nativeBalanceStroops===null&&o.balanceModifiedLedger===null,'UNFUNDED');
   else{
-   const payment=proof.stages[lastPayment[n]];
-   must(payment.ledger===o.balanceModifiedLedger&&o.nativeBalanceStroops===o.remainingStroops&&
+   // The most recent amount-bearing call can precede votes or a zero close.
+   const i=p.stages.slice(0,n).findLastIndex(t=>t.amountStroops!=='0');
+   must(i>=1&&proof.stages[i].ledger===o.balanceModifiedLedger&&o.nativeBalanceStroops===o.remainingStroops&&
     BigInt(p.poolStroops)===BigInt(o.state.total_paid)+BigInt(o.state.total_refunded)+BigInt(o.remainingStroops),'BALANCE_WRITE');
   }
  }
@@ -36,6 +57,7 @@ function compare(session,o,nowMs,isObservation){
 function available(s,o,feeStroops='0'){
  const stage=s.plan.stages[s.completed];
  must(stage,'CLOSED');
+ if(rejection(s.plan))must(isReviewedPlan(s.plan)&&sameSelection(s,o),'OTHER_ROUND');
  const {through,after}=stage.allowed;
  must(o.ledger>=s.plan.planningLedger,'PLAN_AHEAD');
  must(after===null||o.ledger>after,'WAIT_FOR_CLAIM_END');
@@ -45,10 +67,17 @@ function available(s,o,feeStroops='0'){
  // Reserve the full principal while reviewing creation as well as funding.
  // The actual debit at creation is only its network fee.
  const principal=s.completed<2?BigInt(s.plan.poolStroops):0n;
- must(BigInt(a.spendableStroops)>=principal+BigInt(feeStroops),'LOW_BALANCE');
- if(s.completed===6)must(o.state.funded&&o.state.closed===false&&o.state.base_paid===1&&
-  o.state.tranche_paid===2&&o.remainingStroops===s.plan.conditionalRefundStroops&&
-  stage.destination===s.plan.policy.sponsor,'REFUND_CHANGED');
+ must(typeof feeStroops==='string'&&/^(0|[1-9][0-9]{0,9})$/.test(feeStroops)&&
+  BigInt(a.spendableStroops)>=principal+BigInt(feeStroops),'LOW_BALANCE');
+ if(stage.method==='close'){
+  const reject=rejection(s.plan),full=s.plan.path==='reject-all';
+  must(o.state.funded&&o.state.closed===false&&o.state.base_paid===(reject?5:1)&&
+   o.state.tranche_paid===(reject?(full?5:4):2)&&o.remainingStroops===s.plan.conditionalRefundStroops&&
+   stage.amountStroops===o.remainingStroops&&stage.destination===(full?null:s.plan.policy.sponsor)&&
+   (!reject||(o.state.decision[0]==='Rejected'&&o.state.approvals===0&&o.state.rejections===3&&
+    o.state.total_refunded==='0'&&o.state.tranche_expired===false&&
+    BigInt(o.state.total_paid)+BigInt(o.remainingStroops)===BigInt(s.plan.poolStroops))),'REFUND_CHANGED');
+ }
  return a;
 }
 function checkQuote(session,quote,isQuote,nowMs,head){
@@ -62,12 +91,23 @@ function checkQuote(session,quote,isQuote,nowMs,head){
   q.policyDigest===p.policyDigest&&(!session.pending||session.pending.txHash===q.txHash),'QUOTE_SELECTION');
  must(nowMs>=q.createdAtMs&&q.expiresAtMs-nowMs>180000&&
   q.maxLedger-head.ledger>36&&head.ledger>=q.ledger,'QUOTE_EXPIRED');
+ if(rejection(p)){
+  must(q.ledger>=p.planningLedger&&(s.allowed.after===null||q.ledger>s.allowed.after)&&
+   (s.allowed.through===null||q.maxLedger<=s.allowed.through+1)&&q.maxLedger<=q.ledger+120,
+   'QUOTE_EXPIRED');
+  must(typeof q.feeStroops==='string'&&/^[1-9][0-9]{0,9}$/.test(q.feeStroops)&&
+   typeof q.feeCapStroops==='string'&&/^[1-9][0-9]{0,9}$/.test(q.feeCapStroops)&&
+   BigInt(q.feeStroops)<=BigInt(q.feeCapStroops),'FEE_LIMIT');
+ }
  must(available(session,head,q.feeStroops).sequence===q.sequence,'SEQUENCE_CHANGED');
  return q;
 }
 function recheck(before,after,actor){
  const old=before.accounts.find(a=>a.id===actor),current=after.accounts.find(a=>a.id===actor);
- must(after.ledger>=before.ledger&&(after.ledger===before.ledger?
+ must(after.round===before.round&&after.completed===before.completed&&
+  after.reviewSha256===before.reviewSha256&&after.policyDigest===before.policyDigest&&
+  after.network===before.network&&after.asset===before.asset&&after.wasmHash===before.wasmHash&&
+  after.ledger>=before.ledger&&(after.ledger===before.ledger?
   after.hash===before.hash&&after.entrySetSha256===before.entrySetSha256:after.closedAtMs>before.closedAtMs)&&
   after.instanceHash===before.instanceHash&&after.instanceModifiedLedger===before.instanceModifiedLedger&&
   after.balanceModifiedLedger===before.balanceModifiedLedger&&after.remainingStroops===before.remainingStroops&&

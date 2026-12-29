@@ -51,6 +51,12 @@ function setup(){
  for(const key of ['review','open','last','load'])add(entry,key,'button');
  for(const key of ['plan','file','first','held','local-id'])add(entry,key,'input');
  add(entry,'handoff-title','h2');
+ add(entry,'path','select').value='approve';
+ add(entry,'path-note','p');add(entry,'payer-label','label');
+ const recipient=doc.createElement('option');
+ doc.getElementById('rc-held').querySelector=sel=>{
+  a.equal(sel,'option[value="recipient"]');return recipient;
+ };
  const memory=new Map(),storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
  const records=createRecovery({deriveRound:tx.deriveRound,storage,isQuote:tx.isQuote,isObservation:obs.isObservation});
  let external=0;const disallowed=()=>{external++;throw Error('NO EXTERNAL ACTION')};
@@ -69,16 +75,20 @@ test('guide and role entry state the exact supported real path and where to choo
  a.match(publicGuide,/The supported live Testnet path requires Varial and test XLM/);
  a.match(publicGuide,/Role addresses, asset and ledger cutoffs<\/strong>, choose <strong>Use native test XLM/);
  a.match(publicGuide,/Recording|Recorded approval · SBR7Q/);a.match(publicGuide,/Recorded approval · 3GRY/);
- a.match(publicGuide,/The exact three-recipient native Testnet approval and close route supports separate Varial review and Send/);
+ a.match(publicGuide,/The three-recipient Testnet guide separates Varial review and Send/);
  a.doesNotMatch(publicGuide,/Generic live wallet signing, Send and production activation remain held/);
  a.match(view.guide(false,false,false,false),/Generic live wallet signing, Send, public hosting and production activation remain held/);
  const home=view.home(require('../app/product-evidence.cjs').readEvidence(),false,{staticPages:true});
  a.match(home,/Run or continue the Testnet round/);
  a.match(home,/other role links below are practice or historical evidence/);
  const round=page.page(view.shell);
- a.ok(round.indexOf('Supported live workflow')<round.indexOf('id="rc-plan"'));
- a.match(round,/third deliberately left unclaimed for the sponsor refund after cutoff/);
- a.match(round,/third recipient still has the contract right to claim/);
+ const scope=round.indexOf('Three recipients, one held award.');
+ a.ok(scope>=0&&scope<round.indexOf('id="rc-plan"'));
+ a.match(round,/<option value="approve">Approval<\/option>/);
+ a.match(round,/Only an unclaimed award returns to the sponsor/);
+ a.match(round,/The third recipient can still claim through the cutoff/);
+ a.match(round,/The guided rejection sequences have been checked offline/);
+ a.match(round,/The first and third recipients can claim after funding/);
  a.match(round,/Start from a plan/);
 });
 

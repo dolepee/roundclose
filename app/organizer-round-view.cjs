@@ -10,16 +10,40 @@ const names=['Create the round','Fund the pool','Release the clear award','First
 const statuses={
  PLAN_ONLY:'Plan only. No deployment or payment has been observed.',
  CHECK_CURRENT_STATE:'These files agree. Check the latest on-chain state before acting.',
- WINDOW_ENDED_IN_FILES:'This approval sequence was past its deadline at the saved ledger. Inspect the round for the actual outcome.',
+ WINDOW_ENDED_IN_FILES:'This sequence had reached its deadline at the saved ledger. Inspect the round for the actual outcome.',
  CLAIM_WINDOW_IN_FILES:'The third recipient could still claim at the saved ledger. A refund needs a later ledger and an unclaimed balance.',
  RECHECK_UNCLAIMED_BALANCE:'The claim deadline had passed. Check the current balance and whether someone has already closed the round.',
  CLOSED_IN_FILES:'The supplied close receipt and state agree. The unclaimed balance returned to the sponsor.'
 };
-function role(stage){
- return stage.ordinal<2?'Sponsor':stage.role==='recipient'?'Recipient '+(stage.index+1):stage.ordinal===4?'Reviewer B':'Reviewer A';
+function statusText(plan,progress){
+ const key=progress.next.status;
+ if(!plan.path)return statuses[key];
+ if(key==='CLOSED_IN_FILES'&&progress.observation.refundToSponsorStroops==='0')
+  return 'The close receipt and state agree. The full pool was paid to recipients. Closing moved no funds.';
+ if(key==='CLAIM_WINDOW_IN_FILES'||key==='RECHECK_UNCLAIMED_BALANCE'){
+  const open=key==='CLAIM_WINDOW_IN_FILES';
+  if(plan.path==='reject-all')return open?
+   'The full pool was paid. Closing still requires a fee-paying caller after the claim cutoff. No sponsor transfer is expected.':
+   'The full pool was paid and the claim window has ended. Check whether the round has already closed.';
+  return open?'Recipient 1 could still claim the bonus at the saved ledger. Only an unclaimed bonus can return to the sponsor after the cutoff.':
+   'The claim window has ended. Check whether recipient 1 collected the bonus or the round already closed.';
+ }
+ return statuses[key];
 }
-function label(stage){
- return (stage.ordinal===6?'Conditional refund':names[stage.ordinal])+' · '+(stage.amountStroops==='0'?'No transfer':money(stage.amountStroops));
+function role(stage){
+ return stage.role==='sponsor'?'Sponsor':stage.role==='recipient'?'Recipient '+(stage.index+1):
+  stage.role==='reviewer'&&stage.index===1?'Reviewer B':'Reviewer A';
+}
+function action(stage,plan){
+ if(!plan.path)return names[stage.ordinal];
+ if(stage.method==='claim_base')return 'Clear award · recipient '+(stage.index+1);
+ if(stage.method==='reject')return stage.index===0?'First rejection vote':'Second rejection vote';
+ if(stage.method==='claim_tranche')return 'Bonus · recipient '+(stage.index+1);
+ if(stage.method==='close')return stage.amountStroops==='0'?'Close the fully paid round':'Return the unclaimed bonus';
+ return names[stage.ordinal];
+}
+function label(stage,plan){
+ return (stage.conditionalRefund?'Conditional refund':action(stage,plan))+' · '+(stage.amountStroops==='0'?'No transfer':money(stage.amountStroops));
 }
 function html(){
  return `
@@ -45,14 +69,23 @@ function html(){
      <label for="round-policy">Intended policy JSON · optional, up to 32 KB</label>
      <input id="round-policy" type="file" accept="application/json,.json">
     </details>
+    <fieldset class="round-payers"><legend>Which sequence?</legend>
+     <label for="round-path">Expected outcome</label>
+     <select id="round-path" aria-describedby="round-path-help round-status">
+      <option value="approve">Approval</option>
+      <option value="reject-all">Reject · both bonuses</option>
+      <option value="reject-residual">Reject · one unclaimed</option>
+     </select>
+     <p id="round-path-help" aria-live="polite"></p>
+    </fieldset>
     <fieldset class="round-payers"><legend>Who pays the claim fees?</legend>
      <p id="round-fee-help">A reviewer can cover a fee while the recipient still gets the award. For past claims, match the actual fee payer.</p>
      <label for="round-clear">Clear award · recipient 1</label>
-     <select id="round-clear" aria-describedby="round-fee-help" required>
+     <select id="round-clear" aria-describedby="round-fee-help round-status" required>
       <option value="">Choose a fee payer</option><option value="recipient">Recipient 1</option><option value="reviewer-a-relay">Reviewer A</option>
      </select>
-     <label for="round-held">Held award · recipient 2</label>
-     <select id="round-held" aria-describedby="round-fee-help" required>
+     <label for="round-held" id="round-second-label">Held award · recipient 2</label>
+     <select id="round-held" aria-describedby="round-fee-help round-status" required>
       <option value="">Choose a fee payer</option><option value="recipient">Recipient 2</option><option value="reviewer-a-relay">Reviewer A</option>
      </select>
     </fieldset>
@@ -63,8 +96,8 @@ function html(){
      <input type="text" id="round-contract" placeholder="C…" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="round-contract-help">
      <p class="subtle" id="round-contract-help">Public C address, 56 characters. Never enter a secret key.</p>
      <label for="round-receipts">Original receipt files</label>
-     <input type="file" multiple id="round-receipts" accept="application/json,.json" aria-describedby="round-order">
-     <p class="subtle" id="round-order">Choose up to 7 original getTransaction JSON files in order (1 MB each), or one receipt set up to 8 MB. A receipt index alone is insufficient.</p>
+     <input type="file" multiple id="round-receipts" accept="application/json,.json" aria-describedby="round-order round-status">
+     <p class="subtle" id="round-order">Choose up to <span id="round-max">7</span> original getTransaction JSON files in order (1 MB each), or one receipt set. Limit 8 MB total. A receipt index alone is insufficient.</p>
      <p id="round-chosen" class="subtle" role="status"></p>
      <label for="round-report">State-only report JSON · up to 128 KB</label>
      <input type="file" id="round-report" accept="application/json,.json">
@@ -119,19 +152,34 @@ function mount(document,main,source){
   asset.closest('label').after(box);
  }
  const plan=$('round-plan'),policy=$('round-policy'),clear=$('round-clear'),held=$('round-held'),resume=$('round-resume');
+ const route=$('round-path'),feeHelp=$('round-fee-help'),approvalHelp=feeHelp.textContent;
  const address=$('round-contract'),receipts=$('round-receipts'),report=$('round-report'),out=$('round-result'),check=$('round-check'),status=$('round-status');
  let workspace=null,origin=null,version=0,last=null,observing=false;
  const visible=()=>review.isConnected&&!review.hidden&&main.classList.contains('round-mode');
  const title=text=>{const el=node('h2',text);el.id='round-result-title';el.tabIndex=-1;return el};
+ function syncRoute(){
+  const rejection=route.value!=='approve',full=route.value==='reject-all';
+  $('round-path-help').textContent=!rejection?'Two approvals would release the held award. Recipient 3 may still claim until the cutoff.':
+   full?'After two rejections, recipients 1 and 3 would both collect bonuses. Closing would move no funds.':
+   'After two rejections, only recipient 3 collects a bonus in this plan. Recipient 1 can still claim the other bonus until the cutoff.';
+  feeHelp.textContent=rejection?'Match one fee payer per recipient for the clear award and any bonus claimed. Reviewer A can cover fees without receiving the award.':approvalHelp;
+  $('round-max').textContent=!rejection?'7':full?'9':'8';
+  $('round-second-label').textContent=rejection?'Clear award · recipient 3':'Held award · recipient 2';
+  held.options[1].textContent=rejection?'Recipient 3':'Recipient 2';
+  clear.value='';held.value='';
+ }
  const blank=()=>{
   out.replaceChildren(title('What the review checks'),
     node('p','The plan sets the sponsor, three reviewers, three fixed recipients, amounts and ledger deadlines. The fee choices never change the destination.'),
-    node('p','This sequence follows two approvals. Recipient 3 keeps the right to claim until the cutoff. A refund is conditional on that award remaining unpaid.'),
+    node('p',route.value==='approve'?'The sponsor receives a refund only if recipient 3 leaves the award unclaimed.':
+     'Both clear awards come before the votes. Rejection splits the held award into two capped bonuses. Only an unclaimed amount can return to the sponsor.'),
+    node('p','Reviewers choose how to vote. Each vote costs a network fee and moves no award funds.'),
     node('p','For another outcome or a different roster size, use the practice workspace or inspect the actual contract.','subtle'));
  };
  function invalidate(){
   ++version;last=null;
   out.removeAttribute('aria-busy');check.disabled=false;
+  clear.removeAttribute('aria-invalid');held.removeAttribute('aria-invalid');
   status.className='';status.textContent='';
   blank();
  }
@@ -144,8 +192,9 @@ function mount(document,main,source){
   check.textContent=observing?'Check receipts and state':'Review plan';
  }
  function clearAll(){
+  route.value='approve';syncRoute();
   invalidate();workspace=null;
-  for(const el of [plan,policy,clear,held])el.value='';
+  for(const el of [plan,policy])el.value='';
   $('round-independent').open=false;resume.open=false;mode();clearHistory();
   $('round-draft').hidden=true;$('round-draft-label').textContent='';$('round-file-box').hidden=false;
  }
@@ -162,12 +211,14 @@ function mount(document,main,source){
   if(move)go(target?.isConnected&&!target.closest('[hidden]')?target:open);
  }
  function changed(e){
-  invalidate();const v=e.target;
+  const v=e.target;
+  if(v===route)syncRoute();
+  invalidate();
   if(v===plan){policy.value='';clear.value='';held.value='';clearHistory()}
   if(v===receipts)$('round-chosen').textContent=receipts.files.length?(receipts.files.length===1?'1 file selected.':receipts.files.length+' files selected. The review checks their order.'):'';
   if(v===address&&(/S[A-Z2-7]{55}/i.test(address.value)||address.value.length>100)){address.value='';status.textContent='Enter a public C address only.'}
  }
- for(const el of [plan,policy,clear,held,address,receipts,report]){
+ for(const el of [plan,policy,route,clear,held,address,receipts,report]){
   el.addEventListener('input',changed);el.addEventListener('change',changed);
  }
  resume.addEventListener('toggle',mode);
@@ -180,12 +231,13 @@ function mount(document,main,source){
  // Selection identity is re-checked after async reads and before every export.
  function selection(){
   return {manifestRaw:workspace,manifestFile:plan.files[0]??null,policyFile:policy.files[0]??null,claimModes:[clear.value,held.value],
+   ...(route.value==='approve'?{}:{path:route.value}),
    history:resume.open?{round:address.value.trim(),receipts:Array.from(receipts.files),report:report.files[0]??null}:null};
  }
  function same(s){
   const t=selection(),h=s.history,k=t.history;
   return visible()&&s.manifestRaw===t.manifestRaw&&s.manifestFile===t.manifestFile&&s.policyFile===t.policyFile&&
-    (workspace===null||source()===workspace)&&s.claimModes.every((mode,i)=>t.claimModes[i]===mode)&&
+    (workspace===null||source()===workspace)&&s.path===t.path&&s.claimModes.every((mode,i)=>t.claimModes[i]===mode)&&
     (h===null?k===null:k!==null&&h.round===k.round&&h.report===k.report&&h.receipts.length===k.receipts.length&&h.receipts.every((file,i)=>k.receipts[i]===file));
  }
  function fileButton(name,label,raw,revision,record){
@@ -201,7 +253,9 @@ function mount(document,main,source){
  }
  function present(record,revision){
   const {plan:p,progress:g}=record,q=g.observation;
-  const heading=title(q?(q.closed?'Closed in the supplied records':g.receiptCount+' of 7 steps recorded'):'Your seven-step plan');
+  const count=p.stages.length;
+  const heading=title(q?(q.closed?'Closed in the supplied records':g.receiptCount+' of '+count+' steps recorded'):
+   p.path?'Your '+count+'-step plan':'Your seven-step plan');
   out.replaceChildren(node('p',q?'File review · ledger '+ledger(q.ledger):'Plan only · No transaction record','eyebrow'),heading,node('p',p.title,'round-name'));
   const metrics=node('dl',undefined,'proof-stats');
   const add=(label,value)=>{const x=node('div');x.append(node('dt',label),node('dd',format(value)));metrics.append(x)};
@@ -211,14 +265,16 @@ function mount(document,main,source){
    add('Pool',p.poolStroops);add('Clear 1',p.policy.baseline[0]);add('Held 2',p.policy.baseline[1]);add('Clear 3',p.policy.baseline[2]);
   }
   out.append(node('p','Amounts in test XLM · Per-recipient cap '+format(p.capStroops),'subtle'),metrics);
+  if(p.path&&q)out.append(node('p','Held award · '+q.decision+' · '+g.receiptStages.filter(s=>s.method==='reject').length+' of 2 rejection votes recorded.'));
+  if(!q||q.decision==='Pending')out.append(node('p','This is an expected sequence. Reviewers decide independently and pay a network fee to vote.','subtle'));
   const next=node('div',undefined,'round-next'),step=g.next.step;
   if(step){
-   next.append(node('h3',step.conditionalRefund?'After the claim cutoff':'Next in the plan'),node('strong',label(step)));
+   next.append(node('h3',step.method==='close'?'After the claim cutoff':'Next in the plan'),node('strong',label(step,p)));
    next.append(node('p','Fee payer · '+role(step)+' '+short(step.feePayer)));
    if(step.destination)next.append(node('p','Destination · '+short(step.destination)));
   }
-  next.append(node('p',statuses[g.next.status]));
-  if(step?.ordinal===1)next.append(node('p','Confirm both storage lifetimes through ledger '+ledger(p.requiredLiveUntil)+' before funding.'));
+  next.append(node('p',statusText(p,g)));
+  if(step?.method==='fund')next.append(node('p','Confirm both storage lifetimes through ledger '+ledger(p.requiredLiveUntil)+' before funding.'));
   out.append(next);
   out.append(node('p','Vote through ledger '+ledger(p.decisionThrough)+'. Claim through ledger '+ledger(p.claimThrough)+'. Close strictly after the claim cutoff.'));
   const actions=node('div',undefined,'actions');
@@ -250,21 +306,21 @@ function mount(document,main,source){
   const list=node('ol',undefined,'round-steps');
   for(const s of p.stages){
    const row=node('li'),line=node('details'),summary=node('summary'),r=g.receiptStages[s.ordinal],j=s.ordinal+1;
-   const dst=s.ordinal===1?g.round:s.destination;
-   summary.append(node('span',j+'. '+names[s.ordinal]),node('small',r?'Recorded':step&&s.ordinal===step.ordinal?'Next in plan':'Planned'));
+   const dst=s.method==='fund'?g.round:s.destination;
+   summary.append(node('span',j+'. '+action(s,p)),node('small',r?'Recorded':step&&s.ordinal===step.ordinal?'Next in plan':'Planned'));
    line.append(summary);
    if(!r)line.append(node('p',s.condition));
-   if(s.ordinal===1)line.append(node('p','Before funding, verify the code and contract instance are both live through ledger '+ledger(p.requiredLiveUntil)+'. A saved report cannot establish their current lifetime.'));
+   if(s.method==='fund')line.append(node('p','Before funding, verify the code and contract instance are both live through ledger '+ledger(p.requiredLiveUntil)+'. A saved report cannot establish their current lifetime.'));
    line.append(node('p','Fee payer · '+role(s)),node('code',s.feePayer));
-   if(dst)line.append(node('p',(s.ordinal===6&&!r?'Conditional amount · ':'Amount · ')+money(s.amountStroops)+' to'),node('code',dst));
-   else if(s.ordinal===1)line.append(node('p',money(s.amountStroops)+' to the future round contract.'));
+   if(dst)line.append(node('p',(s.method==='close'&&!r?'Conditional amount · ':'Amount · ')+money(s.amountStroops)+' to'),node('code',dst));
+   else if(s.method==='fund')line.append(node('p',money(s.amountStroops)+' to the future round contract.'));
    else line.append(node('p','No award transfer.'));
    if(r){
     line.append(node('p','Reported fee · '+money(r.feeChargedStroops)+' at ledger '+ledger(r.ledger)),node('p','Original transaction hash'),node('code',r.txHash));
    }
    row.append(line);list.append(row);
   }
-  out.append(node('h3','Approval sequence'),list);
+  out.append(node('h3',p.path?'Rejection sequence':'Approval sequence'),list);
   go(heading);
  }
  check.addEventListener('click',async e=>{
@@ -281,8 +337,10 @@ function mount(document,main,source){
    present(record,at);status.textContent='';
   }catch(error){
    if(at!==version||!visible())return;
-   const safe=['FILE_SELECTION','INVALID_MANIFEST','INVALID_ARTIFACT','POLICY_MISMATCH','UNSUPPORTED_PLAN','CLAIM_MODES','INTAKE_INPUTS','RECEIPT_MISMATCH','STATE_MISMATCH','ROUND_MISMATCH','BAD_REPORT','OLDER_REPORT','HISTORY_INPUTS','ROUND'];
-   status.textContent=safe.includes(error.code)?error.message:'Cannot open these files. Use the exact plan and complete original records in UTF-8 JSON.';
+   const safe=['FILE_SELECTION','INVALID_MANIFEST','INVALID_ARTIFACT','POLICY_MISMATCH','UNSUPPORTED_PLAN','CLAIM_MODES','INTAKE_INPUTS','INTAKE_PATH','RECEIPT_MISMATCH','STATE_MISMATCH','ROUND_MISMATCH','BAD_REPORT','OLDER_REPORT','HISTORY_INPUTS','ROUND'];
+   status.textContent=selected.path&&error.code==='CLAIM_MODES'?'Choose a claim fee payer for recipient 1 and recipient 3.':
+    safe.includes(error.code)?error.message:'Cannot open these files. Use the exact plan and complete original records in UTF-8 JSON.';
+   if(error.code==='CLAIM_MODES')for(const el of [clear,held])if(!el.value)el.setAttribute('aria-invalid','true');
    status.className='feedback bad';go(status);
   }finally{
    if(at===version){out.removeAttribute('aria-busy');check.disabled=false}

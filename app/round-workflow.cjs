@@ -121,7 +121,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   });
  }
  function actionable(){
-  need(session&&!session.pending&&session.completed<7,'ORIGINAL_ONLY');
+  need(session&&!session.pending&&session.completed<session.plan.stages.length,'ORIGINAL_ONLY');
  }
  async function access(connect=false){
   return action({capability:connect?'connect':'access'},async guard=>{

@@ -8,6 +8,7 @@ const {createHash} = require('node:crypto');
 const {xdr, Address, StrKey, Networks, scValToNative: native} = require('@stellar/stellar-sdk');
 const {keys: roundKeys, strictJson} = require('./public-native-round-readonly.cjs');
 const {NATIVE, createArtifact} = require('./organizer-policy-artifact.cjs');
+const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {accounting} = require('./round-accounting.cjs');
 
 const WASM = '23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
@@ -173,21 +174,64 @@ const archivalKey = B(xdr.LedgerKey.configSetting(new xdr.LedgerKeyConfigSetting
   configSettingId:xdr.ConfigSettingId.configSettingStateArchival
 })));
 
+// Reconstruct the only supported call order from the reviewed branch. A vote
+// index identifies a reviewer, while a claim index identifies a recipient.
+// In the rejection paths the second selected payer covers recipient 2, not 1.
+function verifyStages(plan, p, bonuses, reject) {
+  const modes = plan.claimModes;
+  need(Array.isArray(modes) && modes.length === 2 &&
+    modes.every(m => ['recipient','reviewer-a-relay'].includes(m)), 'PAYER_MODES');
+  const vote = reject ? 'reject' : 'approve';
+  const calls = [['deploy','deploy',null], ['fund','fund',null], ['clear','claim_base',0]];
+  if (reject) calls.push(['clear-3','claim_base',2]);
+  calls.push(['reviewer-a',vote,0], ['reviewer-b',vote,1]);
+  if (reject) {
+    if (plan.path === 'reject-all') calls.push(['bonus-1','claim_tranche',0]);
+    calls.push(['bonus-3','claim_tranche',2]);
+  } else calls.push(['held','claim_tranche',1]);
+  calls.push(['close-after-claim-cutoff','close',null]);
+  need(Array.isArray(plan.stages) && plan.stages.length === calls.length, 'PLAN_STAGES');
+  for (const [i, [name, method, index]] of calls.entries()) {
+    const s = plan.stages[i], claim = method === 'claim_base' || method === 'claim_tranche';
+    const voting = method === vote, close = method === 'close';
+    const role = claim ? modes[index === 0 ? 0 : 1] : voting ? 'reviewer' : close ? 'reviewer-a-close' : 'sponsor';
+    const actor = voting ? p.reviewers[index] : role === 'recipient' ? p.recipients[index] :
+      role === 'sponsor' ? p.sponsor : p.reviewers[0];
+    const value = claim ? (reject && method === 'claim_tranche' ? bonuses : p.baseline)[index] :
+      close ? plan.conditionalRefundStroops : method === 'fund' ? plan.poolStroops : '0';
+    const destination = claim ? p.recipients[index] : close && value !== '0' ? p.sponsor : null;
+    const through = claim ? p.claim_end : close ? null : method === 'deploy' ? p.decision_end - 1 : p.decision_end;
+    const args = method === 'deploy' ? [{type:'policy',value:plan.policyDigest}] :
+      voting ? [{type:'address',value:actor}] : claim ? [{type:'u32',value:index}] : [];
+    need(Object.is(s.ordinal,i) && s.stage === name && s.method === method && Object.is(s.index,index) &&
+      s.actor === actor && s.feePayer === actor && s.role === role && s.destination === destination &&
+      s.amountStroops === value && s.asset === NATIVE && s.allowed.through === through &&
+      s.allowed.after === (close ? p.claim_end : null) && JSON.stringify(s.argumentList) === JSON.stringify(args),
+      'PLAN_STAGES');
+  }
+}
+
 function context(plan, round, completed) {
-  need(Number.isSafeInteger(completed) && !Object.is(completed, -0) && completed >= 0 && completed <= 7,
-    'COMPLETED');
-  need(plan && frozenData(plan) && plan.schema === 'roundclose/organizer-round-intake/v1' &&
+  need(plan && frozenData(plan) &&
     plan.network === 'Stellar Testnet' && plan.networkPassphrase === Networks.TESTNET &&
     plan.round === null && plan.offlineOnly === true && plan.ACTUAL_ENABLED === false &&
     plan.paymentAuthority === false && plan.maySign === false && plan.maySend === false, 'REVIEW');
+  const reject = plan.schema === 'roundclose/organizer-round-intake/v2';
+  need(reject ? isReviewedPlan(plan) && ['reject-all','reject-residual'].includes(plan.path) :
+    plan.schema === 'roundclose/organizer-round-intake/v1' && !own(plan, 'path'), 'REVIEW');
   const {reviewSha256, ...body} = plan;
   need(digest(body) === reviewSha256 && isHash(plan.manifestRawSha256) && isHash(plan.artifactRawSha256) &&
     plan.inputSha256 === digest({schema:plan.schema, manifestRawSha256:plan.manifestRawSha256,
-      artifactRawSha256:plan.artifactRawSha256, claimModes:plan.claimModes}), 'REVIEW_DIGEST');
+      artifactRawSha256:plan.artifactRawSha256, claimModes:plan.claimModes,
+      ...(reject ? {path:plan.path} : {})}), 'REVIEW_DIGEST');
   const artifact = createArtifact(plan.policy, 'practice-manifest'), p = artifact.policy;
+  const bonuses = artifact.branches.rows.map(row => row.rejectionBonus);
+  const unclaimed = !reject ? 2 : plan.path === 'reject-residual' ? 0 : null;
+  const refund = !reject ? p.baseline[2] : unclaimed === 0 ? bonuses[0] : '0';
   need(plan.artifactBodySha256 === artifact.artifactSha256 && p.asset === NATIVE &&
-    p.recipients.length === 3 && p.dispute === 1 && plan.unclaimedIndex === 2 &&
-    plan.conditionalRefundStroops === p.baseline[2] && plan.poolStroops === artifact.branches.pool &&
+    p.recipients.length === 3 && p.dispute === 1 && Object.is(plan.unclaimedIndex, unclaimed) &&
+    (!reject || (BigInt(bonuses[0]) > 0n && bonuses[1] === '0' && BigInt(bonuses[2]) > 0n)) &&
+    plan.conditionalRefundStroops === refund && plan.poolStroops === artifact.branches.pool &&
     BigInt(plan.poolStroops) <= MAX && plan.capStroops === p.recipient_cap &&
     u32(plan.planningLedger) && plan.planningLedger < p.decision_end &&
     plan.decisionThrough === p.decision_end && plan.claimThrough === p.claim_end &&
@@ -197,25 +241,13 @@ function context(plan, round, completed) {
     recipients:vector(p.recipients.map(account)), reviewers:vector(p.reviewers.map(account)), sponsor:account(p.sponsor)});
   need(H(policySc.toXDR()) === plan.policyDigest, 'POLICY_DIGEST');
   need(StrKey.isValidContract(round) && round !== NATIVE && new Address(round).toString() === round, 'ROUND');
-  const modes = plan.claimModes;
-  need(modes.length === 2 && modes.every(m => ['recipient','reviewer-a-relay'].includes(m)), 'PAYER_MODES');
-  const [a,b] = p.reviewers;
-  const payer = index => modes[index] === 'recipient' ? p.recipients[index] : a;
-  const actors = [p.sponsor,p.sponsor,payer(0),a,b,payer(1),a];
-  const methods = ['deploy','fund','claim_base','approve','approve','claim_tranche','close'];
-  const credits = [null,null,p.recipients[0],null,null,p.recipients[1],p.sponsor];
-  const amounts = ['0',plan.poolStroops,p.baseline[0],'0','0',p.baseline[1],p.baseline[2]];
-  const through = [p.decision_end-1,p.decision_end,p.claim_end,p.decision_end,p.decision_end,p.claim_end,null];
-  need(plan.stages.length === 7 && plan.stages.every((t,i) =>
-    t.ordinal === i && t.method === methods[i] && Object.is(t.index, [null,null,0,0,1,1,null][i]) &&
-    t.actor === actors[i] && t.feePayer === actors[i] && t.destination === credits[i] &&
-    t.amountStroops === amounts[i] && t.asset === NATIVE && t.allowed.through === through[i] &&
-    t.allowed.after === (i === 6 ? p.claim_end : null)), 'PLAN_STAGES');
+  verifyStages(plan, p, bonuses, reject);
+  need(Number.isSafeInteger(completed) && !Object.is(completed, -0) && completed >= 0 &&
+    completed <= plan.stages.length, 'COMPLETED');
   const roster = [p.sponsor,...p.recipients,...p.reviewers], k = roundKeys(round);
   const all = [k.code,k.asset,k.round,k.balance,...roster.map(accountKey),archivalKey];
   need(new Set(all).size === 12, 'KEYS');
-  return {plan, p, round, completed, roster, k, all, policySc,
-    bonuses:artifact.branches.rows.map(row => row.rejectionBonus)};
+  return {plan, p, round, completed, roster, k, all, policySc, bonuses, reject};
 }
 
 // Always request both candidate entries. A fresh round returns only 10 rows,
@@ -328,17 +360,31 @@ function nativeAsset(entry) {
     [vector([sym('AssetInfo')]), vector([sym('Native')])]
   ], 'NATIVE_IDENTITY');
 }
-function stateAt(p, n) {
+function stateAt({p, plan, bonuses, completed:n, reject}) {
+  // Only use methods and indices after independent verification of the call
+  // sequence. The actual monetary totals come from the policy and allocation.
+  let approvals = 0, rejections = 0, base = 0, tranche = 0, closed = false, funded = false;
+  for (const {method,index} of plan.stages.slice(0,n)) {
+    if (method === 'fund') funded = true;
+    if (method === 'approve') approvals |= 1 << index;
+    if (method === 'reject') rejections |= 1 << index;
+    if (method === 'claim_base') base |= 1 << index;
+    if (method === 'claim_tranche') tranche |= 1 << index;
+    if (method === 'close') closed = true;
+  }
+  const paid = (values, mask) => values.reduce((total, value, i) =>
+    total + ((mask & (1 << i)) ? BigInt(value) : 0n), 0n);
   return {
-    approvals:n < 4 ? 0 : n === 4 ? 1 : 3, base_paid:n >= 3 ? 1 : 0, closed:n === 7,
-    decision:[n >= 5 ? 'Approved' : 'Pending'], funded:n >= 2, rejections:0,
-    total_paid:String((n >= 3 ? BigInt(p.baseline[0]) : 0n) + (n >= 6 ? BigInt(p.baseline[1]) : 0n)),
-    total_refunded:n === 7 ? p.baseline[2] : '0', tranche_expired:false, tranche_paid:n >= 6 ? 2 : 0
+    approvals, base_paid:base, closed,
+    decision:[rejections === 3 ? 'Rejected' : approvals === 3 ? 'Approved' : 'Pending'], funded,
+    rejections,
+    total_paid:String(paid(p.baseline,base) + paid(reject ? bonuses : p.baseline,tranche)),
+    total_refunded:closed ? plan.conditionalRefundStroops : '0', tranche_expired:false, tranche_paid:tranche
   };
 }
 function stateSc(s) {
   return record({approvals:uint(s.approvals), base_paid:uint(s.base_paid), closed:sc.scvBool(s.closed),
-    decision:vector(s.decision.map(sym)), funded:sc.scvBool(s.funded), rejections:uint(0),
+    decision:vector(s.decision.map(sym)), funded:sc.scvBool(s.funded), rejections:uint(s.rejections),
     total_paid:amount(s.total_paid), total_refunded:amount(s.total_refunded),
     tranche_expired:sc.scvBool(false), tranche_paid:uint(s.tranche_paid)});
 }
@@ -354,7 +400,7 @@ function readState(ctx, rows) {
     (through === null || modified <= through), 'STAGE_LEDGER');
   need(v.type === 'scvContractInstance' && v.instance.executable.type === 'contractExecutableWasm' &&
     hex(v.instance.executable.wasmHash) === WASM, 'ROUND_EXECUTABLE');
-  const state = stateAt(p,n);
+  const state = stateAt(ctx);
   // Compare every stored ScVal byte, including type, ordered policy/roster,
   // exact cap-derived rejection bonus and the paid and approval bit masks.
   exactStorage(v, [
@@ -368,7 +414,9 @@ function readState(ctx, rows) {
   if (n >= 2) {
     const balance = rows.get(k.balance), b = data(balance, NATIVE, k.balanceKey);
     balanceModifiedLedger = balance.row.lastModifiedLedgerSeq;
-    const transferIndex = n === 4 || n === 5 ? 2 : n - 1;
+    // Neither a vote nor a zero-refund close writes the native balance.
+    // A positive transfer must have changed the balance in that call's ledger.
+    const transferIndex = plan.stages.slice(0,n).findLastIndex(s => s.amountStroops !== '0');
     const window = plan.stages[transferIndex].allowed;
     need(balanceModifiedLedger >= plan.planningLedger && balanceModifiedLedger <= modified &&
       (transferIndex !== n - 1 || balanceModifiedLedger === modified) &&

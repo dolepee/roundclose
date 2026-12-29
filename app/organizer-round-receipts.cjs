@@ -8,9 +8,8 @@ const {strictJson,keys}=require('./public-native-round-readonly.cjs');
 const {canonicalPolicy,NATIVE}=require('./organizer-policy-artifact.cjs');
 const {deterministicRejectedBonus}=require('./operator-model.cjs');
 const {accounting}=require('./round-accounting.cjs');
+const {isReviewedPlan}=require('./organizer-round-intake.cjs');
 const WASM='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
-const names=['deploy','fund','clear','reviewer-a','reviewer-b','held','close-after-claim-cutoff'];
-const methods=['deploy','fund','claim_base','approve','approve','claim_tranche','close'];
 const limit=1_000_000;
 const hex=b=>Buffer.from(b?.value??b).toString('hex');
 const H=b=>hex(hash(Buffer.from(b)));
@@ -59,42 +58,73 @@ function timestamp(s){
 // plan. A fee payer for a permissionless call need not be the credited account.
 function terms(plan,round){
   const {reviewSha256,...body}=plan;
-  check(Object.isFrozen(plan)&&plan.schema==='roundclose/organizer-round-intake/v1'&&
+  const reject=plan.schema==='roundclose/organizer-round-intake/v2';
+  check(Object.isFrozen(plan)&&(reject?
+    isReviewedPlan(plan)&&['reject-all','reject-residual'].includes(plan.path):
+    plan.schema==='roundclose/organizer-round-intake/v1'&&!Object.hasOwn(plan,'path'))&&
     plan.network==='Stellar Testnet'&&plan.networkPassphrase===Networks.TESTNET&&
     plan.offlineOnly===true&&plan.maySend===false&&plan.maySign===false&&
     H(JSON.stringify(body))===reviewSha256,'PLAN_BINDING');
   const p=canonicalPolicy(plan.policy),pool=p.baseline.reduce((n,v)=>n+BigInt(v),0n);
-  check(StrKey.isValidContract(round)&&round!==NATIVE&&p.asset===NATIVE&&
-    p.recipients.length===3&&p.dispute===1&&pool<=(1n<<63n)-1n&&
+  const bonus=deterministicRejectedBonus(p.baseline.map(BigInt),1,BigInt(p.recipient_cap));
+  const all=reject&&plan.path==='reject-all';
+  const refund=reject?(all?0n:bonus[0]):BigInt(p.baseline[2]);
+  check(StrKey.isValidContract(round)&&StrKey.encodeContract(StrKey.decodeContract(round))===round&&
+    round!==NATIVE&&p.asset===NATIVE&&p.recipients.length===3&&p.dispute===1&&pool<=(1n<<63n)-1n&&
     plan.poolStroops===String(pool)&&plan.capStroops===p.recipient_cap&&
     plan.decisionThrough===p.decision_end&&plan.claimThrough===p.claim_end&&
-    plan.unclaimedIndex===2&&plan.conditionalRefundStroops===p.baseline[2]&&
-    u32(plan.planningLedger)&&plan.planningLedger<p.decision_end&&
+    Object.is(plan.unclaimedIndex,reject?(all?null:0):2)&&plan.conditionalRefundStroops===String(refund)&&
+    (!reject||(bonus[0]>0n&&bonus[2]>0n))&&u32(plan.planningLedger)&&plan.planningLedger<p.decision_end&&
     /^[a-f0-9]{64}$/.test(plan.policyDigest),'PLAN_SCOPE');
+
+  // The order is part of the selected route. Derive the expected call and the
+  // exact running bit masks independently of both stage text and receipt state.
+  const ballot=reject?'reject':'approve';
+  const order=[['deploy','deploy',null],['fund','fund',null],['clear','claim_base',0]];
+  if(reject)order.push(['clear-3','claim_base',2]);
+  order.push(['reviewer-a',ballot,0],['reviewer-b',ballot,1]);
+  if(all)order.push(['bonus-1','claim_tranche',0]);
+  order.push(reject?['bonus-3','claim_tranche',2]:['held','claim_tranche',1]);
+  order.push(['close-after-claim-cutoff','close',null]);
   const modes=plan.claimModes;
   check(Array.isArray(modes)&&modes.length===2&&[0,1].every(i=>['reviewer-a-relay','recipient'].includes(modes[i]))&&
-    Array.isArray(plan.stages)&&plan.stages.length===7,'PLAN_ROLES');
-  const bonus=deterministicRejectedBonus(p.baseline.map(BigInt),1,BigInt(p.recipient_cap));
-  const rows=names.map((stage,i)=>{
-    const claim=i===2||i===5,vote=i===3||i===4,close=i===6;
-    const index=claim?(i===2?0:1):vote?i-3:null;
+    Array.isArray(plan.stages)&&plan.stages.length===order.length,'PLAN_ROLES');
+  let votes=0,basePaid=0,tranchePaid=0,paid=0n;
+  const rows=order.map(([stage,method,index],i)=>{
+    const base=method==='claim_base',claim=base||method==='claim_tranche',vote=method===ballot;
+    const close=method==='close',fund=method==='fund';
+    const mode=claim?modes[index===0?0:1]:null;
     const source=i<2?p.sponsor:vote?p.reviewers[index]:
-      claim&&modes[index]==='recipient'?p.recipients[index]:p.reviewers[0];
-    const destination=claim?p.recipients[index]:close?p.sponsor:i===1?round:null;
-    const amount=i===1?pool:claim?BigInt(p.baseline[index]):close?BigInt(p.baseline[2]):0n;
+      mode==='recipient'?p.recipients[index]:p.reviewers[0];
+    const destination=claim?p.recipients[index]:close&&refund>0n?p.sponsor:fund?round:null;
+    const amount=fund?pool:claim?(base||!reject?BigInt(p.baseline[index]):bonus[index]):close?refund:0n;
     const through=close?null:claim?p.claim_end:i===0?p.decision_end-1:p.decision_end;
     const after=close?p.claim_end:null,s=plan.stages[i];
-    check(s.ordinal===i&&s.stage===stage&&s.method===methods[i]&&Object.is(s.index,index)&&
-      s.actor===source&&s.feePayer===source&&s.destination===(i===1?null:destination)&&
-      s.asset===NATIVE&&s.amountStroops===String(amount)&&
-      s.allowed.after===after&&s.allowed.through===through,'PLAN_STAGE');
-    const state={approvals:i<3?0:i===3?1:3,base_paid:i>=2?1:0,closed:close,
-      decision:[i>=4?'Approved':'Pending'],funded:i>0,rejections:0,
-      total_paid:String((i>=2?BigInt(p.baseline[0]):0n)+(i>=5?BigInt(p.baseline[1]):0n)),
-      total_refunded:close?p.baseline[2]:'0',tranche_expired:false,tranche_paid:i>=5?2:0};
-    return {ordinal:i,stage,method:methods[i],index,source,destination,amount,claim,vote,through,after,state};
+    check(s.ordinal===i&&s.stage===stage&&s.method===method&&Object.is(s.index,index)&&
+      s.actor===source&&s.feePayer===source&&s.destination===(fund?null:destination)&&
+      s.asset===NATIVE&&s.amountStroops===String(amount)&&s.allowed.after===after&&
+      s.allowed.through===through,'PLAN_STAGE');
+    if(reject){
+      const role=i<2?'sponsor':vote?'reviewer':claim?mode:'reviewer-a-close';
+      const auth=i===0?'source-create-v2':fund?'sponsor-and-native-transfer':vote?'reviewer-only':'none';
+      const kind=fund?'future-round':claim?'recipient':destination?'sponsor':'none';
+      const args=i===0?[{type:'policy',value:plan.policyDigest}]:vote?[{type:'address',value:source}]:
+        claim?[{type:'u32',value:index}]:[];
+      check(s.role===role&&s.authorization===auth&&s.destinationKind===kind&&same(s.argumentList,args),'PLAN_CALL');
+    }
+    if(vote)votes|=1<<index;
+    if(claim){
+      if(base)basePaid|=1<<index;
+      else tranchePaid|=1<<index;
+      paid+=amount;
+    }
+    if(close)check(pool-paid===refund,'RESIDUAL');
+    const state={approvals:reject?0:votes,base_paid:basePaid,closed:close,
+      decision:[votes===3?(reject?'Rejected':'Approved'):'Pending'],funded:i>0,rejections:reject?votes:0,
+      total_paid:String(paid),total_refunded:close?String(refund):'0',tranche_expired:false,tranche_paid:tranchePaid};
+    return {ordinal:i,stage,method,index,source,destination,amount,claim,vote,through,after,state};
   });
-  return {p,pool,round,keys:keys(round),rows,bonus,digest:plan.policyDigest,planningLedger:plan.planningLedger};
+  return {p,pool,round,keys:keys(round),rows,bonus,reject,digest:plan.policyDigest,planningLedger:plan.planningLedger};
 }
 const policyTypes={asset:'scvAddress',baseline:'scvVec',claim_end:'scvU32',decision_end:'scvU32',
   dispute:'scvU32',recipient_cap:'scvU64',recipients:'scvVec',reviewers:'scvVec',sponsor:'scvAddress'};
@@ -136,7 +166,7 @@ function checkCall(call,r,s){
     else check(args.length===0,'ARGUMENT_COUNT');
   }
   // Inspect only authorization entries already present in the public envelope.
-  if(s.claim||s.ordinal===6){check(auth.length===0,'PERMISSIONLESS_CALL');return;}
+  if(s.claim||s.method==='close'){check(auth.length===0,'PERMISSIONLESS_CALL');return;}
   check(auth.length===1&&auth[0].credentials.type==='sorobanCredentialsSourceAccount','SOURCE_AUTH');
   const root=auth[0].rootInvocation,fn=root.function;
   if(s.ordinal===0){
@@ -232,6 +262,9 @@ function effect(q,r,s,tx){
   else if(s.vote){
     check(ret.type==='scvVec'&&ret.vec.length===1&&ret.vec[0].type==='scvSymbol'&&
       same(to(ret),s.state.decision),'VOTE_OUTCOME');
+  }else if(s.method==='close'&&s.amount===0n){
+    // send(0) is a no-op in the contract. Only the instance changes.
+    check(s.destination===null&&ret.type==='scvU64'&&to(ret)===0n,'ZERO_CLOSE_RETURN');
   }else{
     const event=nativeEvent(events[0]),[tag,from,dest,denomination]=event.topics;
     check(ret.type==='scvU64'&&to(ret)===s.amount&&event.topics.length===4&&
@@ -240,7 +273,7 @@ function effect(q,r,s,tx){
       to(event.data)===s.amount,'NATIVE_TRANSFER');
   }
   verifyFee(meta.v4,tx,q,s,result.feeCharged);
-  return {edits:op.changes,charged:result.feeCharged};
+  return {edits:op.changes,charged:result.feeCharged,sourceEntry:meta.v4.txChangesBefore[1].updated};
 }
 
 function contractData(data,id,key){
@@ -277,9 +310,10 @@ function instance(entry,r,s){
   const {remaining}=accounting({policy:r.p,state:actual,bonuses:r.bonus,pool:r.pool,ledger:entry.lastModifiedLedgerSeq});
   return {instanceHash:H(entry.data.toXDR()),remaining};
 }
-function writes(edits,r,s,ledger,last){
+function writes(edits,r,s,ledger,last,sourceEntry){
   check(edits.length>0&&edits.length<=24,'EDIT_COUNT');
-  const ttl=new Set(['round','asset','code','balance'].map(k=>H(Buffer.from(r.keys[k],'base64'))));
+  const footprint=s.destination?['round','asset','code','balance']:['round','code'];
+  const ttl=new Set(footprint.map(k=>H(Buffer.from(r.keys[k],'base64'))));
   const changes=new Map();
   for(const edit of edits){
     const prior=edit.type==='ledgerEntryState',created=edit.type==='ledgerEntryCreated';
@@ -321,11 +355,16 @@ function writes(edits,r,s,ledger,last){
     const fund=s.ordinal===1;
     check(acct?.before&&acct.after&&bal?.after&&(fund||bal.before),'TRANSFER_ENTRIES');
     const a=acct.before.data.account,b=acct.after.data.account;
+    // Native transfers only change the account balance. For a direct claim
+    // (or funding) the same account already incurred the fee and sequence edit.
+    check(B(new xdr.AccountEntry({...a,balance:b.balance}))===B(b)&&
+      (!(fund||s.source===s.destination)||B(acct.before)===B(sourceEntry)),'TRANSFER_ACCOUNT_STATE');
     const old=bal.before?balance(bal.before,r):0n,now=balance(bal.after,r);
+    if(!fund)check(bal.before.lastModifiedLedgerSeq===last.balanceModifiedLedger,'BALANCE_CHAIN');
     check(a.balance>=0n&&b.balance>=0n&&b.balance-a.balance===(fund?-s.amount:s.amount)&&
       old===last.remaining&&now===next.remaining&&now-old===(fund?s.amount:-s.amount),'TRANSFER_BALANCES');
   }
-  return next;
+  return {...next,balanceModifiedLedger:bal?ledger:last?.balanceModifiedLedger??null};
 }
 
 function verifyReceiptPrefix(input){
@@ -333,9 +372,9 @@ function verifyReceiptPrefix(input){
   try{
     exact(input,['plan','round','rawReceipts'],'INPUT');
     const {plan,round,rawReceipts}=input;
-    check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=7&&
-      Reflect.ownKeys(rawReceipts).length===rawReceipts.length+1,'PREFIX_LENGTH');
     const r=terms(plan,round),seen=new Set(),sequences=new Map(),stages=[];
+    check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=r.rows.length&&
+      Reflect.ownKeys(rawReceipts).length===rawReceipts.length+1,'PREFIX_LENGTH');
     let last=null,total=0n;
     for(let i=0;i<rawReceipts.length;i++){
       ordinal=i;
@@ -350,8 +389,8 @@ function verifyReceiptPrefix(input){
       const tx=envelope(q,r,s,at);
       check(!seen.has(q.txHash)&&tx.seqNum>(sequences.get(s.source)??0n),'DUPLICATE_OR_SEQUENCE');
       seen.add(q.txHash);sequences.set(s.source,tx.seqNum);
-      const {edits,charged}=effect(q,r,s,tx);
-      last={ledger:q.ledger,at,order:q.applicationOrder,...writes(edits,r,s,q.ledger,last)};
+      const {edits,charged,sourceEntry}=effect(q,r,s,tx);
+      last={ledger:q.ledger,at,order:q.applicationOrder,...writes(edits,r,s,q.ledger,last,sourceEntry)};
       total+=charged;
       stages.push({ordinal:i,stage:s.stage,method:s.method,index:s.index,source:s.source,
         destination:s.destination,amountStroops:String(s.amount),feeChargedStroops:String(charged),
@@ -361,6 +400,7 @@ function verifyReceiptPrefix(input){
     return freeze({schema:'roundclose/organizer-receipt-prefix/v1',
       scope:'Offline replay of supplied Testnet receipts. Source signatures cover transaction bodies. Results, fees and ledger times come from the supplied records. Ledger inclusion and current state remain unverified.',
       network:'Stellar Testnet',round,policyDigest:r.digest,reviewSha256:plan.reviewSha256,
+      ...(r.reject?{instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger}:{}),
       count:stages.length,stages,totalFeeStroops:String(total),offlineOnly:true,
       ACTUAL_ENABLED:false,transportEnabled:false,receiptProvenanceVerified:false,ledgerEntryInclusionProven:false,
       liveStateVerified:false,currentEligibilityVerified:false,currentAuthority:false,ownershipVerified:false,

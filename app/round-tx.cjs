@@ -8,11 +8,12 @@ const {
 } = require('@stellar/stellar-sdk');
 const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {TESTED_WASM, deploymentId} = require('./organizer-testnet-identity.cjs');
-const {NATIVE} = require('./organizer-policy-artifact.cjs');
+const {NATIVE, branches} = require('./organizer-policy-artifact.cjs');
 const {keys, strictJson} = require('./public-native-round-readonly.cjs');
 
 const network = Networks.TESTNET;
 const issued = new WeakSet();
+const checkedSchedules = new WeakSet();
 const inclusion = 1000n;
 const defaultLimit = 1_000_000n;
 const creationLimit = 15_000_000n;
@@ -56,9 +57,68 @@ function deriveRound(plan, saltHex) {
   check(round !== NATIVE && StrKey.isValidContract(round), 'ROUND');
   return round;
 }
+
+// Bind each reviewed position to a contract call independently of the UI.
+// The second fee-payer choice is row 1 on approval, row 2 on rejection.
+// A bonus is its own transfer and cannot include an already paid base.
+function checkSchedule(plan) {
+  // The intake issues deeply frozen plans. Check the entire route once,
+  // before even its first call can be encoded.
+  if (checkedSchedules.has(plan)) return;
+  const p = plan.policy, [a, b] = p.reviewers;
+  const rejection = plan.schema === 'roundclose/organizer-round-intake/v2';
+  const full = plan.path === 'reject-all';
+  check(rejection ? full || plan.path === 'reject-residual' :
+    plan.schema === 'roundclose/organizer-round-intake/v1' && !Object.hasOwn(plan, 'path'), 'REVIEW_REQUIRED');
+  const {pool, rows} = branches(p);
+  const bonus = rows.map(r => r.rejectionBonus);
+  const refund = rejection ? (full ? '0' : bonus[0]) : p.baseline[2];
+  check(pool === plan.poolStroops && refund === plan.conditionalRefundStroops &&
+    (!rejection || (bonus[0] !== '0' && bonus[2] !== '0')), 'POLICY_AMOUNT');
+  const vote = rejection ? 'reject' : 'approve';
+  const award = (name, method, index, amount) => {
+    const role = plan.claimModes[index === 0 ? 0 : 1];
+    check(role === 'reviewer-a-relay' || role === 'recipient', 'CLAIM_MODE');
+    const to = p.recipients[index];
+    return [name, method, index, role, role === 'recipient' ? to : a, to, 'recipient', amount, 'none'];
+  };
+  const expected = [
+    ['deploy', 'deploy', null, 'sponsor', p.sponsor, null, 'none', '0', 'source-create-v2'],
+    ['fund', 'fund', null, 'sponsor', p.sponsor, null, 'future-round', pool, 'sponsor-and-native-transfer'],
+    award('clear', 'claim_base', 0, p.baseline[0])
+  ];
+  if (rejection) expected.push(award('clear-3', 'claim_base', 2, p.baseline[2]));
+  expected.push(['reviewer-a', vote, 0, 'reviewer', a, null, 'none', '0', 'reviewer-only'],
+    ['reviewer-b', vote, 1, 'reviewer', b, null, 'none', '0', 'reviewer-only']);
+  if (rejection) {
+    if (full) expected.push(award('bonus-1', 'claim_tranche', 0, bonus[0]));
+    expected.push(award('bonus-3', 'claim_tranche', 2, bonus[2]));
+  } else expected.push(award('held', 'claim_tranche', 1, p.baseline[1]));
+  expected.push(['close-after-claim-cutoff', 'close', null, 'reviewer-a-close', a,
+    refund === '0' ? null : p.sponsor, refund === '0' ? 'none' : 'sponsor', refund, 'none']);
+  check(plan.stages.length === expected.length, 'STEP_TERMS');
+  for (const [ordinal, row] of expected.entries()) {
+    const [stage, method, index, role, actor, destination, kind, amount, auth] = row;
+    const step = plan.stages[ordinal];
+    const args = method === 'deploy' ? [{type:'policy', value:plan.policyDigest}] :
+      method === vote ? [{type:'address', value:actor}] : index === null ? [] : [{type:'u32', value:index}];
+    const through = method === 'deploy' ? p.decision_end - 1 : method === 'close' ? null :
+      method === vote || method === 'fund' ? p.decision_end : p.claim_end;
+    check(Object.is(step.ordinal, ordinal) && step.stage === stage && step.method === method && Object.is(step.index, index) &&
+      step.role === role && step.actor === actor && step.feePayer === actor && step.destination === destination &&
+      step.destinationKind === kind && step.asset === NATIVE && step.amountStroops === amount &&
+      step.authorization === auth && step.allowed.through === through &&
+      step.allowed.after === (method === 'close' ? p.claim_end : null) &&
+      step.argumentList.length === args.length && args.every((arg, i) => step.argumentList[i].type === arg.type &&
+        Object.is(step.argumentList[i].value, arg.value)), 'STEP_TERMS');
+  }
+  checkedSchedules.add(plan);
+}
+
+const isVote = method => method === 'approve' || method === 'reject';
 function operation(plan, intent) {
-  const {round, ordinal, actor, index, method, saltHex} = intent;
-  if (ordinal === 0) {
+  const {round, actor, index, method, saltHex} = intent;
+  if (method === 'deploy') {
     const value = policyValue(plan.policy);
     check(digest(value.toXDR()) === plan.policyDigest, 'POLICY_DIGEST');
     return Operation.createCustomContract({
@@ -66,24 +126,25 @@ function operation(plan, intent) {
       wasmHash:Buffer.from(TESTED_WASM, 'hex'), constructorArgs:[value]
     });
   }
-  const args = method === 'approve' ? [addr(actor)] : index === null ? [] : [xdr.ScVal.scvU32(index)];
+  const args = isVote(method) ? [addr(actor)] : index === null ? [] : [xdr.ScVal.scvU32(index)];
   return new Contract(round).call(method, ...args);
 }
 function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs}) {
   const round = deriveRound(plan, saltHex);
-  check(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < 7 && !Object.is(ordinal, -0), 'STEP');
+  checkSchedule(plan);
+  check(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < plan.stages.length && !Object.is(ordinal, -0), 'STEP');
   const step = plan.stages[ordinal], {after, through} = step.allowed;
   check(Number.isSafeInteger(ledger) && ledger > 0 && ledger >= plan.planningLedger &&
     ledger <= 0xffffffff && (after === null || ledger > after) &&
     (through === null || ledger <= through), 'CUTOFF');
   // maxLedger is exclusive. At creation the decision ledger itself is forbidden.
-  const last = through === null ? 0xffffffff : through + (ordinal === 0 ? 1 : 0);
+  const last = through === null ? 0xffffffff : through + (step.method === 'deploy' ? 1 : 0);
   const maxLedger = Math.min(ledger + 120, last);
   check(maxLedger - ledger > 36, 'LEDGER_MARGIN');
   check(Number.isSafeInteger(nowMs) && nowMs > 0 && nowMs <= 8640000000000000 - 600000, 'TIME');
   check(typeof sequence === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(sequence) &&
     BigInt(sequence) < (1n << 63n) - 1n, 'SEQUENCE');
-  const destination = ordinal === 1 ? round : step.destination;
+  const destination = step.method === 'fund' ? round : step.destination;
   return {
     round, ordinal, saltHex, sequence, txSequence:String(BigInt(sequence) + 1n),
     ledger, maxLedger, createdAtMs:nowMs, expiresAtMs:(Math.floor(nowMs / 1000) + 600) * 1000,
@@ -91,7 +152,7 @@ function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs}) {
     policyDigest:plan.policyDigest, reviewSha256:plan.reviewSha256,
     actor:step.actor, feePayer:step.actor, stage:step.stage, role:step.role,
     method:step.method, index:step.index, amountStroops:step.amountStroops, destination,
-    transferSource:ordinal === 1 ? step.actor : destination ? round : null,
+    transferSource:step.method === 'fund' ? step.actor : destination ? round : null,
     authMode:step.authorization === 'none' ? 'enforce' : 'record'
   };
 }
@@ -118,11 +179,11 @@ function expectedAuth(intent, op) {
   const F = xdr.SorobanAuthorizedFunction;
   const invoke = (fn, children = []) =>
     new xdr.SorobanAuthorizedInvocation({function:fn, subInvocations:children});
-  const root = intent.ordinal === 0 ?
+  const root = intent.method === 'deploy' ?
     F.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(host.createContractV2) :
     F.sorobanAuthorizedFunctionTypeContractFn(host.invokeContract);
   const children = [];
-  if (intent.ordinal === 1) {
+  if (intent.method === 'fund') {
     const transfer = new Contract(NATIVE).call('transfer', addr(intent.actor), addr(intent.round),
       nativeToScVal(BigInt(intent.amountStroops), {type:'i128'}));
     const child = transfer.body.invokeHostFunctionOp.hostFunction.invokeContract;
@@ -134,16 +195,18 @@ function expectedAuth(intent, op) {
   })];
 }
 function expectedReturn(intent) {
-  if (intent.ordinal === 0) return addr(intent.round);
-  if (intent.method === 'approve') {
-    return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(intent.index === 0 ? 'Pending' : 'Approved')]);
+  if (intent.method === 'deploy') return addr(intent.round);
+  if (isVote(intent.method)) {
+    const decision = intent.index === 0 ? 'Pending' : intent.method === 'reject' ? 'Rejected' : 'Approved';
+    return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(decision)]);
   }
   return u64(intent.amountStroops);
 }
 function resources(intent, data, resourceBid) {
   const k = keys(intent.round), read = [k.code], write = [k.round];
-  if (intent.destination !== null) {
-    const account = intent.ordinal === 1 ? intent.actor : intent.destination;
+  // Rust send() completely skips the SAC call on a fully paid close.
+  if (intent.amountStroops !== '0') {
+    const account = intent.method === 'fund' ? intent.actor : intent.destination;
     const accountId = new Address(account).toScAddress().accountId;
     read.push(k.asset);
     write.push(k.balance, B(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({accountId}))));
@@ -159,7 +222,7 @@ function budget(intent, feeCapStroops, creationReview, minResourceFee) {
   check(positive(feeCapStroops) && positive(minResourceFee), 'FEE_SHAPE');
   const cap = BigInt(feeCapStroops), fee = inclusion + BigInt(minResourceFee);
   if (cap > defaultLimit) {
-    check(intent.ordinal === 0 && cap <= creationLimit && Object.isFrozen(creationReview) &&
+    check(intent.method === 'deploy' && cap <= creationLimit && Object.isFrozen(creationReview) &&
       ownData(creationReview, ['round', 'policyDigest', 'feeCapStroops']) &&
       creationReview.round === intent.round && creationReview.policyDigest === intent.policyDigest &&
       creationReview.feeCapStroops === feeCapStroops, 'CREATION_REVIEW');

@@ -9,6 +9,7 @@ const {exportPracticeManifest} = require('./product-model.cjs');
 const {NATIVE, createArtifact, parseArtifact} = require('./organizer-policy-artifact.cjs');
 
 const SCHEMA = 'roundclose/organizer-round-intake/v1';
+const REJECTION = 'roundclose/organizer-round-intake/v2';
 // Local identity only. A saved review must be re-derived from the two source files.
 const reviewedPlans = new WeakSet();
 const BUFFER_LEDGERS = 120960;
@@ -33,17 +34,21 @@ function dataField(x, k) {
   return descriptor?.enumerable && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
 }
 function readInputs(input) {
+  const branching = input != null && Object.hasOwn(input, 'path');
   const ok = input && Object.getPrototypeOf(input) === Object.prototype &&
-    Reflect.ownKeys(input).length === 3 && ['manifestRaw', 'artifactRaw', 'claimModes']
+    Reflect.ownKeys(input).length === (branching ? 4 : 3) && ['manifestRaw', 'artifactRaw', 'claimModes']
       .every(k => dataField(input, k) !== undefined);
   requireThat(ok, 'INTAKE_INPUTS', 'Choose both files and who will pay the fee for each claim.');
+  const path = branching ? dataField(input, 'path') : null;
+  requireThat(!branching || path === 'reject-all' || path === 'reject-residual',
+    'INTAKE_PATH', 'Choose a supported settlement path.');
   const modes = dataField(input, 'claimModes');
   const valid = Array.isArray(modes) && Object.getPrototypeOf(modes) === Array.prototype &&
     modes.length === 2 && Reflect.ownKeys(modes).length === 3;
   const claimModes = valid && [dataField(modes, '0'), dataField(modes, '1')];
   requireThat(valid && claimModes.every(m => m === 'recipient' || m === 'reviewer-a-relay'),
     'CLAIM_MODES', 'Choose the recipient or reviewer A for each of the two claim fees.');
-  return {manifestRaw:dataField(input, 'manifestRaw'), artifactRaw:dataField(input, 'artifactRaw'), claimModes};
+  return {manifestRaw:dataField(input, 'manifestRaw'), artifactRaw:dataField(input, 'artifactRaw'), claimModes, path};
 }
 
 // Match the exact saved manifest, ignoring only whitespace outside JSON
@@ -105,7 +110,7 @@ function policyDigest(p) {
   return hash(policy.toXDR());
 }
 
-function stagesFor(p, pool, policyHash, modes) {
+function stagesFor(p, pool, policyHash, modes, path, bonuses) {
   const [a,b] = p.reviewers;
   const decision = p.decision_end, claim = p.claim_end;
   const stage = (ordinal, name, method, index, role, actor, destination, destinationKind,
@@ -123,14 +128,46 @@ function stagesFor(p, pool, policyHash, modes) {
     [{type:'address', value:actor}], decision, index === 0
       ? 'Reviewer A would cast the first approval while the dispute is pending.'
       : 'Reviewer B would provide a second matching approval. Voting moves no funds.');
-  return [
+  const initial = [
     stage(0, 'deploy', 'deploy', null, 'sponsor', p.sponsor, null, 'none', '0', 'source-create-v2',
       [{type:'policy', value:policyHash}], decision - 1,
       'The sponsor would create a round for this exact policy. No round address is assigned here.'),
     stage(1, 'fund', 'fund', null, 'sponsor', p.sponsor, null, 'future-round', pool,
       'sponsor-and-native-transfer', [], decision,
       'The sponsor would fund the verified, unfunded round with the full pool.'),
-    award(2, 0, 'Once funded, the first clear award can be claimed once without a vote.'),
+    award(2, 0, 'Once funded, the first clear award can be claimed once without a vote.')
+  ];
+  if (path) {
+    // The path records what the participants intend to do. It cannot compel
+    // votes, withhold another recipient's claim or redirect any payment.
+    const steps = initial;
+    const claimFor = (index, name, method, value, condition) => {
+      const mode = modes[index === 0 ? 0 : 1];
+      const recipient = p.recipients[index];
+      steps.push(stage(steps.length, name, method, index, mode, mode === 'recipient' ? recipient : a,
+        recipient, 'recipient', value, 'none', [{type:'u32', value:index}], claim, condition));
+    };
+    claimFor(2, 'clear-3', 'claim_base', p.baseline[2],
+      'The third recipient’s original clear award has been available since funding.');
+    for (const [index, actor] of [a,b].entries()) {
+      steps.push(stage(steps.length, index === 0 ? 'reviewer-a' : 'reviewer-b', 'reject', index,
+        'reviewer', actor, null, 'none', '0', 'reviewer-only', [{type:'address', value:actor}], decision,
+        index === 0 ? 'Reviewer A would cast one rejection. The held award would remain pending.' :
+        'A second rejection would make both clear recipients eligible for their fixed bonuses. Voting moves no funds.'));
+    }
+    const full = path === 'reject-all';
+    if (full) claimFor(0, 'bonus-1', 'claim_tranche', bonuses[0],
+      'The first recipient can collect the rejection bonus separately from the clear award.');
+    claimFor(2, 'bonus-3', 'claim_tranche', bonuses[2],
+      'The third recipient can collect the rejection bonus separately from the clear award.');
+    steps.push(stage(steps.length, 'close-after-claim-cutoff', 'close', null, 'reviewer-a-close', a,
+      full ? null : p.sponsor, full ? 'none' : 'sponsor', full ? '0' : bonuses[0], 'none', [], null,
+      full ? 'After the claim cutoff, close the fully paid round. No funds would move.' :
+      'The first bonus remains claimable through the cutoff. Only if it stays unclaimed would close return it to the fixed sponsor.'));
+    return steps;
+  }
+  return [
+    ...initial,
     vote(3, 0, a),
     vote(4, 1, b),
     award(5, 1, 'Two approvals would make the held award claimable once by the cutoff.'),
@@ -141,7 +178,7 @@ function stagesFor(p, pool, policyHash, modes) {
 }
 
 function reviewPlan(input) {
-  const {manifestRaw, artifactRaw, claimModes} = readInputs(input);
+  const {manifestRaw, artifactRaw, claimModes, path} = readInputs(input);
   const {manifest, preview} = manifestFrom(manifestRaw);
   const artifact = artifactFrom(artifactRaw);
   const fromDraft = createArtifact(preview.policy, 'practice-manifest');
@@ -165,20 +202,29 @@ function reviewPlan(input) {
     'The native pool must fit in a Stellar account balance and every award must fit within the cap.');
   supported(p.claim_end <= 0xffffffff - BUFFER_LEDGERS,
     'The claim cutoff leaves too little ledger range for the required storage lifetime.');
-  const binding = {schema:SCHEMA, manifestRawSha256:hash(manifestRaw), artifactRawSha256:hash(artifactRaw), claimModes};
+  const bonuses = artifact.branches.rows.map(row => row.rejectionBonus);
+  if (path) requireThat(bonuses[1] === '0' && BigInt(bonuses[0]) > 0n && BigInt(bonuses[2]) > 0n &&
+    BigInt(bonuses[0]) + BigInt(bonuses[2]) === BigInt(p.baseline[1]) &&
+    [0,2].every(i => BigInt(bonuses[i]) + BigInt(p.baseline[i]) <= cap),
+    'BONUSES', 'The guided rejection path requires two positive bonuses, one for each clear recipient.');
+  const binding = {schema:path ? REJECTION : SCHEMA, manifestRawSha256:hash(manifestRaw),
+    artifactRawSha256:hash(artifactRaw), claimModes, ...(path ? {path} : {})};
   const policyHash = policyDigest(p);
   const body = {
     ...binding, inputSha256:digest(binding), artifactBodySha256:artifact.artifactSha256,
-    scope:'Offline review of a proposed approval path. No votes, transfers or account ownership are established.',
+    scope:path ? 'Offline review of a proposed rejection path. No votes, transfers or account ownership are established.' :
+      'Offline review of a proposed approval path. No votes, transfers or account ownership are established.',
     network:artifact.network, networkPassphrase:Networks.TESTNET, title:preview.title,
     policy:p, policyDigest:policyHash, planningLedger:Number(manifest.draft.fields.now),
     decisionThrough:p.decision_end, claimThrough:p.claim_end, requiredLiveUntil:p.claim_end + BUFFER_LEDGERS,
     poolStroops:String(pool), capStroops:p.recipient_cap,
-    unclaimedIndex:2, unclaimedIsIntentOnly:true, conditionalRefundStroops:p.baseline[2],
-    stages:stagesFor(p, String(pool), policyHash, claimModes),
+    unclaimedIndex:path ? (path === 'reject-all' ? null : 0) : 2, unclaimedIsIntentOnly:true,
+    conditionalRefundStroops:path ? (path === 'reject-all' ? '0' : bonuses[0]) : p.baseline[2],
+    stages:stagesFor(p, String(pool), policyHash, claimModes, path, bonuses),
     round:null, receiptCount:0, offlineOnly:true, ACTUAL_ENABLED:false, transportEnabled:false,
     currentAuthority:false, ownershipVerified:false, currentEligibilityVerified:false,
     liveStateVerified:false, receiptProvenanceVerified:false, paymentAuthority:false,
+    ...(path ? {ledgerEntryInclusionProven:false} : {}),
     mayAdvance:false, mayQuote:false, mayPrepare:false, maySimulate:false, maySign:false, maySend:false,
     mayDeploy:false, mayFund:false
   };

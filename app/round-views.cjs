@@ -2,15 +2,23 @@
 const {format,receiptUrl}=require('./product-evidence.cjs');
 const {expectedRole}=require('./round-start.cjs');
 const {TESTED_WASM}=require('./organizer-testnet-identity.cjs');
-const names=['Create the round','Fund the pool','Release the first award','Cast the first approval','Cast the second approval','Release the held award','Return the unclaimed balance'];
+const approvalNames=['Create the round','Fund the pool','Release the first award','Cast the first approval','Cast the second approval','Release the held award','Return the unclaimed balance'];
 const label=x=>x===null?'None':x.toLocaleString('en-US');
 const xlm=n=>format(n)+' test XLM';
 const utc=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')+' UTC';
-const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.ordinal===4?'Reviewer B':'Reviewer A';
+const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.role==='reviewer'&&s.index===1?'Reviewer B':'Reviewer A';
 const describe=s=>s.amountStroops==='0'?'No transfer':xlm(s.amountStroops);
 const short=a=>a.slice(0,5)+'…'+a.slice(-5);
 function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCreate,on}){
  const s=v.session,p=s?.plan||draft.plan,n=s?.completed??0,q=v.quote,o=v.observation;
+ const total=p.stages.length,done=n===total,full=p.path==='reject-all';
+ const names=p.path?p.stages.map(t=>{
+  if(t.method==='claim_base')return 'Release clear award '+(t.index+1);
+  if(t.method==='claim_tranche')return 'Pay the bonus to recipient '+(t.index+1);
+  if(t.method==='reject')return t.index===0?'Cast the first rejection':'Cast the second rejection';
+  if(t.method==='close')return full?'Close the fully paid round':'Return the unclaimed bonus';
+  return approvalNames[t.ordinal];
+ }):approvalNames;
  const create=(tag,text,classes)=>{
   const el=doc.createElement(tag);
   if(text!==undefined)el.textContent=text;
@@ -32,7 +40,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
   const box=create('div'),l=create('label',text,'rc-field'),input=create('input');
   input.type='text';input.id='rc-'+id;input.value=initial;input.autocapitalize='off';input.spellcheck=false;input.autocomplete='off';
   if(id==='expected'){input.maxLength=56;input.placeholder='C…'}
-  if(id==='digest'){input.maxLength=64;input.placeholder='64 hexadecimal characters'}
+  if(id==='digest'||id==='route'){input.maxLength=64;input.placeholder='64 hexadecimal characters'}
   if(id==='cap'){input.maxLength=9;input.inputMode='decimal'}
   l.htmlFor=input.id;box.append(l,input);return box;
  }
@@ -51,9 +59,9 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
  function buttons(...nodes){const el=create('div',undefined,'rc-inline');el.append(...nodes);return el}
  const lead=create('section',undefined,'panel'),side=create('section',undefined,'panel');
  const root=create('div'),columns=create('div',undefined,'rc-columns');
- const heading=create('h2',!s?'Review the terms':n===7?'Seven receipts recorded':names[n]);
+ const heading=create('h2',!s?'Review the terms':done?(p.path?n:'Seven')+' receipts recorded':names[n]);
  heading.id='rc-phase';heading.tabIndex=-1;lead.setAttribute('aria-labelledby',heading.id);
- lead.append(create('p',!s?'Plan only':n===7?'Recorded close':'Step '+(n+1)+' of 7 · '+role(p.stages[n]),'eyebrow'),heading);
+ lead.append(create('p',!s?'Plan only':done?'Recorded close':'Step '+(n+1)+' of '+total+' · '+role(p.stages[n]),'eyebrow'),heading);
  const stats=create('dl',undefined,'rc-funds');
  const figures=o?.state?.funded?[['Paid',xlm(o.state.total_paid)],['Sponsor refund',xlm(o.state.total_refunded)],['In the pool',xlm(o.remainingStroops)]]:
   [['Planned pool',xlm(p.poolStroops)],['Held award',xlm(p.policy.baseline[1])],['Recipient cap',xlm(p.capStroops)]];
@@ -69,8 +77,19 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
  }
  const timing=()=>data([['Decision through ledger',label(p.decisionThrough)],['Claims through ledger',label(p.claimThrough)],
   ['Earliest close',label(p.claimThrough+1)],['Required storage through ledger',label(p.requiredLiveUntil)]]);
- const roles=()=>data([['First claim fee',role(p.stages[2])],['Second claim fee',role(p.stages[5])],
+ const roles=()=>data([[p.path?'First recipient’s claim fees':'First claim fee',role(p.stages[2])],[p.path?'Third recipient’s claim fees':'Second claim fee',role(p.stages[p.path?3:5])],
   ['Votes', 'Reviewer A, then reviewer B'],['Close fee','Reviewer A']]);
+ function rejectionSummary(){
+  const first=full?p.stages.find(t=>t.stage==='bonus-1').amountStroops:p.conditionalRefundStroops;
+  const third=p.stages.find(t=>t.stage==='bonus-3').amountStroops;
+  const row=(i,bonus)=>['Recipient '+(i+1),!full&&i===0?
+   xlm(p.policy.baseline[i])+' clear. The '+xlm(bonus)+' bonus remains open in this plan.':
+   xlm(p.policy.baseline[i])+' + '+xlm(bonus)+' bonus = '+xlm(String(BigInt(p.policy.baseline[i])+BigInt(bonus)))];
+  return data([['Maximum per recipient',xlm(p.capStroops)],row(0,first),['Recipient 2','No payout if rejected'],row(2,third)]);
+ }
+ const pathLabel=full?'Rejection · both bonuses claimed':'Rejection · first bonus unclaimed';
+ const effect=full?'After both bonus claims, closing moves no funds.':
+  'The first bonus stays claimable through the cutoff. Only an unclaimed bonus returns to the sponsor at close.';
  const links=()=>buttons(button('plan-export','Download plan'),button('policy-export','Download policy'));
  if(!s){
   lead.append(para('Only the second award waits for review. The first and third are claimable after funding.'),
@@ -85,7 +104,9 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     buttons(button('dates','Apply new dates',true),button('cancel-dates','Keep original dates')));
    lead.append(box);
   }
-  lead.append(roles(),para('The third award is a clear award that remains claimable through the cutoff. This guided sequence expects it to remain unclaimed, then returns it to the sponsor only when someone closes the round after the deadline.'),
+  if(p.path)lead.append(create('h3',pathLabel),para('Both clear recipients would claim before the votes. If both reviewers reject, each clear recipient can claim a separate bonus.'),
+   rejectionSummary(),para(effect),hint('This sequence is a plan. It cannot force a vote or prevent a claim. A different outcome stops the guide.'));
+  lead.append(roles(),p.path?hint('Each claim has its own fee. A relayer pays the fee and cannot redirect the award.'):para('The third award is a clear award that remains claimable through the cutoff. This guided sequence expects it to remain unclaimed, then returns it to the sponsor only when someone closes the round after the deadline.'),
    check('agree-plan','I checked the addresses, fee payers, amounts and deadlines.'),
    button('choose','Make a round file',true,!proposal&&canCreate),
    hint('This assigns a new contract address locally. It does not deploy or charge a fee. Keep using the same file to avoid creating a duplicate.'));
@@ -101,12 +122,12 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    const payer=expectedRole(s);
    const to=n===1?s.round:stage.destination;
    const rows=[['Fee payer · '+role(stage),payer.account,true]];
-   if(to)rows.push([n===1?'Pool contract':n===6?'Refund to sponsor':'Recipient '+(stage.index+1),to,true]);
-   else if(n===3||n===4){
+   if(to)rows.push([n===1?'Pool contract':stage.method==='close'?'Refund to sponsor':'Recipient '+(stage.index+1),to,true]);
+   else if(stage.method==='approve'||stage.method==='reject'){
     rows.push(['Held for recipient 2',p.policy.recipients[1],true],['Held policy amount',xlm(p.policy.baseline[1])],
      ['Decision through ledger · inclusive',label(p.decisionThrough)],['Claims through ledger · inclusive',label(p.claimThrough)]);
    }
-   rows.push([n===6?'If still unclaimed':'Amount',describe(stage)]);
+   rows.push([stage.method==='close'&&to?'If still unclaimed':'Amount',describe(stage)]);
    if(n!==1)rows.push([n===0?'Planned contract':'Contract',s.round,true]);
    lead.append(data(rows));
    const notes=[
@@ -118,12 +139,19 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     'The receipts record two approvals. This claim sends the held amount to the second recipient.',
     'Only after ledger '+label(p.claimThrough)+' can an external caller return the residual pool. The check stops if the third award has been claimed.'
    ];
-   lead.append(para(notes[n]));
-   if(n===2||n===5)lead.append(hint(stage.role==='recipient'?'The recipient pays the network fee from their own account.':'Reviewer A pays the network fee. The award goes to the fixed recipient above.'));
-  }else{
-   lead.append(para('The seven supplied receipts record '+xlm(String(BigInt(p.policy.baseline[0])+BigInt(p.policy.baseline[1])))+
-    ' paid and '+xlm(p.policy.baseline[2])+' returned to the sponsor.'),data([['Contract',s.round,true]]));
-  }
+   if(p.path){
+    lead.append(para(n===0?notes[0]:stage.condition));
+    if(stage.method==='reject'||n<=1)lead.append(create('h3','If two reviewers reject'),rejectionSummary(),
+     hint('Reviewers decide independently. If you disagree, leave without signing.'));
+   }else lead.append(para(notes[n]));
+   if(stage.method==='claim_base'||stage.method==='claim_tranche')lead.append(hint(stage.role==='recipient'?'The recipient pays the network fee from their own account.':'Reviewer A pays the network fee. The award goes to the fixed recipient above.'));
+  }else if(s.proof?.count===total&&s.proof.stages.length===total){
+   const paid=s.proof.stages.filter(t=>t.method==='claim_base'||t.method==='claim_tranche')
+    .reduce((a,t)=>a+BigInt(t.amountStroops),0n);
+   const refund=s.proof.stages.at(-1).amountStroops;
+   lead.append(para('The '+(p.path?n:'seven')+' supplied receipts record '+xlm(String(paid))+
+    (refund==='0'?' paid. Closing transferred nothing.':' paid and '+xlm(refund)+' returned to the sponsor.')),data([['Contract',s.round,true]]));
+  }else lead.append(hint('Check the original receipts before relying on a settlement total.'));
   if(n===0)lead.append(create('h3','Before creating this contract'),terms(),timing(),roles(),
    data([['Policy digest',p.policyDigest,true]]),
    hint('The planned address depends on the sponsor and deployment salt. It cannot confirm the payout terms by itself.'));
@@ -132,13 +160,15 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
      hint('Ask the organizer separately for the full contract address before you continue.'));
    if(received&&n===0)lead.append(field('digest','Independently reviewed policy digest'),
     hint('For an undeployed round, compare the digest with your own reviewed Workspace plan. Do not rely only on this file.'));
+   if(received&&p.path)lead.append(field('route','Sequence code from your teammate'),
+    hint('Ask separately for the code. It covers the contract, claim order, fee payers and intended votes. It does not authenticate the sender.'));
    lead.append(check('agree-local','Save this public round, transaction hashes and receipts in this browser for recovery.'),
     button('persist','Save in this browser',true,canSave),
     hint('Storage includes the public roster and amounts. It excludes names, wallet access and unsubmitted signatures. Anyone using this browser can read the saved record.'));
   }
   if(!canSave)lead.append(hint('Keep a copy of your round file. Saving in this browser requires Web Locks.'));
   if(v.saved)lead.append(hint('Saved in this browser. Download the latest round file before handing over to another person.'));
-  lead.append(button('handoff','Download round file',!v.saved||n===7));
+  lead.append(button('handoff','Download round file',!v.saved||done));
   if(pending)lead.append(create('h3',v.signed?'Signature checked':pending.sent?'Check the original submission':'Original transaction reserved'),
     data([['Original hash',pending.txHash,true],['Last valid ledger',label(pending.maxLedger-1)],['Expires before',utc(pending.expiresAtMs)]]));
   if(v.saved&&pending&&!v.signed){
@@ -186,7 +216,14 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    lead.append(detail('Last state check · ledger '+label(o.ledger),data(lines),
     hint('Stellar Testnet RPC and Horizon agreed on this ledger header. A later action can change the state.')));
   }
-  side.append(create('h2','Round activity'),para(n+' of 7 receipts checked.'),hint('Files record earlier actions. A file alone cannot prove ledger inclusion, wallet control or current eligibility.'));
+  side.append(create('h2','Round activity'),para(n+' of '+total+' receipts checked.'),hint('Files record earlier actions. A file alone cannot prove ledger inclusion, wallet control or current eligibility.'));
+  if(p.path){
+   side.append(create('h3','Planned sequence'),para(pathLabel),hint(effect));
+   if(!received||v.saved)side.append(data([['Sequence code',s.routeSha256,true]]),hint('Share this code separately with the next fee payer.'));
+  }else if(received&&!v.saved){
+   side.append(create('h3','Planned sequence'),para('Approval · third award unclaimed'),
+    hint('If your teammate gave you a rejection sequence code, stop and ask for the corresponding round file.'));
+  }
   const steps=create('ol',undefined,'rc-step-list');
   for(const [i,a] of p.stages.entries()){
    const row=create('li'),r=s.proof?.stages[i];

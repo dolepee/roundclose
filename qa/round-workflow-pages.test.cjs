@@ -24,7 +24,17 @@ test('the public workflow and guide link directly to the existing roles and corr
   a.ok(workspace.includes('id="'+id+'" tabindex="-1"'));
  }
  a.match(home,/Try a practice round/);a.match(home,/No wallet for practice or recorded evidence\./);
- a.match(home,/Run a Testnet round uses Varial and native test XLM for the supported three-recipient approval and close workflow\./);
+ a.match(home,/Run a three-recipient approval or rejection round with Varial and native test XLM\./);
+ a.match(page('guide'),/Two rejections unlock capped bonuses/);
+ a.match(page('guide'),/The two rejection sequences have been tested offline/);
+ // The Workspace review is mounted by the script linked from its static page.
+ a.match(workspace,/src="\/roundclose-browser\.js"/);
+ const client=fs.readFileSync(path.join(dist,'roundclose-browser.js'),'utf8');
+ for(const [html,control] of [[page('round'),'rc-path'],[client,'round-path']]){
+  const select=html.split('id="'+control+'"')[1]?.split('</select>')[0];
+  a.ok(select,control);
+  a.deepEqual(Array.from(select.matchAll(/<option value="([^"]+)"/g),m=>m[1]),['approve','reject-all','reject-residual']);
+ }
  a.match(workspace,/Review pool/);a.match(workspace,/900 practice units · 3 recipients/);
  a.match(workspace,/Field Lab \(200 units\)/);a.match(workspace,/needs JavaScript/);
  a.match(page('guide'),/Start with the sample/);
