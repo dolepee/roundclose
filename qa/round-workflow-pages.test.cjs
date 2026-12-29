@@ -57,7 +57,7 @@ test('each timed link opens the exact receipt with its UTC time, transaction has
  a.doesNotMatch(home,/hours? (saved|faster)|all clear awards (paid|collected)/i);
 });
 
-test('home and README lead with the clear payment and retain both receipt intervals as context',()=>{
+test('home leads with award caps and the fixed refund, retaining the first payment and both receipt intervals',()=>{
  const readme=fs.readFileSync(path.join(root,'README.md'),'utf8');
  const opening=readme.split('## Try it without a wallet')[0];
  const hero=home.split('<section class="hero payout-hero"')[1].split('</section>')[0];
@@ -73,6 +73,10 @@ test('home and README lead with the clear payment and retain both receipt interv
   a.ok(value.includes('731 ledgers'));
   for(const row of [payment,first,second])a.ok(value.includes(row.ledger.toLocaleString('en-US')));
  }
+ a.match(hero,/<h1 id="hero-title">Cap each award\. <em>Lock the refund address\.<\/em><\/h1>/);
+ a.match(text,/Before funding,.*rejected award.*bonuses up to the cap.*only to the original sponsor.*0\.6 test XLM/);
+ a.ok(hero.includes('href="/evidence/jdbs/#cap"'));
+ a.ok(page('evidence/jdbs').includes('id="cap"'));
  a.match(text,/This interval describes one round\./);
  a.match(opening,/This is an observed interval, not a demonstrated time saving against another process\./);
  a.match(opening,/small grant committees and sponsors[\s\S]*Run it in your browser[\s\S]*npm start/);
@@ -84,6 +88,13 @@ test('the initial inspector contains the pinned dated closed state without a cur
  a.ok(inspector.includes('data-archived-round="'+closed.round+'"'));
  a.ok(inspector.includes('datetime="'+closed.closedAt+'"'));
  a.ok(inspector.includes(closed.hash));
+ for(const [id,decision] of [['jdbs','Rejection'],['sbwd','Approval']]){
+  const target=page('evidence/'+id);
+  const link='href="/evidence/'+id+'/#awards">'+id.toUpperCase()+' · '+decision+' payouts</a>';
+  for(const surface of [inspector,page('award')])a.equal(surface.split(link).length,2);
+  a.equal(target.split('id="awards"').length,2);
+  a.ok(target.includes('id="recipients"'));
+ }
  a.match(inspector,/Recorded example · Historical state/);
  a.match(inspector,/Ledger 6,450,534/);
  a.match(inspector,/26 Dec 2026 at 09:12:10 UTC/);
