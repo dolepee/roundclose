@@ -2,7 +2,7 @@
 
 **[0.6 test XLM was paid before either reviewer voted.](https://roundclose.dolepee.com/evidence/#receipt-clear)**
 
-RoundClose lets small grant committees and sponsors pay fixed awards on Stellar while reviewers resolve a dispute over one award.
+RoundClose lets small grant committees and sponsors pay fixed awards on Stellar while reviewers resolve a dispute over one award. Before funding, they lock the cap on each recipient’s total and the refund address. After rejection, other recipients can claim bonuses up to that cap. At close, unclaimed funds can go only to the original sponsor.
 
 **Run it in your browser.** Open the [practice workspace](https://roundclose.dolepee.com/workspace/) and use the example roster. No wallet is needed. To run locally with Node.js, use `npm ci --ignore-scripts` and `npm start` in the [source checkout](#reproduce-without-a-wallet-or-funds).
 
@@ -72,7 +72,7 @@ In JDBS and each approval record the sponsor signed creation and funding. Review
 
 **Closed-round guard.** On 29 December 2026 at 13:09 UTC, the [production inspector](https://roundclose.dolepee.com/inspect/) returned the expected State refusal (code 3) for a duplicate SBR7Q claim. A single click on **Run live unsigned guard check** in signed-out Chrome produced a pre-check, simulation and post-check at ledger 6,505,217. The observed entries stayed unchanged. No wallet, signature, submission or fee was involved.
 
-**Fees in test XLM** · JDBS used 0.3051572 across 8 transactions. SBWD used 0.2212156 across 7 transactions. The two earlier seven-transaction rounds used 0.0656879 (SBR7Q) and 1.1819836 (3GRY). Creation alone exceeded the test pool in 3GRY. [Fee breakdown and limits](DETAILS.md#recorded-network-fees).
+**Fees in test XLM** · JDBS used 0.3051572 across 8 transactions. SBWD used 0.2212156 across 7 transactions. The two earlier seven-transaction rounds used 0.0656879 (SBR7Q) and 1.1819836 (3GRY). These totals cover contract creation through close for the four native XLM rounds. They exclude the earlier contract code upload and account setup. The 3GRY creation fee alone was 1.1633212 test XLM, more than the 0.9 pool. The receipts do not explain why it was higher. [Fee breakdown and limits](DETAILS.md#recorded-network-fees).
 
 ## Reproduce without a wallet or funds
 
@@ -90,7 +90,7 @@ npm run build:pages
 npm run test:pages
 ```
 
-Use a fresh checkout because the static build refuses to overwrite an existing output directory. These checks require the installed dependencies but do not need a wallet or fresh ledger access. The [28 December 21:06 UTC offline CI run](https://github.com/dolepee/roundclose/actions/runs/52385475601) passed all four test groups (212 application, 5 cutoff, 10 historical/practice, 40 Pages; 267 total) and the separate source-input check and fresh static build, on commit [`2d94e4c`](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). This is a dated result for that commit, not a count or guarantee for later source. [Check what the tests establish](DETAILS.md#test-coverage).
+Use a fresh checkout because the static build refuses to overwrite an existing output directory. These checks require installed dependencies and run without a wallet or fresh ledger access. The [29 December 2026 CI run](https://github.com/dolepee/roundclose/actions/runs/52576696025) for [`b77bd7a`](https://github.com/dolepee/roundclose/commit/b77bd7a52a8f08c510627baf1dda1ccc1e6338b7) passed **368 tests** across four groups (291 application, 5 cutoff, 16 historical and practice, 56 Pages). The contract source checks and a fresh site build also passed. [Latest runs](https://github.com/dolepee/roundclose/actions/workflows/offline-checks.yml) · [Test coverage](DETAILS.md#test-coverage).
 
 To start the separate local interface, run `npm start` and open the printed loopback URL; stop it with Ctrl+C when done. The default local HTTP interface does not include the cap comparison, which is part of the hosted/static browser Workspace. Local and preview origins allow file review and offline tests. They cannot use the live Testnet wallet controls.
 

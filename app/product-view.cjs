@@ -31,9 +31,9 @@ function home(e,walletFixture=false,{staticPages=false,inspector=true}={}){
   return `<li><a href="${evidence}#receipt-${h(event.stage)}"><span class="event-copy"><strong>${h(description)}</strong><small>Ledger ${n(event.ledger)}</small></span><time datetime="${iso}">${iso.slice(11,19)}</time><span aria-hidden="true">↗</span></a></li>`;
  };
  const story=`<section class="payment-story" aria-labelledby="payment-story-title">
-   <div class="story-date"><span>SBR7Q · Stellar Testnet</span><time datetime="2026-12-25">25 Dec 2026 · UTC</time></div>
    <h2 id="payment-story-title">Payment and vote order</h2>
-   <p class="story-lead">One clear award of ${money(clear.amountStroops)} test XLM was paid from a locked pool of ${money(r.state.funded)} test XLM.</p>
+   <p class="story-lead">One clear award of ${money(clear.amountStroops)} test XLM was paid before either reviewer voted. The pool held ${money(r.state.funded)} test XLM.</p>
+   <div class="story-date"><span>SBR7Q · Stellar Testnet</span><time datetime="2026-12-25">25 Dec 2026 · UTC</time></div>
    <ol aria-label="Payment and reviewer votes in ledger order">
      ${moment(clear,'Clear award paid')}${moment(a,'Reviewer A approved')}${moment(b,'Reviewer B approved')}
    </ol>
@@ -42,13 +42,13 @@ function home(e,walletFixture=false,{staticPages=false,inspector=true}={}){
  return shell('/','Grant payouts under review',`
   <section class="hero payout-hero" aria-labelledby="hero-title">
    <div class="purpose">
-    <p class="eyebrow">Recorded grant payout · Stellar Testnet</p>
-    <h1 id="hero-title">${money(clear.amountStroops)} test XLM was paid <em>before either reviewer voted.</em></h1>
-    <p class="lead">RoundClose helps small grant committees and sponsors pay fixed awards while two of three reviewers decide a disputed award.</p>
+    <p class="eyebrow">Grant payouts · Stellar Testnet</p>
+    <h1 id="hero-title">Cap each award. <em>Lock the refund address.</em></h1>
+    <p class="lead">Before funding, grant committees set how to split a rejected award. Other recipients can claim bonuses up to the cap. At close, unclaimed funds go only to the original sponsor.</p>
     <div class="actions">
      ${staticPages?btn('/round/','Run a Testnet round'):''}
      ${btn(work,walletFixture?'Try practice':'Try a practice round',staticPages?'secondary':'primary')}
-     ${inspector?btn(inspect,'Inspect a round','secondary'):btn(evidence,'Inspect Testnet receipts','secondary')}
+     ${staticPages?btn('/evidence/jdbs/#cap','See the capped split','secondary'):inspector?btn(inspect,'Inspect a round','secondary'):btn(evidence,'Inspect Testnet receipts','secondary')}
      ${walletFixture?btn('/native-action','Open native wallet QA','secondary'):''}
     </div>
     <div class="role-shortcuts${staticPages?' with-role-check':''}" role="group" aria-label="Go directly to your role">

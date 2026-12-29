@@ -16,9 +16,9 @@ function reportPanel(records,address,staticPages){
  return '<details id="historical-detail" class="inspection-detail"><summary>Recorded recipient accounting'+(staticPages?' and downloads':'')+'</summary>'+
   '<div id="operator-board">'+Board.reportHtml(selected,{recorded:true})+'</div></details>';
 }
-function staticPage(shell,records,guardArchive){
+function staticPage(shell,records,guardArchive,awardLinks=''){
  const address=History.archive.approved.round;
- return shell('/inspect','Inspect a public round',heading()+`
+ return shell('/inspect','Inspect a public round',heading()+awardLinks+`
   <div class="inspection-grid" id="inspection-grid">
    <section class="panel read-panel" id="public-reader" aria-labelledby="manual-title" hidden>
     <p class="eyebrow">Read only</p>

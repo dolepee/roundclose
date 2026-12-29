@@ -40,7 +40,7 @@
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "170c38950006108e48a36aafc79735900345c47683c050989652967c6ebc6da0",
     "policy-comparison.cjs": "82766efb8a740456e5a3dfde2ebd2acd2560c8f47201c7d6de7cf1145233fab8",
-    "product-view.cjs": "7a82a64707d803f247b842d0163e885054fed966731b8c1ea02207d1fd581ff8",
+    "product-view.cjs": "7b324cc44c00919e351b7877f4c5bf7f61439e2344fdc7f168566cdac5af853b",
     "public-native-round-readonly.cjs": "c669c9d6250711e2477d16a094a7015ec9e6b31f632bd27dbc0c7432cb2daaa9",
     "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
     "closed-round-probe-ui.cjs": "cee3e3c959cb644c51198d3763f549a2d4757b1944874ff7364536febe9f64ea",
@@ -104,15 +104,15 @@
     "evidence/rcusd-dec18/proof.json": "b5320b2f9427970a267da6b2142f1c62b18686616c62b780b4c704216f382a99",
     "evidence/rcusd-dec18/horizon-effects-observation-20261228.json": "90cf1fe8eebad1b736a2291e7c490dc215e1af5e4d97eb81a2947e1b47054636",
     "app/product-evidence.cjs": "3e071316d3cc1d91d08c8f423a5cf688a114a61a3d10d68d1f129fa9ae24250d",
-    "app/inspection-page.cjs": "1a4a78a843d7e684fe07423596364b1ef1f3ebdd1723df04935e85ee8d274b00",
+    "app/inspection-page.cjs": "aedb3f5dd5e53bc2bb790a83da26922b525218736f67f376d38a04566f924dfd",
     "cloudflare/browser-entry.js": "422a1260d8a47f4d0a39ed081572493b4a9c473d56b7b8efb86de803d764b95d",
-    "cloudflare/build.cjs": "73ce9a183612d3f2f5df6bff30115d4ad38d93b61a496d9c28e08e371f02d336",
+    "cloudflare/build.cjs": "06cf525f7d19cd40f66ccf7f8f76b1be0ca13e5f01404f2fe4479f51dd71c885",
     "app/product.css": "ebe8fa7a7d966536f39cf9af351619ad680fb4f8713365a25e4bbaafa8ba8ddd",
     "app/operator-state-change.cjs": "3e4d355f419f3d4882a66c78d523193f33c6f95830530d466f5836e67e9cd87e",
     "app/operator-state-change-build.cjs": "65d73c74dec47df006688e7bcd31da6b1c579c2bab04ed03b80940d97ba33485",
     "app/operator-state-change-view.cjs": "2091f34a37be97f79615d4b0adf6a9bb12cb5ef3ab762d84a3c19f4cf62f4975",
     "app/operator-state-change.css": "b604a7e8fe1003d80363fe94fead5b328325e8f0fbdca64eae34097f61d5413c",
-    "app/recipient-award-build.cjs": "6def627e17eb4e224fa007d653ae79ddb03d954ec6d05b05131739a5b5f28a89"
+    "app/recipient-award-build.cjs": "f94146845c4de2da5c6f83eeb964c383ea22f5ea1a8b3491257eb36527b5610c"
   },
   "roundFlow": {
     "sha256": "3b8a6ca0abd26c166f124dc099480e5c8092feac1d448ee6b825e757fc02b1c5",
@@ -154,7 +154,7 @@
       "@stellar/varial-sdk": "13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c"
     }
   },
-  "bundleSha256": "83998af72c22cbc81107a7ac9c6a4b670e74d66be61052f7b4f2b775b4a4778b",
-  "staticInventorySha256": "480da4143e01ed920c1dc2845b287816881013be281179aadda9ed29278ad9d2",
+  "bundleSha256": "cd1c3c66d8a9070bb443adb879dc2fa6408ff132eca4bee26d2b73b567765095",
+  "staticInventorySha256": "40bbc57c6888ecba2d742a7efb52a43378c94fa1251db789c5b0b53a4caccb84",
   "actualDirectCorsVerified": false
 }
