@@ -1,0 +1,39 @@
+# Independent review on Stellar Testnet
+
+Choose this option for a new three-recipient round when the committee has yet to decide the second award. The other two recipients can collect during a disagreement. Voting is public. A reviewer who wants to abstain can leave without voting.
+
+The split-vote workflow has been exercised offline. SBWD and JDBS are separate Testnet rounds with matching votes. Neither demonstrates a tie, independent human participation or signing by a recipient.
+
+## Before funding
+
+1. In Workspace, enter seven distinct Testnet addresses for the sponsor, three reviewers and three recipients. Select native test XLM and hold recipient 2. Review the cap and the rejection calculation. This guide requires a positive bonus for each clear recipient if the held award is rejected.
+2. Download the plan JSON. On [Run a round](https://roundclose.dolepee.com/round/), choose **Independent review** if offered and review the plan. Keep existing approval and rejection files in their original guides. No URL or file enables an unavailable option.
+3. Check the ledger dates with the participants. Confirm reviewer A will be available for claims and closing even if the committee disagrees. Review all seven addresses, the pool, cap, refund address and deadlines. Assign the contract address and save the record. This step is local.
+4. Creation and funding are separate sponsor actions. Check the public state, then select the intended action. Each fee payer checks Varial access, requests an unsigned estimate, verifies the fee, terms, address and hash, then chooses whether to sign. **Send once** is a separate decision. Check the original receipt and balance before continuing. After funding the sponsor has no more required steps.
+
+## One file, one person at a time
+
+The current holder downloads the confirmed round file. Send it to the next participant. Separately confirm the full contract address, policy digest and round identity under **Identifiers for the next person**. The file contains public addresses, amounts and earlier receipts. Anyone who opens it can read them. Never share a recovery phrase, key or wallet session.
+
+Open the latest file under **Continue a round**. Compare the three identifiers with the independently received values. Save in the browser, then check Testnet state. Opening a file cannot authenticate the sender, prove inclusion or confirm that the history is current. A local browser lock cannot coordinate separate devices. Wait for the latest confirmed file before changing hands again.
+
+| When | Who can act in the guide | Effect |
+| --- | --- | --- |
+| Funded | Reviewer A | Relay either clear award, in either order, through the claim cutoff. |
+| Voting open | A, then B | Each chooses Approve or Reject and pays their own fee. Votes move zero principal. |
+| One vote each | Reviewer C | Choose either outcome before voting ends. Clear claims can continue during the tie. |
+| Two approvals | Reviewer A | Relay the held award to recipient 2. |
+| Two rejections | Reviewer A | Relay either capped bonus separately. Recipient 2 receives zero. |
+| No majority by the decision cutoff | Reviewer A | Continue any eligible clear claims. The guide leaves the held amount for close. |
+| Strictly after the claim cutoff | Reviewer A | Close the round. Any unclaimed balance returns only to the original sponsor. A fully paid round closes with no transfer. |
+
+The guide fixes the order of reviewers. The contract allows other orders. Reviewer A pays each claim and close fee. The award always goes to the fixed recipient. The ledger controls the cutoff. Leave time for the guide’s additional review and signing margins.
+
+## If the screen closes or a request fails
+
+- Keep the originating device and the original hash. Use **Reopen last independent round** or the saved contract address in that browser. Look up the original receipt. A lost response, failed lookup or missing receipt is never permission to send again.
+- If a receipt succeeded but the balance check failed, the receipt stays in the browser. Repeat only the state check. Wait for a match before exporting a handoff.
+- An unsent reservation can be cleared only in the originating browser after both validity limits have passed, the original lookup found no receipt, and the state and payer sequence still match. An attempted send stays locked.
+- If the file is behind the contract, obtain the latest confirmed history. Do not switch to a preset guide or erase local records. The contract address alone cannot reconstruct a lost history.
+
+After the last balance check, keep the confirmed round JSON with its receipt history and the separate state report. Reopen the round JSON on **Run a round**. The legacy organizer receipt importer cannot interpret this file. The report is a dated observation and cannot establish payment on its own.

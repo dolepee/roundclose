@@ -3,6 +3,7 @@ const {Buffer}=require('buffer');
 const model=require('./product-model.cjs');
 const {fromManifest,checkRole}=require('./organizer-policy-artifact.cjs');
 const {reviewPlan}=require('./organizer-round-intake.cjs');
+const {isIndependent,reviewIndependent}=require('./round-independent.cjs');
 const {scope}=require('./role-address-proof.cjs');
 const {randomBytes}=require('node:crypto');
 const F=Object.freeze;
@@ -13,7 +14,7 @@ function review(manifestRaw,claimModes,path){
   Array.isArray(claimModes)&&claimModes.length===2,'PLAN_FILE');
  const inputs=F({manifestRaw,artifactRaw:pretty(fromManifest(manifestRaw)),claimModes:F([...claimModes]),
   ...(path===undefined?{}:{path})});
- return F({inputs,plan:reviewPlan(inputs)});
+ return F({inputs,plan:path==='independent'?reviewIndependent(inputs):reviewPlan(inputs)});
 }
 // Offer a new pair of files. A date change is a different policy, even when
 // the roster, order and payments are identical. A saved round is never rebased.
@@ -33,7 +34,7 @@ function proposeDates(draft,anchor){
 }
 function salt(){return randomBytes(32).toString('hex')}
 function expectedRole(session){
- const s=session.plan.stages[session.completed];
+ const s=isIndependent(session.plan)?session.selection:session.plan.stages[session.completed];
  requireThat(s&&s.feePayer===s.actor,'STEP');
  const raw=session.inputs.artifactRaw;
  const r=checkRole(raw,s.actor);

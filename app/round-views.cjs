@@ -2,23 +2,17 @@
 const {format,receiptUrl}=require('./product-evidence.cjs');
 const {expectedRole}=require('./round-start.cjs');
 const {TESTED_WASM}=require('./organizer-testnet-identity.cjs');
+const {isIndependent}=require('./round-independent.cjs');
+const {independentView}=require('./round-independent-view.cjs');
 const approvalNames=['Create the round','Fund the pool','Release the first award','Cast the first approval','Cast the second approval','Release the held award','Return the unclaimed balance'];
 const label=x=>x===null?'None':x.toLocaleString('en-US');
 const xlm=n=>format(n)+' test XLM';
 const utc=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')+' UTC';
-const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.role==='reviewer'&&s.index===1?'Reviewer B':'Reviewer A';
+const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.role==='reviewer'?'Reviewer '+['A','B','C'][s.index]:'Reviewer A';
 const describe=s=>s.amountStroops==='0'?'No transfer':xlm(s.amountStroops);
 const short=a=>a.slice(0,5)+'…'+a.slice(-5);
 function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCreate,on}){
  const s=v.session,p=s?.plan||draft.plan,n=s?.completed??0,q=v.quote,o=v.observation;
- const total=p.stages.length,done=n===total,full=p.path==='reject-all';
- const names=p.path?p.stages.map(t=>{
-  if(t.method==='claim_base')return 'Release clear award '+(t.index+1);
-  if(t.method==='claim_tranche')return 'Pay the bonus to recipient '+(t.index+1);
-  if(t.method==='reject')return t.index===0?'Cast the first rejection':'Cast the second rejection';
-  if(t.method==='close')return full?'Close the fully paid round':'Return the unclaimed bonus';
-  return approvalNames[t.ordinal];
- }):approvalNames;
  const create=(tag,text,classes)=>{
   const el=doc.createElement(tag);
   if(text!==undefined)el.textContent=text;
@@ -57,6 +51,70 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
   return list;
  }
  function buttons(...nodes){const el=create('div',undefined,'rc-inline');el.append(...nodes);return el}
+ function proposedDates(lead){
+  if(proposal){
+   const r=proposal.next.plan,box=create('div',undefined,'rc-review-box');
+   box.append(create('h3','Proposed new deadlines'),para('At ledger '+label(proposal.ledger)+' · '+utc(proposal.closedAtMs)),
+    data([['New decision cutoff',label(r.decisionThrough)],['New claim cutoff',label(r.claimThrough)]]),
+    para('The decision window is 2,400 ledgers and the claim window is 3,600. At five seconds per ledger, that is about 3 hours 20 minutes and 5 hours. The ledger numbers control. Applying these dates creates a new policy with the same amounts and addresses.'),
+    buttons(button('dates','Apply new dates',true),button('cancel-dates','Keep original dates')));
+   lead.append(box);
+  }
+ }
+ function walletControls(lead){
+   const controls=create('h3','Use Varial on Testnet');
+   controls.id='rc-wallet-heading';controls.tabIndex=-1;lead.append(controls);
+   if(!can('access'))lead.append(hint('Wallet actions are disabled. Opening this file does not check account control or eligibility.'));
+   else lead.append(hint('Use the fee payer address above. Checking access does not request a signature.'));
+   if(v.identity==='permission')lead.append(para('You can share your public address with this site. Varial can remember access until you revoke it.'),button('connect','Connect Varial',true,can('connect')));
+   else if(v.identity==='match'){
+    lead.append(para('The current public address matches this step. You still review and sign the specific transaction.'),
+     field('cap','Maximum fee to consider in test XLM','0.1'),
+     hint(n===0?'The default limit is 0.1. Creation may cost more than the pool. For this contract only, you can enter a limit up to 1.5. You still review the exact maximum before signing.':'Maximum 0.1 test XLM. The amount comes from the contract policy.'),
+     check('approve-estimate','Check the current ledger and estimate the fee for this action only.'),
+     button('quote','Get unsigned estimate',true,can('quote')));
+   }else lead.append(button('access','Check Varial access',true,can('access')));
+ }
+ function quoteReview(lead){
+  if(q){
+   const box=create('div',undefined,'rc-review-box');
+   const maxDebit=String(BigInt(q.feeStroops)+(n===1?BigInt(q.amountStroops):0n));
+   box.tabIndex=-1;box.id='rc-transaction';box.setAttribute('role','group');
+   box.setAttribute('aria-label',v.signed?'Send decision':'Fee and transaction review');
+   box.append(create('h3',v.signed?'Ready for your send decision':'Review one transaction'),
+    data([['Testnet action',q.method],['Maximum fee',xlm(q.feeStroops)],['Maximum debit to fee payer',xlm(maxDebit)],
+     ['Review before',utc(q.expiresAtMs-180000)],['Last ledger for review',label(q.maxLedger-37)],
+     ['Transaction valid before ledger',label(q.maxLedger)],['Original hash',q.txHash,true]]),
+    hint('The earlier of the ledger and time safety limits applies. The selected wallet and state will be checked again.'));
+   if(!v.signed)box.append(check('confirm-fee','I reviewed this action, address, amount, hash and maximum fee.'),button('sign','Review and sign in Varial',true,can('sign')));
+   else box.append(check('confirm-send','Send this exact signed transaction once on Stellar Testnet.'),button('send','Send once',true,can('send')));
+   box.append(button('discard','Clear this review'));
+   lead.append(box);
+  }
+ }
+ function pendingReview(lead,pending){
+  if(pending)lead.append(create('h3',v.signed?'Signature checked':pending.sent?'Check the original submission':'Original transaction reserved'),
+    data([['Original hash',pending.txHash,true],['Last valid ledger',label(pending.maxLedger-1)],['Expires before',utc(pending.expiresAtMs)]]));
+  if(v.saved&&pending&&!v.signed){
+   lead.append(para('Keep this action locked until the original outcome is clear. A missing response is not evidence of failure.'),
+    button('lookup','Check original receipt and balance',true,can('lookup')));
+   if(v.canRetire)lead.append(hint('This browser recorded no dispatch. After both limits pass, verify the payer sequence and the round again.'),
+    button('retire','Check and retire expired original',false,can('retire')));
+   return true;
+  }
+  return false;
+ }
+ if(isIndependent(p))return independentView({s,p,n,q,o,v,proposal,received,online,can,canSave,canCreate},
+  {create,para,hint,button,check,field,detail,data,buttons,role,utc,label,xlm,describe,terms,
+   proposedDates,walletControls,quoteReview,pendingReview});
+ const total=p.stages.length,done=n===total,full=p.path==='reject-all';
+ const names=p.path?p.stages.map(t=>{
+  if(t.method==='claim_base')return 'Release clear award '+(t.index+1);
+  if(t.method==='claim_tranche')return 'Pay the bonus to recipient '+(t.index+1);
+  if(t.method==='reject')return t.index===0?'Cast the first rejection':'Cast the second rejection';
+  if(t.method==='close')return full?'Close the fully paid round':'Return the unclaimed bonus';
+  return approvalNames[t.ordinal];
+ }):approvalNames;
  const lead=create('section',undefined,'panel'),side=create('section',undefined,'panel');
  const root=create('div'),columns=create('div',undefined,'rc-columns');
  const heading=create('h2',!s?'Review the terms':done?(p.path?n:'Seven')+' receipts recorded':names[n]);
@@ -96,14 +154,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    timing(),hint('These ledger numbers come from the plan. A practice clock can be far from Testnet.'),
    button('clock','Check Testnet deadlines',false,can('clock')));
   if(!online)lead.append(hint('New deadlines require a public Testnet clock check. You can still review or share the original plan.'));
-  if(proposal){
-   const r=proposal.next.plan,box=create('div',undefined,'rc-review-box');
-   box.append(create('h3','Proposed new deadlines'),para('At ledger '+label(proposal.ledger)+' · '+utc(proposal.closedAtMs)),
-    data([['New decision cutoff',label(r.decisionThrough)],['New claim cutoff',label(r.claimThrough)]]),
-    para('The decision window is 2,400 ledgers and the claim window is 3,600. At five seconds per ledger, that is about 3 hours 20 minutes and 5 hours. The ledger numbers control. Applying these dates creates a new policy with the same amounts and addresses.'),
-    buttons(button('dates','Apply new dates',true),button('cancel-dates','Keep original dates')));
-   lead.append(box);
-  }
+  proposedDates(lead);
   if(p.path)lead.append(create('h3',pathLabel),para('Both clear recipients would claim before the votes. If both reviewers reject, each clear recipient can claim a separate bonus.'),
    rejectionSummary(),para(effect),hint('This sequence is a plan. It cannot force a vote or prevent a claim. A different outcome stops the guide.'));
   lead.append(roles(),p.path?hint('Each claim has its own fee. A relayer pays the fee and cannot redirect the award.'):para('The third award is a clear award that remains claimable through the cutoff. This guided sequence expects it to remain unclaimed, then returns it to the sponsor only when someone closes the round after the deadline.'),
@@ -169,46 +220,15 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
   if(!canSave)lead.append(hint('Keep a copy of your round file. Saving in this browser requires Web Locks.'));
   if(v.saved)lead.append(hint('Saved in this browser. Download the latest round file before handing over to another person.'));
   lead.append(button('handoff','Download round file',!v.saved||done));
-  if(pending)lead.append(create('h3',v.signed?'Signature checked':pending.sent?'Check the original submission':'Original transaction reserved'),
-    data([['Original hash',pending.txHash,true],['Last valid ledger',label(pending.maxLedger-1)],['Expires before',utc(pending.expiresAtMs)]]));
-  if(v.saved&&pending&&!v.signed){
-   lead.append(para('Keep this action locked until the original outcome is clear. A missing response is not evidence of failure.'),
-    button('lookup','Check original receipt and balance',true,can('lookup')));
-   if(v.canRetire)lead.append(hint('This browser recorded no dispatch. After both limits pass, verify the payer sequence and the round again.'),
-    button('retire','Check and retire expired original',false,can('retire')));
-  }else if(v.saved&&needsState){
+  const lookupOnly=pendingReview(lead,pending);
+  if(!lookupOnly&&v.saved&&needsState){
    lead.append(create('h3','Receipt saved; state check needed'),
     para('The original receipt is in your saved round. The separate balance and contract-state check is not yet reconciled. '+(stage?'Check Testnet state before starting another wallet action.':'Check Testnet state before sharing this as a reconciled close.')),
     hint('You can still download the saved receipt and round file. Do not resend the original transaction.'));
-  }else if(v.saved&&stage&&!q){
-   const controls=create('h3','Use Varial on Testnet');
-   controls.id='rc-wallet-heading';controls.tabIndex=-1;lead.append(controls);
-   if(!can('access'))lead.append(hint('Wallet actions are disabled. Opening this file does not check account control or eligibility.'));
-   else lead.append(hint('Use the fee payer address above. Checking access does not request a signature.'));
-   if(v.identity==='permission')lead.append(para('You can share your public address with this site. Varial can remember access until you revoke it.'),button('connect','Connect Varial',true,can('connect')));
-   else if(v.identity==='match'){
-    lead.append(para('The current public address matches this step. You still review and sign the specific transaction.'),
-     field('cap','Maximum fee to consider in test XLM','0.1'),
-     hint(n===0?'The default limit is 0.1. Creation may cost more than the pool. For this contract only, you can enter a limit up to 1.5. You still review the exact maximum before signing.':'Maximum 0.1 test XLM. The amount comes from the contract policy.'),
-     check('approve-estimate','Check the current ledger and estimate the fee for this action only.'),
-     button('quote','Get unsigned estimate',true,can('quote')));
-   }else lead.append(button('access','Check Varial access',true,can('access')));
+  }else if(!lookupOnly&&v.saved&&stage&&!q){
+   walletControls(lead);
   }
-  if(q){
-   const box=create('div',undefined,'rc-review-box');
-   const maxDebit=String(BigInt(q.feeStroops)+(n===1?BigInt(q.amountStroops):0n));
-   box.tabIndex=-1;box.id='rc-transaction';box.setAttribute('role','group');
-   box.setAttribute('aria-label',v.signed?'Send decision':'Fee and transaction review');
-   box.append(create('h3',v.signed?'Ready for your send decision':'Review one transaction'),
-    data([['Testnet action',q.method],['Maximum fee',xlm(q.feeStroops)],['Maximum debit to fee payer',xlm(maxDebit)],
-     ['Review before',utc(q.expiresAtMs-180000)],['Last ledger for review',label(q.maxLedger-37)],
-     ['Transaction valid before ledger',label(q.maxLedger)],['Original hash',q.txHash,true]]),
-    hint('The earlier of the ledger and time safety limits applies. The selected wallet and state will be checked again.'));
-   if(!v.signed)box.append(check('confirm-fee','I reviewed this action, address, amount, hash and maximum fee.'),button('sign','Review and sign in Varial',true,can('sign')));
-   else box.append(check('confirm-send','Send this exact signed transaction once on Stellar Testnet.'),button('send','Send once',true,can('send')));
-   box.append(button('discard','Clear this review'));
-   lead.append(box);
-  }
+  quoteReview(lead);
   if(!pending&&!q)lead.append(button('check-state','Check Testnet state',needsState,can('check-state')));
   if(o){
    const lines=[['Ledger',label(o.ledger)],['Closed at',utc(o.closedAtMs)],['Ledger hash',o.hash,true],

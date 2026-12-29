@@ -10,6 +10,7 @@ const {keys: roundKeys, strictJson} = require('./public-native-round-readonly.cj
 const {NATIVE, createArtifact} = require('./organizer-policy-artifact.cjs');
 const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {accounting} = require('./round-accounting.cjs');
+const independent = require('./independent-wire.cjs');
 
 const WASM = '23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
 const MAX = (1n << 63n) - 1n;
@@ -211,27 +212,41 @@ function verifyStages(plan, p, bonuses, reject) {
   }
 }
 
-function context(plan, round, completed) {
+function context(plan, round, completed, session) {
   need(plan && frozenData(plan) &&
     plan.network === 'Stellar Testnet' && plan.networkPassphrase === Networks.TESTNET &&
     plan.round === null && plan.offlineOnly === true && plan.ACTUAL_ENABLED === false &&
     plan.paymentAuthority === false && plan.maySign === false && plan.maySend === false, 'REVIEW');
   const reject = plan.schema === 'roundclose/organizer-round-intake/v2';
-  need(reject ? isReviewedPlan(plan) && ['reject-all','reject-residual'].includes(plan.path) :
-    plan.schema === 'roundclose/organizer-round-intake/v1' && !own(plan, 'path'), 'REVIEW');
-  const {reviewSha256, ...body} = plan;
-  need(digest(body) === reviewSha256 && isHash(plan.manifestRawSha256) && isHash(plan.artifactRawSha256) &&
-    plan.inputSha256 === digest({schema:plan.schema, manifestRawSha256:plan.manifestRawSha256,
-      artifactRawSha256:plan.artifactRawSha256, claimModes:plan.claimModes,
-      ...(reject ? {path:plan.path} : {})}), 'REVIEW_DIGEST');
+  const v3 = independent.isIndependent(plan);
+  let replay = null;
+  if (v3) {
+    need(session?.plan === plan && session.round === round && Object.is(session.completed,completed), 'OTHER_ROUND');
+    replay = independent.prefix(session);
+    // The v3 review intentionally excludes display names so redacted files
+    // retain the same terms. Only the local constructor can issue a plan.
+    const {title,reviewSha256,...body} = plan;
+    need(plan.path === 'independent' && plan.wasmHash === WASM && digest(body) === reviewSha256, 'REVIEW_DIGEST');
+  } else {
+    need(!independent.isIndependent(session?.plan), 'OTHER_ROUND');
+    need(reject ? isReviewedPlan(plan) && ['reject-all','reject-residual'].includes(plan.path) :
+      plan.schema === 'roundclose/organizer-round-intake/v1' && !own(plan, 'path'), 'REVIEW');
+    const {reviewSha256, ...body} = plan;
+    need(digest(body) === reviewSha256 && isHash(plan.manifestRawSha256) && isHash(plan.artifactRawSha256) &&
+      plan.inputSha256 === digest({schema:plan.schema, manifestRawSha256:plan.manifestRawSha256,
+        artifactRawSha256:plan.artifactRawSha256, claimModes:plan.claimModes,
+        ...(reject ? {path:plan.path} : {})}), 'REVIEW_DIGEST');
+  }
   const artifact = createArtifact(plan.policy, 'practice-manifest'), p = artifact.policy;
   const bonuses = artifact.branches.rows.map(row => row.rejectionBonus);
   const unclaimed = !reject ? 2 : plan.path === 'reject-residual' ? 0 : null;
   const refund = !reject ? p.baseline[2] : unclaimed === 0 ? bonuses[0] : '0';
   need(plan.artifactBodySha256 === artifact.artifactSha256 && p.asset === NATIVE &&
-    p.recipients.length === 3 && p.dispute === 1 && Object.is(plan.unclaimedIndex, unclaimed) &&
-    (!reject || (BigInt(bonuses[0]) > 0n && bonuses[1] === '0' && BigInt(bonuses[2]) > 0n)) &&
-    plan.conditionalRefundStroops === refund && plan.poolStroops === artifact.branches.pool &&
+    p.recipients.length === 3 && p.dispute === 1 &&
+    (v3 ? bonuses.every((b,i) => b === plan.bonusStroops[i]) :
+      Object.is(plan.unclaimedIndex, unclaimed) && plan.conditionalRefundStroops === refund) &&
+    (!(reject || v3) || (BigInt(bonuses[0]) > 0n && bonuses[1] === '0' && BigInt(bonuses[2]) > 0n)) &&
+    plan.poolStroops === artifact.branches.pool &&
     BigInt(plan.poolStroops) <= MAX && plan.capStroops === p.recipient_cap &&
     u32(plan.planningLedger) && plan.planningLedger < p.decision_end &&
     plan.decisionThrough === p.decision_end && plan.claimThrough === p.claim_end &&
@@ -241,19 +256,20 @@ function context(plan, round, completed) {
     recipients:vector(p.recipients.map(account)), reviewers:vector(p.reviewers.map(account)), sponsor:account(p.sponsor)});
   need(H(policySc.toXDR()) === plan.policyDigest, 'POLICY_DIGEST');
   need(StrKey.isValidContract(round) && round !== NATIVE && new Address(round).toString() === round, 'ROUND');
-  verifyStages(plan, p, bonuses, reject);
+  if (!v3) verifyStages(plan, p, bonuses, reject);
+  const stages = v3 ? replay.history : plan.stages;
   need(Number.isSafeInteger(completed) && !Object.is(completed, -0) && completed >= 0 &&
-    completed <= plan.stages.length, 'COMPLETED');
+    completed <= stages.length, 'COMPLETED');
   const roster = [p.sponsor,...p.recipients,...p.reviewers], k = roundKeys(round);
   const all = [k.code,k.asset,k.round,k.balance,...roster.map(accountKey),archivalKey];
   need(new Set(all).size === 12, 'KEYS');
-  return {plan, p, round, completed, roster, k, all, policySc, bonuses, reject};
+  return {plan, p, round, completed, roster, k, all, policySc, bonuses, reject, replay, stages, session};
 }
 
 // Always request both candidate entries. A fresh round returns only 10 rows,
 // an unfunded round 11 and a funded round 12, including the zero balance at close.
-function keys({plan, round, completed}) {
-  return check(() => Object.freeze(context(plan, round, completed).all));
+function keys({plan, round, completed, session}) {
+  return check(() => Object.freeze(context(plan, round, completed, session).all));
 }
 
 function entries(ctx, response) {
@@ -294,11 +310,18 @@ function entries(ctx, response) {
   // Constructor execution may extend a short code lifetime. Never infer an extension
   // from a plan or simulation. Observe both lifetimes after creation, before funding.
   if (completed > 0) need(coverage, 'CODE_AND_INSTANCE_LIFETIME');
+  return {rows, maxEntryTtl, codeUntil, instanceUntil, storageCoverageAtCapture:coverage,
+    entrySetSha256:entrySetSha256(response)};
+}
+function entrySetSha256(response) {
   const ordered = response.entries.map(r =>
     [r.key, r.xdr, r.extXdr, r.lastModifiedLedgerSeq, r.liveUntilLedgerSeq ?? null])
     .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
-  return {rows, maxEntryTtl, codeUntil, instanceUntil, storageCoverageAtCapture:coverage,
-    entrySetSha256:digest(ordered)};
+  return digest(ordered);
+}
+function matchesEntries(snapshot,response) {
+  return observed.has(snapshot) && snapshot.ledger === response.latestLedger &&
+    snapshot.entrySetSha256 === entrySetSha256(response);
 }
 
 function projectAccount(id, entry, baseReserve) {
@@ -327,14 +350,16 @@ function accountsFor(ctx, rows, baseReserve) {
   const byId = new Map(accounts.map(a => [a.id, a]));
   // Fee payer and recipient need not be the same. A passive recipient may even
   // have a disabled master key. Verify the actors required on this planned path.
-  const actors = completed < 2 ? plan.stages : plan.stages.slice(completed, completed + 1);
-  need(actors.every(t => byId.get(t.actor).masterMeetsThreshold), 'ACTOR_THRESHOLD');
+  const next = ctx.replay ? ctx.session.selection : plan.stages[completed];
+  const actors = completed < 2 ? (ctx.replay ? [p.sponsor,...p.reviewers] : plan.stages.map(t => t.actor)) :
+    next ? [next.actor] : [];
+  need(actors.every(id => byId.get(id)?.masterMeetsThreshold), 'ACTOR_THRESHOLD');
   if (completed < 2) {
     need(BigInt(byId.get(p.sponsor).spendableStroops) >= BigInt(plan.poolStroops), 'SPONSOR_PRINCIPAL');
+    if (ctx.replay) need(p.reviewers.every(id => BigInt(byId.get(id).spendableStroops) > 0n), 'LOW_BALANCE');
     need(p.recipients.every((id,i) =>
       BigInt(byId.get(id).creditRoom) >= BigInt(p.baseline[i]) + BigInt(bonuses[i])), 'RECIPIENT_CAPACITY');
   }
-  const next = plan.stages[completed];
   if (next?.destination) need(BigInt(byId.get(next.destination).creditRoom) >= BigInt(next.amountStroops),
     'DESTINATION_CAPACITY');
   return accounts;
@@ -386,7 +411,7 @@ function stateSc(s) {
   return record({approvals:uint(s.approvals), base_paid:uint(s.base_paid), closed:sc.scvBool(s.closed),
     decision:vector(s.decision.map(sym)), funded:sc.scvBool(s.funded), rejections:uint(s.rejections),
     total_paid:amount(s.total_paid), total_refunded:amount(s.total_refunded),
-    tranche_expired:sc.scvBool(false), tranche_paid:uint(s.tranche_paid)});
+    tranche_expired:sc.scvBool(s.tranche_expired), tranche_paid:uint(s.tranche_paid)});
 }
 function readState(ctx, rows) {
   const {k, round, completed:n, p, plan, policySc, bonuses} = ctx;
@@ -395,12 +420,12 @@ function readState(ctx, rows) {
     balanceModifiedLedger:null, remainingStroops:null, nativeBalanceStroops:null};
   const entry = rows.get(k.round);
   const v = data(entry, round, identity()), modified = entry.row.lastModifiedLedgerSeq;
-  const {after, through} = plan.stages[n - 1].allowed;
+  const {after, through} = ctx.stages[n - 1].allowed;
   need(modified >= plan.planningLedger && (after === null || modified > after) &&
     (through === null || modified <= through), 'STAGE_LEDGER');
   need(v.type === 'scvContractInstance' && v.instance.executable.type === 'contractExecutableWasm' &&
     hex(v.instance.executable.wasmHash) === WASM, 'ROUND_EXECUTABLE');
-  const state = stateAt(ctx);
+  const state = ctx.replay ? ctx.replay.state : stateAt(ctx);
   // Compare every stored ScVal byte, including type, ordered policy/roster,
   // exact cap-derived rejection bonus and the paid and approval bit masks.
   exactStorage(v, [
@@ -416,8 +441,8 @@ function readState(ctx, rows) {
     balanceModifiedLedger = balance.row.lastModifiedLedgerSeq;
     // Neither a vote nor a zero-refund close writes the native balance.
     // A positive transfer must have changed the balance in that call's ledger.
-    const transferIndex = plan.stages.slice(0,n).findLastIndex(s => s.amountStroops !== '0');
-    const window = plan.stages[transferIndex].allowed;
+    const transferIndex = ctx.stages.slice(0,n).findLastIndex(s => s.amountStroops !== '0');
+    const window = ctx.stages[transferIndex].allowed;
     need(balanceModifiedLedger >= plan.planningLedger && balanceModifiedLedger <= modified &&
       (transferIndex !== n - 1 || balanceModifiedLedger === modified) &&
       (window.after === null || balanceModifiedLedger > window.after) &&
@@ -426,14 +451,20 @@ function readState(ctx, rows) {
       native(b.map[0].val) === remaining && B(b) === B(record({amount:b.map[0].val,
         authorized:sc.scvBool(true), clawback:sc.scvBool(false)})), 'NATIVE_BALANCE');
   }
-  return {state, instanceHash:H(entry.value.toXDR()), instanceModifiedLedger:modified,
+  const instanceHash = H(entry.value.toXDR());
+  if (ctx.replay) {
+    const {proof} = ctx.session;
+    need(proof.instanceHash === instanceHash && proof.stages.at(-1).ledger === modified &&
+      proof.balanceModifiedLedger === balanceModifiedLedger, 'RECEIPT_WRITES');
+  }
+  return {state, instanceHash, instanceModifiedLedger:modified,
     balanceModifiedLedger, remainingStroops:String(remaining),
     nativeBalanceStroops:n < 2 ? null : String(remaining)};
 }
 
-function inspect({plan,round,completed,networkRaw,batchRaw,checkpointRaw,horizonRaw,nowMs}) {
+function inspect({plan,round,completed,session,networkRaw,batchRaw,checkpointRaw,horizonRaw,nowMs}) {
   return check(() => {
-    const ctx = context(plan, round, completed);
+    const ctx = context(plan, round, completed, session);
     network(networkRaw);
     const response = batch(batchRaw);
     const {ledger,hash,closedAtMs,baseReserve} = anchor(checkpointRaw,horizonRaw,nowMs);
@@ -441,6 +472,7 @@ function inspect({plan,round,completed,networkRaw,batchRaw,checkpointRaw,horizon
     const {rows, ...storage} = entries(ctx, response);
     const snapshot = freeze({
       round, completed, reviewSha256:plan.reviewSha256, policyDigest:plan.policyDigest,
+      ...(ctx.replay ? {roundIdentitySha256:ctx.replay.roundIdentitySha256,historySha256:ctx.replay.historySha256} : {}),
       network:Networks.TESTNET, protocolVersion:30, wasmHash:WASM, asset:NATIVE,
       ledger, hash, closedAtMs, checkedAtMs:nowMs, checkpointLedger:ledger,
       baseReserveStroops:String(baseReserve), requiredUntil:plan.requiredLiveUntil, ...storage,
@@ -457,4 +489,4 @@ function inspect({plan,round,completed,networkRaw,batchRaw,checkpointRaw,horizon
 // Only establishes this in-memory object passed the parser. Never use this
 // predicate alone to assert transport provenance, freshness or authorization.
 const isObservation = value => observed.has(value);
-module.exports = Object.freeze({keys, network, ledger, inspectClock, inspect, isObservation});
+module.exports = Object.freeze({keys, network, ledger, inspectClock, inspect, isObservation, matchesEntries});

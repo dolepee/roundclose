@@ -1,7 +1,20 @@
 'use strict';
 const {review,proposeDates,salt}=require('./round-start.cjs');
+const {isIndependent}=require('./round-independent.cjs');
+const {MODE,canOpen,canStart}=require('./round-independent-mode.cjs');
+const {LOCAL}=require('./round-independent-files.cjs');
 const {view}=require('./round-views.cjs');
 const hints=Object.freeze({
+ INDEPENDENT_START_OFF:'New independent rounds are paused in this build. Keep your existing file.',
+ INDEPENDENT_DISABLED:'Independent review is unavailable in this build. Keep your latest file and the original browser record.',
+ RECOVERY_SCHEMA:'Unsupported round file. Open a RoundClose handoff in its original mode.',
+ RECOVERY_UNRESOLVED:'Resolve the original transaction in the browser that reserved it. Do not start another transfer.',
+ RECOVERY_OBSERVATION:'Check the current round against the full saved receipt history before continuing.',
+ STATE_REQUIRED:'Save this record and check the latest state before choosing a new action.',
+ INELIGIBLE_ACTION:'This choice is no longer available. Check the latest state.',
+ IDENTITY:'Confirm the complete round identity from your teammate in a separate channel.',
+ RECEIPT_WRITES:'A contract or balance write differs from your file. Ask for the latest confirmed round file before continuing.',
+ SIGNING_THRESHOLD:'This fee payer cannot approve alone at the observed account threshold.',
  FILE:'Choose a complete JSON file within the size limit.',
  PLAN_FILE:'Choose a validated Workspace plan and select both fee payers.',
  CHANGED:'The selection changed. Review the current file again.',
@@ -98,9 +111,10 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  };
  // A missing local confirmation is not a failed chain check. Keep that form
  // intact, mark the exact control, and let a keyboard/screen-reader user fix it.
- function clearMarked(){
+ function clearMarked(event){
   if(!marked)return;
   const {field,described,invalid}=marked;marked=null;
+  if(event?.currentTarget===field&&isIndependent(flow.snapshot().session?.plan))notify();
   field.removeEventListener('input',clearMarked);
   field.removeEventListener('change',clearMarked);
   if(described===null)field.removeAttribute('aria-describedby');else field.setAttribute('aria-describedby',described);
@@ -137,7 +151,13 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  }
  function updatePath(){
   const path=$('path').value,reject=path!=='approve';
+  const pilot=canStart(MODE)&&path==='independent';
+  if($('payers'))$('payers').hidden=pilot;
   $('first').value='';$('held').value='';
+  if(pilot){
+   $('path-note').textContent='A and B each choose Approve or Reject. C votes only on a tie. Each voter pays their own fee. Reviewer A pays the claim and close fees. Both clear awards must qualify for a positive bonus if the held award is rejected.';
+   return;
+  }
   $('payer-label').textContent=reject?'Third award · clear':'Second award · held';
   $('held').querySelector('option[value="recipient"]').textContent=reject?'Third recipient':'Second recipient';
   $('path-note').textContent=!reject?'The first award is claimed before review. Two approvals unlock the second. The third recipient can still claim through the cutoff. Only an unclaimed award returns to the sponsor.':
@@ -153,7 +173,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  }
  function clearTransient(message){
   const v=flow.snapshot();
-  if(!busy&&!v.identity&&!v.quote&&!v.signed&&!proposal)return;
+  if(!busy&&!v.identity&&!v.quote&&!v.signed&&!proposal&&!(isIndependent(v.session?.plan)&&v.observation))return;
   cycle++;flow.invalidate();proposal=null;
   if(!busy)show();
   notify(message,true);
@@ -167,6 +187,10 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  }
  function offer(id,s,v){
   const title=(s?s.round.slice(-8)+'-'+s.completed+'-':'')+id;
+  if(isIndependent(s?.plan)&&['handoff','state'].includes(id)){
+   must(v.saved&&s.reconciled&&v.observation&&!s.pending&&!s.selection&&!v.quote,'STATE_REQUIRED');
+   records.assertCurrent(s);
+  }
   if(id==='handoff')download(title,records.serialize(s));
   else if(id==='plan-export')download(title,(s||draft).inputs.manifestRaw);
   else if(id==='policy-export')download(title,(s||draft).inputs.artifactRaw);
@@ -178,19 +202,27 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   return true;
  }
  function selectable(id){
-  if(id==='review')return [$('plan').files[0],$('first').value,$('held').value,$('path').value];
+  if(id==='review'){
+   const path=$('path').value;
+   if(path==='independent'){
+    must(canStart(MODE),'INDEPENDENT_START_OFF');
+    return [$('plan').files[0],'reviewer-a-relay','reviewer-a-relay',path];
+   }
+   return [$('plan').files[0],$('first').value,$('held').value,path];
+  }
   return [$('file').files[0]];
  }
  async function act(id,e){
   if(!e.isTrusted||busy||!visible())return;
   clearMarked();
   if(guards.has(id)&&(!enabled(id)||w.navigator.userActivation?.isActive!==true)){
+   if(isIndependent(flow.snapshot().session?.plan))clearTransient('');
    notify('This browser could not confirm your click in the active round tab. No request was started.',true,true);
    return;
   }
   const token=++cycle,v=flow.snapshot(),s=v.session;
   function fresh(){must(visible()&&token===cycle,'CHANGED')}
-  if(id==='back'){notify();reset();return}
+  if(id==='back'||id==='leave'){notify();reset();return}
   busy=true;
   const target=e.currentTarget;
   let update=false,message='',bad=false,invalidField=null;
@@ -201,8 +233,9 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    if(id==='choose')confirm('agree-plan');
    if(id==='persist'){
     if(received)checkField('expected',$('expected').value.trim()===s.round,'ROUND');
-    if(received&&s.completed===0)checkField('digest',$('digest').value.trim()===s.plan.policyDigest,'POLICY');
-    if(received&&s.plan.path)checkField('route',$('route').value.trim()===s.routeSha256,'ROUTE');
+    if(received&&(s.completed===0||isIndependent(s.plan)))checkField('digest',$('digest').value.trim()===s.plan.policyDigest,'POLICY');
+    if(received&&isIndependent(s.plan))checkField('route',$('route').value.trim()===s.roundIdentitySha256,'IDENTITY');
+    else if(received&&s.plan.path)checkField('route',$('route').value.trim()===s.routeSha256,'ROUTE');
     confirm('agree-local');
    }
    if(id==='quote')confirm('approve-estimate');
@@ -230,10 +263,12 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
      flow.select(records.reopen(raw));received=true;
     }
     $('file').value='';$('plan').value='';
-   }else if(id==='last'||id==='load'){
-    const round=id==='last'?last():$('local-id').value.trim();
+   }else if(id==='last'||id==='load'||id==='independent-last'){
+    const round=id==='load'?$('local-id').value.trim():last(id==='independent-last');
     must(typeof round==='string'&&/^C[A-Z2-7]{55}$/.test(round),'EMPTY');
-    const record=records.load(round);must(record,'EMPTY');flow.select(record,true);received=false;
+    const record=records.load(round);must(record,'EMPTY');
+    if(id!=='load')must(isIndependent(record.plan)===(id==='independent-last'),'EMPTY');
+    flow.select(record,true);received=false;
    }else if(id==='clock'){
     const found=await flow.clock();fresh();
     proposal=proposeDates(draft,found);
@@ -245,10 +280,16 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    else if(id==='choose'){
     must(!proposal&&draft,'CHANGED');
     flow.select(records.start(draft.inputs,salt()));draft=null;received=false;
-    message='Round file ready. Keep this contract address. No test XLM has moved.';
+    message=isIndependent(flow.snapshot().session.plan)?'Round identity assigned. Save the terms here before creating the contract. No test XLM has moved.':
+     'Round file ready. Keep this contract address. No test XLM has moved.';
    }else if(id==='persist'){
-    const round=await flow.persist();fresh();received=false;remember(round);
-    message='Saved here. Reopen this round from this browser or download its round file.';
+    const round=await flow.persist();fresh();received=false;remember(round,flow.snapshot().session);
+    message=isIndependent(s.plan)?'Saved here. Check the state against your file before choosing an action or passing the file on.':
+     'Saved here. Reopen this round from this browser or download its round file.';
+   }else if(id.startsWith('pick-')||id==='reselect'){
+    const pick=v.options?.find(t=>'pick-'+t.method+(t.index===null?'':'-'+t.index)===id);
+    must(isIndependent(s?.plan)&&(id==='reselect'||pick),'INELIGIBLE_ACTION');
+    flow.choose(pick?.actionKey??null);
    }else if(id==='access'||id==='connect'){
     const state=await flow.access(id==='connect');
     message=state==='match'?'Fee payer address matched. No transaction has been signed.':'Varial needs your permission to share this address.';
@@ -291,7 +332,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
     message+=' Varial was not asked to sign. Check wallet access and request a fresh estimate.';
    }
    if(id==='lookup'&&x.outcome==='RECEIPT')message='The original receipt is saved. A separate state check is still needed.';
-   update=!invalidField&&(guards.has(id)||!!x.saved&&id==='persist');
+   update=!invalidField&&(guards.has(id)||id.startsWith('pick-')||id==='reselect'||!!x.saved&&id==='persist');
   }finally{
    busy=false;app.inert=false;app.removeAttribute('aria-busy');
    if(target.isConnected)target.disabled=false;
@@ -299,7 +340,8 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    else{
     if(update)show();
     if(message){
-     const key=['quote','sign'].includes(id)?'transaction':
+     const key=isIndependent(flow.snapshot().session?.plan)&&['lookup','check-state','persist'].includes(id)?'phase':
+      ['quote','sign'].includes(id)?'transaction':
       ['persist','access','connect'].includes(id)?'wallet-heading':
       ['send','retire'].includes(id)?'lookup':null;
      const focus=key&&!bad&&update?$(key):null;
@@ -314,6 +356,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   $('handoff-title').focus({preventScroll:true});$('handoff-title').scrollIntoView({block:'start'});
  });
  for(const k of ['review','open','last','load'])$(k).addEventListener('click',e=>void act(k,e));
+ if(canOpen(MODE))$('independent-last')?.addEventListener('click',e=>void act('independent-last',e));
  $('path').addEventListener('change',updatePath);
  if($('path').value!=='approve')updatePath();
  entry.addEventListener('change',()=>{if(busy)cycle++;else notify()});
@@ -324,17 +367,27 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    enabled('clock')?'You can review files and check the Testnet clock. Saving, checking a round and using Varial require a browser with Web Locks.':offlineMessage;
  }
  doc.addEventListener('visibilitychange',()=>{
-  if(!visible())clearTransient('Review cleared while the page was hidden. Check the original hash before continuing.');
+  if(!visible()){
+   const s=flow.snapshot().session;
+   clearTransient(isIndependent(s?.plan)&&!s.pending?
+    'Review cleared while the page was hidden. Check the state again before choosing an action.':
+    'Review cleared while the page was hidden. Check the original hash before continuing.');
+  }
   else{
    refreshMode();
    if(!busy&&!out.hidden&&shownOnline!==enabled('clock'))show();
   }
  });
+ for(const event of ['hashchange','popstate'])w.addEventListener(event,()=>{
+  if(!isIndependent(flow.snapshot().session?.plan))return;
+  clearTransient('Review cleared after navigation. Reopen the round page directly to continue.');
+  refreshMode();if(!busy)show();
+ });
  w.addEventListener('pagehide',()=>{clockStop();cycle++;flow.invalidate();proposal=null});
  w.addEventListener('pageshow',e=>{if(e.persisted){refreshMode();show();notify('Page restored. Recheck your original record before continuing.')}});
  w.addEventListener('storage',e=>{
   const id=flow.snapshot().session?.round;
-  if(id&&(!e.key||e.key==='roundclose/browser-recovery/v1/'+id)){
+  if(id&&(!e.key||e.key==='roundclose/browser-recovery/v1/'+id||e.key===LOCAL+'/'+id)){
    cycle++;flow.invalidate();proposal=null;
    flow.forget();draft=null;received=false;
    if(!busy)show();

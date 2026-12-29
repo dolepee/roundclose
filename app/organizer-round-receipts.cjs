@@ -184,8 +184,8 @@ function checkCall(call,r,s){
     transfer.args[2].type==='scvI128'&&to(transfer.args[2])===s.amount,'FUND_TRANSFER');
 }
 
-function envelope(q,r,s,at){
-  const e=readXdr(xdr.TransactionEnvelope,q.envelopeXdr);
+function envelope(q,r,s,at,decoded){
+  const e=decoded??readXdr(xdr.TransactionEnvelope,q.envelopeXdr);
   check(e.type==='envelopeTypeTx'&&e.v1.signatures.length===1,'SINGLE_SIGNATURE');
   const t=e.v1.tx,signature=e.v1.signatures[0];
   check(t.sourceAccount.type==='keyTypeEd25519'&&StrKey.encodeEd25519PublicKey(t.sourceAccount.ed25519.value)===s.source&&
@@ -367,26 +367,90 @@ function writes(edits,r,s,ledger,last,sourceEntry){
   return {...next,balanceModifiedLedger:bal?ledger:last?.balanceModifiedLedger??null};
 }
 
+// A v3 file has no prescribed ballots or claim order. Decode the method as
+// a candidate selector only. The existing checks below still verify the entire
+// signed call, source, authorization, results, account edits and storage chain.
+const independentProofs=new WeakSet();
+function independentTerms(plan,round){
+  // The independent constructor is bundled only for the round workflow.
+  const rules=require('./round-independent.cjs');
+  check(rules.isIndependent(plan)&&plan.wasmHash===WASM&&plan.networkPassphrase===Networks.TESTNET&&
+    plan.offlineOnly===true&&plan.maySign===false&&plan.maySend===false,'PLAN_BINDING');
+  const p=canonicalPolicy(plan.policy);
+  const bonus=deterministicRejectedBonus(p.baseline.map(BigInt),1,BigInt(p.recipient_cap));
+  check(StrKey.isValidContract(round)&&StrKey.encodeContract(StrKey.decodeContract(round))===round&&
+    round!==NATIVE&&p.asset===NATIVE&&same(bonus.map(String),plan.bonusStroops),'PLAN_SCOPE');
+  return {rules,p,pool:BigInt(plan.poolStroops),round,keys:keys(round),bonus,digest:plan.policyDigest,
+    planningLedger:plan.planningLedger,state:rules.initialState(),history:[]};
+}
+function independentStep(plan,r,ordinal,q,decoded){
+  const host=decoded.v1.tx.operations[0].body.invokeHostFunctionOp.hostFunction;
+  const candidates=r.rules.choices(plan,r.state,ordinal,q.ledger);
+  const selected=candidates.find(s=>{
+    if(s.method==='deploy')return host.type==='hostFunctionTypeCreateContractV2';
+    if(host.type!=='hostFunctionTypeInvokeContract')return false;
+    const inv=host.invokeContract;
+    if(hex(inv.functionName.bytes)!==hex(Buffer.from(s.method)))return false;
+    if(s.method==='claim_base'||s.method==='claim_tranche'){
+      return inv.args.length===1&&inv.args[0].type==='scvU32'&&to(inv.args[0])===s.index;
+    }
+    return true;
+  });
+  check(selected,'INELIGIBLE_ACTION');
+  const state=r.rules.transition(plan,r.state,ordinal,selected,q.ledger);
+  const {stage,method,index,actor,allowed,amountStroops}=selected;
+  return {ordinal,stage,method,index,source:actor,destination:method==='fund'?r.round:selected.destination,
+    amount:BigInt(amountStroops),claim:method==='claim_base'||method==='claim_tranche',
+    vote:method==='approve'||method==='reject',through:allowed.through,after:allowed.after,state,selected};
+}
+function independentRecord(plan,r,s,q,tx,last){
+  const bounds=tx.cond.v2.ledgerBounds,expires=tx.cond.v2.timeBounds.maxTime;
+  const maxLedger=Math.min(bounds.minLedger+120,s.through===null?0xffffffff:s.through+(s.method==='deploy'?1:0));
+  // maxTime is quote time + 600s. At creation the validated clock may
+  // lead the reference ledger close by up to 35s. Inclusion can be fast,
+  // so its ledger time is not a substitute for the original local clock.
+  // A local pending marker still requires an exact maxTime match.
+  check(bounds.minLedger>=plan.planningLedger&&bounds.maxLedger===maxLedger&&
+    maxLedger-bounds.minLedger>36&&(s.after===null||bounds.minLedger>s.after)&&
+    expires<=8640000000000n&&expires<=BigInt(last.at+600+35),'REVIEW_WINDOW');
+  check(tx.ext.sorobanData.resourceFee>0n&&BigInt(tx.fee)===1000n+tx.ext.sorobanData.resourceFee&&
+    tx.fee<=(s.ordinal===0?15000000:1000000),'REVIEW_FEE');
+  if(s.ordinal===0){
+    const create=tx.operations[0].body.invokeHostFunctionOp.hostFunction.createContractV2;
+    const saltHex=hex(create.contractIdPreimage.fromAddress.salt);
+    r.roundIdentitySha256=r.rules.roundIdentitySha256(plan,saltHex,r.round);
+  }
+  r.state=s.state;
+  r.history.push(s.selected);
+  return {actionKey:s.selected.actionKey,sequence:String(tx.seqNum),feeBidStroops:String(tx.fee),
+    minLedger:bounds.minLedger,maxLedger:bounds.maxLedger,expiresAtMs:Number(expires)*1000,
+    instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger,
+    receiptSha256:H(JSON.stringify([q.envelopeXdr,q.resultXdr,q.resultMetaXdr]))};
+}
+
 function verifyReceiptPrefix(input){
   let ordinal=-1;
   try{
     exact(input,['plan','round','rawReceipts'],'INPUT');
     const {plan,round,rawReceipts}=input;
-    const r=terms(plan,round),seen=new Set(),sequences=new Map(),stages=[];
-    check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=r.rows.length&&
+    const independent=plan?.schema==='roundclose/organizer-round-intake/v3';
+    const r=independent?independentTerms(plan,round):terms(plan,round),seen=new Set(),sequences=new Map(),stages=[];
+    check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=(independent?10:r.rows.length)&&
       Reflect.ownKeys(rawReceipts).length===rawReceipts.length+1,'PREFIX_LENGTH');
     let last=null,total=0n;
     for(let i=0;i<rawReceipts.length;i++){
       ordinal=i;
       const raw=Object.getOwnPropertyDescriptor(rawReceipts,String(i))?.value;
       check(typeof raw==='string'&&raw.length>0&&raw.length<=limit,'RAW_RECEIPT');
-      const s=r.rows[i],q=parseReceipt(raw),at=timestamp(q.createdAt);
+      const q=parseReceipt(raw),at=timestamp(q.createdAt);
+      const decoded=independent?readXdr(xdr.TransactionEnvelope,q.envelopeXdr):null;
+      const s=independent?independentStep(plan,r,i,q,decoded):r.rows[i];
       check(timestamp(q.oldestLedgerCloseTime)<=at&&timestamp(q.latestLedgerCloseTime)>=at&&
         q.ledger>=r.planningLedger&&(s.after===null||q.ledger>s.after)&&
         (s.through===null||q.ledger<=s.through),'LEDGER_WINDOW');
       if(last)check(q.ledger>last.ledger?at>last.at:
         q.ledger===last.ledger&&q.applicationOrder>last.order&&at===last.at,'CHRONOLOGY');
-      const tx=envelope(q,r,s,at);
+      const tx=envelope(q,r,s,at,decoded);
       check(!seen.has(q.txHash)&&tx.seqNum>(sequences.get(s.source)??0n),'DUPLICATE_OR_SEQUENCE');
       seen.add(q.txHash);sequences.set(s.source,tx.seqNum);
       const {edits,charged,sourceEntry}=effect(q,r,s,tx);
@@ -395,21 +459,31 @@ function verifyReceiptPrefix(input){
       stages.push({ordinal:i,stage:s.stage,method:s.method,index:s.index,source:s.source,
         destination:s.destination,amountStroops:String(s.amount),feeChargedStroops:String(charged),
         txHash:q.txHash,ledger:q.ledger,applicationOrder:q.applicationOrder,
-        closedAtUtc:new Date(at*1000).toISOString(),rawSha256:H(raw)});
+        closedAtUtc:new Date(at*1000).toISOString(),rawSha256:H(raw),
+        ...(independent?independentRecord(plan,r,s,q,tx,last):{})});
     }
-    return freeze({schema:'roundclose/organizer-receipt-prefix/v1',
+    const proof={schema:independent?'roundclose/organizer-receipt-prefix/v3':'roundclose/organizer-receipt-prefix/v1',
       scope:'Offline replay of supplied Testnet receipts. Source signatures cover transaction bodies. Results, fees and ledger times come from the supplied records. Ledger inclusion and current state remain unverified.',
       network:'Stellar Testnet',round,policyDigest:r.digest,reviewSha256:plan.reviewSha256,
-      ...(r.reject?{instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger}:{}),
+      ...(r.reject||independent?{instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger}:{}),
       count:stages.length,stages,totalFeeStroops:String(total),offlineOnly:true,
       ACTUAL_ENABLED:false,transportEnabled:false,receiptProvenanceVerified:false,ledgerEntryInclusionProven:false,
       liveStateVerified:false,currentEligibilityVerified:false,currentAuthority:false,ownershipVerified:false,
       paymentAuthority:false,mayAdvance:false,mayPrepare:false,mayQuote:false,maySimulate:false,
-      maySign:false,maySend:false,mayDeploy:false,mayFund:false});
+      maySign:false,maySend:false,mayDeploy:false,mayFund:false};
+    if(independent){
+      proof.roundIdentitySha256=r.roundIdentitySha256;
+      proof.historySha256=r.rules.historySha256(plan,round,proof);
+      proof.history=r.history;
+      proof.state=r.state;
+      proof.remainingStroops=String(last.remaining);
+      independentProofs.add(proof);
+    }
+    return freeze(proof);
   }catch(error){
     // Do not propagate decoder messages, uploaded fields, identities or wire data.
     const code=error instanceof Hold?error.message:'MALFORMED_OR_UNSUPPORTED';
     throw Error('Receipt review stopped'+(ordinal===-1?'':' at step '+(ordinal+1))+' ('+code+').');
   }
 }
-module.exports=Object.freeze({verifyReceiptPrefix});
+module.exports=Object.freeze({verifyReceiptPrefix,isIndependentProof:proof=>independentProofs.has(proof)});

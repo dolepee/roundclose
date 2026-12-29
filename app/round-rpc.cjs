@@ -98,14 +98,15 @@ function createTransport({request,observation,now,monotonic,statements}){
  }
  async function read(session,guard,estimate=false){
   const {plan,round,completed}=session;
-  const keys=observation.keys({plan,round,completed});
+  const context=plan.path==='independent'?{plan,round,completed,session}:{plan,round,completed};
+  const keys=observation.keys(context);
   must(Array.isArray(keys)&&keys.length===12&&new Set(keys).size===12&&keys.every(base64),'LEDGER_KEYS');
   const q=series(guard),networkRaw=await q.network();
   const b=await q.rpc(2,'getLedgerEntries',{keys,xdrFormat:'base64'},1500000);
   const l=observation.ledger(b.raw);
   must(ledger(l)&&b.result.latestLedger===l,'LEDGER');
   const pair=await q.point(l,estimate);
-  const x=observation.inspect({plan,round,completed,networkRaw,batchRaw:b.raw,...pair,nowMs:now()});
+  const x=observation.inspect({...context,networkRaw,batchRaw:b.raw,...pair,nowMs:now()});
   q.left();
   must(observation.isObservation(x)&&x.ledger===l&&x.hash&&x.completed===completed&&x.round===round,'OBSERVATION');
   statements.remember(session,x,b.result,pair);

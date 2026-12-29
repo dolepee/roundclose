@@ -16,6 +16,7 @@ const {format} = require('./product-evidence.cjs');
 const SCHEMA = 'roundclose/round-handoff/v1';
 const REJECTION = 'roundclose/round-handoff/v2';
 const LOCAL = 'roundclose/browser-recovery/v1';
+const INDEPENDENT_LOCAL = 'roundclose/browser-recovery/v3';
 const LIMIT = 8_000_000;
 const J = JSON.stringify;
 const digest = value => createHash('sha256').update(J(value)).digest('hex');
@@ -242,10 +243,15 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
 
   function get(round) {
     intact(contract(round));
+    let raw, independent;
     try {
-      const raw = storage.getItem(LOCAL + '/' + round);
-      if (raw === null || typeof raw === 'string') return raw;
+      independent = storage.getItem(INDEPENDENT_LOCAL + '/' + round);
+      raw = storage.getItem(LOCAL + '/' + round);
     } catch { /* fail closed, including disabled storage */ }
+    if (raw === null || typeof raw === 'string') {
+      conflict(independent === null);
+      return raw;
+    }
     storageError();
   }
   function assertCurrent(s) {
@@ -365,4 +371,7 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
   return Object.freeze({start, reopen, serialize, save, load, assertCurrent, original, markSent,
     append, expireNeverSent, guidance});
 }
-module.exports = Object.freeze({createRecovery, LIMIT});
+// Only pure data helpers and namespace constants are shared across versions.
+const recoveryData = Object.freeze({LOCAL, INDEPENDENT_LOCAL, flags, mergePrefix, publicInputs, stateIdentity,
+  digest, deepFreeze, parse, encode, hex, contract, timestamp, ledger, u64});
+module.exports = Object.freeze({createRecovery, LIMIT, recoveryData});
