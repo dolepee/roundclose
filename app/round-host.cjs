@@ -3,7 +3,8 @@
 // wallet action. The visible page and current explicit user action must match.
 const tx=require('./round-tx.cjs');
 const observation=require('./round-observe.cjs');
-const {createRecovery,LIMIT}=require('./round-recovery.cjs');
+const {LIMIT}=require('./round-recovery.cjs');
+const {createRecords}=require('./round-records.cjs');
 const {createTransport,browserRequest}=require('./round-rpc.cjs');
 const {createWallet}=require('./round-wallet.cjs');
 const {createWorkflow}=require('./round-workflow.cjs');
@@ -32,7 +33,6 @@ function permitted(w,task){
 function allows(w,task,method){
  return permitted(w,task)&&actions[task].includes(method);
 }
-const LAST='roundclose/last-saved-testnet-round/v1';
 function canonical(w){
  return w.isSecureContext===true&&w.top===w&&w.location.origin===ORIGIN&&
   (w.location.pathname==='/round/'||w.location.pathname==='/round')&&w.location.search===''&&
@@ -42,7 +42,7 @@ function boot(w){
  const doc=w.document,enabled=task=>permitted(w,task);
  const now=()=>Date.now(),monotonic=()=>w.performance.now();
  const store=F({getItem:k=>w.localStorage.getItem(k),setItem:(k,v)=>w.localStorage.setItem(k,v)});
- const records=createRecovery({deriveRound:tx.deriveRound,storage:store,isObservation:observation.isObservation,isQuote:tx.isQuote});
+ const records=createRecords({deriveRound:tx.deriveRound,storage:store,isObservation:observation.isObservation,isQuote:tx.isQuote});
  const statements=createStatements();
  let flow,api;
  function requireAction(method){
@@ -83,8 +83,7 @@ function boot(w){
   });
  }
  flow=createWorkflow({tx,observation,records,transport,wallet,lock,now,monotonic,enabled});
- const remember=round=>{store.setItem(LAST,round);if(store.getItem(LAST)!==round)throw Error('STORAGE_LOCK')};
- const last=()=>store.getItem(LAST);
+ const {remember,last}=records;
  mount({w,doc,records,flow,statements,remember,last,enabled,limit:LIMIT});
 }
 module.exports=F({boot,canonical,permitted,allows});

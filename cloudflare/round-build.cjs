@@ -3,7 +3,8 @@
 // and policy surfaces. Include only the dependencies of this route.
 const fs=require('node:fs'),path=require('node:path');
 const additions=['organizer-testnet-identity','round-observe','round-tx','round-recovery','round-start',
- 'round-wallet','round-rpc','round-match','round-statement','round-workflow','round-views','round-panel','round-host'];
+ 'round-independent','round-independent-mode','independent-wire','independent-files-markers',
+ 'round-independent-files','round-records','round-independent-view','round-wallet','round-rpc','round-match','round-statement','round-workflow','round-views','round-panel','round-host'];
 const inputs=['cloudflare/round-build.cjs','app/round-page.cjs','app/round-flow.css',...additions.map(a=>'app/'+a+'.cjs')];
 function build({code,app,write,decorate,shell,H}){
  const available=new Map(code);

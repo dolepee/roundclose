@@ -34,7 +34,13 @@ test('the public workflow and guide link directly to the existing roles and corr
  for(const [html,control] of [[page('round'),'rc-path'],[client,'round-path']]){
   const select=html.split('id="'+control+'"')[1]?.split('</select>')[0];
   a.ok(select,control);
-  a.deepEqual(Array.from(select.matchAll(/<option value="([^"]+)"/g),m=>m[1]),['approve','reject-all','reject-residual']);
+  const options=Array.from(select.matchAll(/<option value="([^"]+)"/g),m=>m[1]);
+  const presets=['approve','reject-all','reject-residual'];
+  // Only the round page can append this fourth choice. The three originals
+  // remain in their original order with approval still the default.
+  const independent=control==='rc-path'&&require('../app/round-independent-mode.cjs').MODE==='enabled';
+  a.deepEqual(options,independent?[...presets,'independent']:presets);
+  a.doesNotMatch(select,/<option\b[^>]*\sselected\b/);
  }
  a.match(workspace,/Review pool/);a.match(workspace,/900 practice units · 3 recipients/);
  a.match(workspace,/Field Lab \(200 units\)/);a.match(workspace,/needs JavaScript/);

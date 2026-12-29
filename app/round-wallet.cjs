@@ -3,6 +3,7 @@
 // verified message. Only the signed original transaction can prove its source.
 const {Networks}=require('@stellar/stellar-sdk');
 const {expectedRole}=require('./round-start.cjs');
+const {isIndependent,selected}=require('./independent-wire.cjs');
 const F=Object.freeze;
 const required=F(['isConnected','isAllowed','requestAccess','getNetwork','getAddress','signTransaction']);
 const must=(x,c)=>{if(!x)throw Error(c)};
@@ -59,6 +60,14 @@ function createWallet({provider}){
   must(Object.isFrozen(q)&&!used.has(q)&&q.actor===v.account&&q.networkPassphrase===v.network&&
     q.txHash===s.pending?.txHash&&s.pending.sent===false&&q.round===s.round&&q.ordinal===s.completed&&
     q.policyDigest===s.plan.policyDigest&&q.reviewSha256===s.plan.reviewSha256,'SIGNED_SCOPE');
+  if(isIndependent(s.plan)){
+   const {binding,step}=selected(s,q.ledger);
+   must(s.pending.selection===s.selection&&s.pending.actionSha256===binding.actionSha256&&
+    s.pending.historySha256===binding.historySha256&&s.pending.roundIdentitySha256===binding.roundIdentitySha256&&
+    s.pending.feeStroops===q.feeStroops&&s.pending.sequence===q.sequence&&q.method===step.method&&
+    Object.is(q.index,step.index)&&q.role===step.role&&Object.entries(binding).every(([k,v])=>Object.is(q[k],v)),
+    'SIGNED_SCOPE');
+  }
   used.add(q);
   await v.verify();
   beforePrompt();

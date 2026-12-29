@@ -1,5 +1,12 @@
 'use strict';
+const {MODE,canOpen,canStart}=require('./round-independent-mode.cjs');
 function page(shell){
+ const start=canStart(MODE),open=canOpen(MODE);
+ const pilot=start?'<option value="independent">Independent review · A, B and a tie-breaker</option>':'';
+ const recovery=open?'<button class="button secondary" id="rc-independent-last" type="button">Reopen last independent round</button>':'';
+ const handoff=open?'<p class="rc-muted">For independent review, ask separately for the contract address, policy digest and round identity. Share one confirmed file at a time. Pending actions stay on the original device.</p>':'';
+ const scope=start?'<p class="rc-muted">Want to decide as you go? Choose <strong>Independent review</strong>. A and B vote in order. If they disagree, C decides. Clear awards can still be paid.</p>':
+  open?'<p class="rc-muted">New independent rounds are paused. Open your saved record or confirmed file to check a previous round.</p>':'';
  const lead=`
   <div class="rc-heading">
    <p class="eyebrow">Stellar Testnet · Three recipients</p>
@@ -21,14 +28,14 @@ function page(shell){
      <input id="rc-plan" type="file" accept=".json,application/json" aria-describedby="rc-plan-help">
      <small id="rc-plan-help">Up to 32 KB. Use seven distinct Testnet accounts, including the sponsor. Each fee payer needs spendable test XLM.</small>
      <p class="rc-muted">All seven accounts must already exist. New to Testnet? Use <a href="https://developers.stellar.org/docs/build/guides/freighter/connect-testnet">Stellar’s official Varial and test XLM setup guide</a>. File review works without a wallet; signing needs a compatible browser.</p>
-     <label class="rc-field" for="rc-path">Planned sequence</label>
+     <label class="rc-field" for="rc-path">${start?'Review method':'Planned sequence'}</label>${scope}
      <select id="rc-path" aria-describedby="rc-path-note">
       <option value="approve">Approval</option>
       <option value="reject-all">Reject · both bonuses</option>
-      <option value="reject-residual">Reject · one unclaimed</option>
+      <option value="reject-residual">Reject · one unclaimed</option>${pilot}
      </select>
      <p id="rc-path-note" class="rc-muted" role="status">The first award is claimed before review. Two approvals unlock the second. The third recipient can still claim through the cutoff. Only an unclaimed award returns to the sponsor.</p>
-     <fieldset>
+     <fieldset id="rc-payers">
       <legend>Who will pay each claim fee?</legend>
       <p>Each claim pays the fixed recipient. Reviewer A can submit it and cover the network fee.</p>
       <label class="rc-field" for="rc-first">First award · clear</label>
@@ -41,14 +48,14 @@ function page(shell){
     <section class="panel" aria-labelledby="rc-handoff-title">
      <p class="eyebrow">All roles</p>
      <h2 id="rc-handoff-title" tabindex="-1">Continue a round</h2>
-     <p>Open the latest round file from your teammate. Confirm the contract address separately. For rejection, ask separately for the sequence code too. The file includes public terms, receipts and any unresolved transaction hash.</p>
+     <p>Open the latest round file from your teammate. Confirm the contract address separately. For rejection, ask separately for the sequence code too. The file includes public terms, receipts and any unresolved transaction hash${open?' for the preset guides':''}.</p>${handoff}
      <label class="rc-field" for="rc-file">Round file JSON</label>
      <input id="rc-file" type="file" accept=".json,application/json" aria-describedby="rc-file-help">
      <small id="rc-file-help">Up to 8 MB. Anyone can review the file without a wallet.</small>
      <button class="button primary" id="rc-open" type="button">Open round file</button>
      <h3>Saved in this browser</h3>
      <p>If a page closed before a result appeared, reopen your latest record and check the original hash.</p>
-     <button class="button secondary" id="rc-last" type="button">Reopen last saved round</button>
+     <button class="button secondary" id="rc-last" type="button">Reopen last saved round</button>${recovery}
      <details><summary>Find another saved round</summary>
       <label class="rc-field" for="rc-local-id">Full Testnet contract address</label>
       <input id="rc-local-id" type="text" placeholder="C…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="56">
@@ -61,7 +68,7 @@ function page(shell){
   <footer class="rc-footer">
    <p><strong>What this path covers</strong></p>
    <p>Reviewers decide how to vote. Selecting a sequence does not lock their votes or prevent eligible claims. On rejection the clear recipients can claim separate bonuses under the original cap. After the claim deadline, someone must pay the fee to close. Any unclaimed amount returns to the original sponsor.</p>
-   <p>A different vote, another claim or a changed balance stops this sequence. <a href="/inspect/">Inspect a contract</a> or <a href="/evidence/sbwd/">see the SBWD payments and receipts</a>.</p>
+   <p>${open?'An unexpected action outside your verified file pauses the guide.':'A different vote, another claim or a changed balance stops this sequence.'} <a href="/inspect/">Inspect a contract</a> or <a href="/evidence/sbwd/">see the SBWD payments and receipts</a>.</p>
    <p>Use only public addresses. Never enter a recovery phrase or secret key. No real funds are involved.</p>
   </footer>`;
  return shell('/round','Run a round',lead).replace('</head>','<link rel="stylesheet" href="/round/flow.css"></head>')

@@ -3,6 +3,8 @@
 // separate user gestures. Neither a saved file nor a prior account check can
 // stand in for the fresh checks at the end of either gesture.
 const {compare,available,checkQuote,recheck}=require('./round-match.cjs');
+const {isIndependent,choices,initialState}=require('./round-independent.cjs');
+const {MODE,canAct,canOpen}=require('./round-independent-mode.cjs');
 const {ceiling}=require('./round-start.cjs');
 const F=Object.freeze;
 const need=(x,k)=>{if(!x)throw Error(k)};
@@ -32,29 +34,71 @@ function pauseBeforeRead(ms,signal){
   signal.addEventListener('abort',cancel,{once:true});
  });
 }
-function createWorkflow({tx,observation,records,transport,wallet,lock,now,monotonic,enabled}){
+function createWorkflow({tx,observation,records,transport,wallet,lock,now,monotonic,enabled,mode=MODE}){
  let session=null,saved=false,run=null,revision=0,ticket=null,identity=null,wire=null;
  let seen=null,outcome=null,canRetire=false;
  function clearReview(){ticket=null;identity=null;wire=null;}
+ const pilot=()=>isIndependent(session?.plan);
+ function clearChoice(){
+  if(!pilot())return;
+  seen=null;
+  if(!session.pending&&session.selection){
+   // Another tab can replace a record while the original review is open.
+   // Never resurrect an old choice when the stored prefix has moved.
+   try{session=records.select(session,null);}
+   catch{session=null;saved=false;outcome=null;}
+  }
+ }
  function invalidate(){
   revision++;clearReview();canRetire=false;
   if(run)run.cancel.abort();
+  clearChoice();
  }
  function forget(){invalidate();session=null;saved=false;seen=null;outcome=null;}
  function select(s,local=false){
-  need(!run,'BUSY');records.serialize(s);
+  need(!run,'BUSY');
+  if(isIndependent(s?.plan)){
+   need(canOpen(mode)&&(!s.selection||s.pending&&local),'RECOVERY_SELECTION');
+   records.assertSession(s);
+  }else records.serialize(s);
   if(local)records.assertCurrent(s);
   forget();session=s;saved=local;
  }
+ function options(){
+  if(!pilot()||!saved||!seen||!session.reconciled||session.pending||session.proof?.state.closed||
+   !canAct(mode,session,'access')||seen.ledger<session.plan.planningLedger)return F([]);
+  return choices(session.plan,session.proof?.state??initialState(),session.completed,seen.ledger);
+ }
+ // This is a local, unreserved choice. The next estimate independently
+ // rechecks the same history, action, caller, destination and deadline.
+ function choose(key){
+  need(!run&&pilot()&&saved&&!session.pending,'ORIGINAL_ONLY');
+  revision++;clearReview();canRetire=false;
+  try{
+   if(key===null){session=records.select(session,null);return;}
+   need(seen&&session.reconciled,'STATE_REQUIRED');
+   compare(session,seen,now(),observation.isObservation);
+   const step=options().find(t=>t.actionKey===key);
+   need(step,'INELIGIBLE_ACTION');
+   const next=records.select(session,step,seen.ledger);
+   available(next,seen);
+   session=next;outcome=null;
+  }catch(e){clearChoice();throw e;}
+ }
  function snapshot(){
   return F({session,saved,busy:!!run,identity,observation:seen,quote:ticket?.quote??null,
-   signed:wire!==null,outcome,canRetire,revision});
+   signed:wire!==null,outcome,canRetire,revision,...(pilot()?{options:options(),mode}:{})});
  }
  function active(){return run?.cancel.signal??null}
  function activeAction(){return run&&!run.cancel.signal.aborted?run.capability:null}
  async function action({online=true,capability='transaction',stored=true,exclusive=true},perform){
   need(!run,'BUSY');
-  if(online)need(enabled(capability)===true,'UNAVAILABLE');
+  if(online){
+   try{
+    need(enabled(capability)===true,'UNAVAILABLE');
+    if(pilot())need(canAct(mode,session,capability),'INDEPENDENT_DISABLED');
+   }catch(error){invalidate();throw error;}
+  }
   if(exclusive)need(session&&(!stored||saved),'SAVE_FIRST');
   const marker=++revision,round=session?.round,started=now(),start=monotonic();
   let last=started,previous=start;
@@ -86,7 +130,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    }finally{clearTimeout(timer);signal.removeEventListener('abort',release);}
   }
   try{return exclusive?await lock(round,execute):await execute();}
-  catch(e){clearReview();canRetire=false;throw e;}
+  catch(e){clearReview();canRetire=false;clearChoice();throw e;}
   finally{if(run===control){run=null;control.cancel.abort();}}
  }
  async function persist(){
@@ -107,6 +151,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   compare(current,x,at,observation.isObservation);
   if(seen&&seen.round===session.round)need(x.ledger>=seen.ledger&&
    (x.ledger===seen.ledger?x.hash===seen.hash:x.closedAtMs>seen.closedAtMs),'STALE_LEDGER');
+  if(pilot()&&seen?.ledger===x.ledger)need(seen.entrySetSha256===x.entrySetSha256,'STATE_CHANGED');
   seen=x;
   return x;
  }
@@ -114,14 +159,22 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   return action({stored:false,capability:'check-state'},async guard=>{
    clearReview();
    if(saved)records.assertCurrent(session);
+   if(pilot()){
+    need(!session.pending,'ORIGINAL_ONLY');
+    if(session.selection)session=records.select(session,null);
+   }
    const x=await read(()=>{if(saved)records.assertCurrent(session);return guard();});
    guard();
+   if(pilot()&&saved)session=records.reconcile(session,x,guard());
    if(outcome==='RECEIPT')outcome='RECONCILED';
    return x;
   });
  }
  function actionable(){
-  need(session&&!session.pending&&session.completed<session.plan.stages.length,'ORIGINAL_ONLY');
+  if(pilot()){
+   need(!session.pending&&!session.proof?.state.closed,'ORIGINAL_ONLY');
+   need(session.selection&&session.reconciled&&seen,'STATE_REQUIRED');
+  }else need(session&&!session.pending&&session.completed<session.plan.stages.length,'ORIGINAL_ONLY');
  }
  async function access(connect=false){
   return action({capability:connect?'connect':'access'},async guard=>{
@@ -142,7 +195,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    await wallet.verify(s,guard);
    const first=await read(guard),actor=available(s,first);
    const input=F({plan:s.plan,saltHex:s.saltHex,ordinal:n,ledger:first.ledger,
-    sequence:actor.sequence,nowMs:guard()});
+    sequence:actor.sequence,nowMs:guard(),...(pilot()?{session:s,observation:first}:{})});
    const unsigned=tx.prepare(input);
    const simulationRaw=await transport.simulate(unsigned,guard);
    guard();
@@ -184,7 +237,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    const head=await fresh(q,guard);
    // Persist hash and terms before asking the extension. No raw signature,
    // signed envelope or generic signing API is saved in browser storage.
-   session=records.original(session,q,ticket.first);
+   session=pilot()?records.original(session,q,ticket.first,guard(),head):records.original(session,q,ticket.first);
    const check=()=>{
     const at=guard();
     review(q,at,head);
@@ -229,20 +282,21 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    if(r.status!=='SUCCESS'){
     need(['NOT_FOUND','FAILED'].includes(r.status),'RECEIPT_MISMATCH');
     outcome=r.status;
-    canRetire=session.locallyReserved===true&&!sent&&r.status==='NOT_FOUND';
+    canRetire=session.locallyReserved===true&&!sent&&r.status==='NOT_FOUND'&&(!pilot()||canAct(mode,session,'retire'));
     return r.status;
    }
    session=records.append(session,r.raw);
    outcome='RECEIPT';seen=null;
    // A successful receipt stays durable even if the next independent balance
    // check is unavailable. A claim or refund is never inferred from a timeout.
-   await read(guard);
+   const observed=await read(guard);
+   if(pilot())session=records.reconcile(session,observed,guard());
    outcome='RECONCILED';return outcome;
   });
  }
  async function retire(){
   return action({capability:'retire'},async guard=>{
-   need(canRetire&&!wire&&session.pending?.sent===false,'ORIGINAL_ONLY');
+   need(canRetire&&!wire&&session.pending?.sent===false&&outcome==='NOT_FOUND','ORIGINAL_ONLY');
    canRetire=false;
    const o=await read(guard);
    session=records.expireNeverSent(session,o,guard());
@@ -254,7 +308,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   try{review(ticket.quote,now(),ticket.first);return false}
   catch{invalidate();return true}
  }
- return F({select,snapshot,forget,invalidate,active,activeAction,persist,clock,checkState,access,estimate,
+ return F({select,choose,snapshot,forget,invalidate,active,activeAction,persist,clock,checkState,access,estimate,
   sign,send,lookup,retire,checkExpiry});
 }
 module.exports=F({createWorkflow,readDelay,pauseBeforeRead});

@@ -10,9 +10,13 @@ const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {TESTED_WASM, deploymentId} = require('./organizer-testnet-identity.cjs');
 const {NATIVE, branches} = require('./organizer-policy-artifact.cjs');
 const {keys, strictJson} = require('./public-native-round-readonly.cjs');
+const independent = require('./independent-wire.cjs');
+const {compare,available} = require('./round-match.cjs');
+const {isObservation} = require('./round-observe.cjs');
 
 const network = Networks.TESTNET;
 const issued = new WeakSet();
+const selections = new WeakMap();
 const checkedSchedules = new WeakSet();
 const inclusion = 1000n;
 const defaultLimit = 1_000_000n;
@@ -50,7 +54,7 @@ function policyValue(p) {
     new xdr.ScMapEntry({key:xdr.ScVal.scvSymbol(name), val})));
 }
 function deriveRound(plan, saltHex) {
-  check(isReviewedPlan(plan) && plan.networkPassphrase === network &&
+  check((isReviewedPlan(plan) || independent.isIndependent(plan)) && plan.networkPassphrase === network &&
     plan.policy.asset === NATIVE && plan.offlineOnly === true && plan.maySend === false, 'REVIEW_REQUIRED');
   check(typeof saltHex === 'string' && /^[a-f0-9]{64}$/.test(saltHex) && !/^0+$/.test(saltHex), 'SALT');
   const round = deploymentId(plan.policy.sponsor, saltHex);
@@ -129,11 +133,25 @@ function operation(plan, intent) {
   const args = isVote(method) ? [addr(actor)] : index === null ? [] : [xdr.ScVal.scvU32(index)];
   return new Contract(round).call(method, ...args);
 }
-function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs}) {
+function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs, session, observation}) {
   const round = deriveRound(plan, saltHex);
-  checkSchedule(plan);
-  check(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < plan.stages.length && !Object.is(ordinal, -0), 'STEP');
-  const step = plan.stages[ordinal], {after, through} = step.allowed;
+  let step, binding;
+  if (independent.isIndependent(plan)) {
+    check(session?.plan === plan && session.round === round && session.saltHex === saltHex &&
+      Object.is(session.completed,ordinal) && !session.pending, 'ORIGINAL_ONLY');
+    check(isObservation(observation) && observation.ledger === ledger, 'OBSERVATION');
+    compare(session,observation,nowMs,isObservation);
+    const selected = independent.selected(session,ledger);
+    step = selected.step;
+    binding = {...selected.binding,ledgerHash:observation.hash,entrySetSha256:observation.entrySetSha256};
+    check(available(session,observation).sequence === sequence, 'SEQUENCE');
+  } else {
+    check(!independent.isIndependent(session?.plan) && !observation?.roundIdentitySha256, 'REVIEW_REQUIRED');
+    checkSchedule(plan);
+    check(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < plan.stages.length && !Object.is(ordinal, -0), 'STEP');
+    step = plan.stages[ordinal];
+  }
+  const {after, through} = step.allowed;
   check(Number.isSafeInteger(ledger) && ledger > 0 && ledger >= plan.planningLedger &&
     ledger <= 0xffffffff && (after === null || ledger > after) &&
     (through === null || ledger <= through), 'CUTOFF');
@@ -153,18 +171,19 @@ function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs}) {
     actor:step.actor, feePayer:step.actor, stage:step.stage, role:step.role,
     method:step.method, index:step.index, amountStroops:step.amountStroops, destination,
     transferSource:step.method === 'fund' ? step.actor : destination ? round : null,
-    authMode:step.authorization === 'none' ? 'enforce' : 'record'
+    authMode:step.authorization === 'none' ? 'enforce' : 'record', ...binding
   };
 }
 
-function build({plan, saltHex, ordinal, ledger, sequence, nowMs}) {
-  const intent = intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs}), op = operation(plan, intent);
+function build({plan, saltHex, ordinal, ledger, sequence, nowMs, session, observation}) {
+  const intent = intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs, session, observation});
+  const op = operation(plan, intent);
   const tx = new TransactionBuilder(new Account(intent.actor, intent.sequence),
     {networkPassphrase:network, fee:String(inclusion)})
     .setLedgerbounds(intent.ledger, intent.maxLedger)
     .setTimebounds(0, intent.expiresAtMs / 1000)
     .addOperation(op).build();
-  return {intent, op, tx};
+  return {intent, op, tx, session, observation};
 }
 function prepare(input) {
   const {intent, tx} = build(input);
@@ -197,7 +216,8 @@ function expectedAuth(intent, op) {
 function expectedReturn(intent) {
   if (intent.method === 'deploy') return addr(intent.round);
   if (isVote(intent.method)) {
-    const decision = intent.index === 0 ? 'Pending' : intent.method === 'reject' ? 'Rejected' : 'Approved';
+    const decision = intent.expectedDecision ??
+      (intent.index === 0 ? 'Pending' : intent.method === 'reject' ? 'Rejected' : 'Approved');
     return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(decision)]);
   }
   return u64(intent.amountStroops);
@@ -288,17 +308,34 @@ function verifyBody(tx, intent, op, sim, feeStroops) {
   return {unsignedXdr:raw, txHash:id, bodySha256:digest(body)};
 }
 function assemble(input) {
-  const {intent, op, tx} = build(input);
+  const {intent, op, tx, session, observation} = build(input);
   const {simulationRaw, feeCapStroops, creationReview = null} = input;
   const sim = simulation(simulationRaw, intent, op);
   const feeStroops = budget(intent, feeCapStroops, creationReview, sim.minResourceFee);
+  if (intent.historySha256) available(session,observation,feeStroops);
   resources(intent, decode(xdr.SorobanTransactionData, sim.transactionData), BigInt(sim.minResourceFee));
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const wire = verifyBody(prepared, intent, op, sim, feeStroops);
   const quote = Object.freeze({...intent, ...wire, feeStroops, feeCapStroops,
     resourceFeeStroops:sim.minResourceFee, simulationSha256:digest(Buffer.from(simulationRaw))});
   issued.add(quote);
+  if (intent.historySha256) selections.set(quote,session);
   return quote;
+}
+
+function isQuote(quote,session) {
+  if (!issued.has(quote)) return false;
+  if (session === undefined) return true;
+  if (!selections.has(quote)) return !independent.isIndependent(session?.plan);
+  const original = selections.get(quote);
+  if (session === original) return true;
+  // A local reservation wraps the same selection. A second choice, even
+  // of the same ballot, and a reloaded pending record require fresh review.
+  const p = session?.pending;
+  return !!p && p.sent === false && p.selection === original.selection &&
+    session.selection === original.selection && p.txHash === quote.txHash &&
+    p.actionSha256 === quote.actionSha256 && p.historySha256 === quote.historySha256 &&
+    p.roundIdentitySha256 === quote.roundIdentitySha256;
 }
 
 function checkSigned(quote, signedXdr) {
@@ -315,4 +352,4 @@ function checkSigned(quote, signedXdr) {
   return true;
 }
 
-module.exports = Object.freeze({deriveRound, prepare, assemble, checkSigned, isQuote:value => issued.has(value)});
+module.exports = Object.freeze({deriveRound, prepare, assemble, checkSigned, isQuote});
