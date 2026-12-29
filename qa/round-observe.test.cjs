@@ -313,6 +313,51 @@ test('a normal point-read rollover retains the exact original header and batch l
   }
 });
 
+test('an estimate joins the same two exact headers in either response order before exposing state',async()=>{
+  const {createTransport}=require('../app/round-rpc.cjs');
+  for(const reverse of [false,true]){
+    const input=rollover(inputs[6]),calls=[],pending=[],saved=[];
+    const rpc=createTransport({observation:observe,now:()=>input.nowMs,monotonic:()=>0,
+      statements:{remember:(_,o)=>saved.push(o)},request:async req=>{
+        calls.push(req);
+        if(calls.length<=2)return [input.networkRaw,input.batchRaw][calls.length-1];
+        return new Promise(resolve=>pending.push(resolve));
+      }});
+    const done=rpc.read(input,()=>{},true);
+    await new Promise(setImmediate);
+    a.equal(calls.length,4);a.equal(pending.length,2);
+    a.equal(calls[2].cap,1500000);a.equal(calls[3].cap,100000);
+    a.equal(calls[3].url,'https://horizon-testnet.stellar.org/ledgers/'+L);
+    a.deepEqual(JSON.parse(calls[2].body).params,{startLedger:L,pagination:{limit:1}});
+    const rows=[input.checkpointRaw,input.horizonRaw],i=reverse?1:0;
+    pending[i](rows[i]);await new Promise(setImmediate);a.equal(saved.length,0);
+    pending[1-i](rows[1-i]);
+    const result=await done;
+    a.deepEqual(result,observe.inspect(input));a.deepEqual(saved,[result]);a.equal(calls.length,4);
+  }
+});
+
+test('a failed, cancelled, late or mismatched header yields no observation or extra request',async()=>{
+  const {createTransport}=require('../app/round-rpc.cjs');
+  const input=rollover(inputs[6]);
+  for(const failure of ['rpc','point','mismatch','expired','cancelled']){
+    let count=0,t=0,active=true,saves=0;
+    const rpc=createTransport({observation:observe,now:()=>input.nowMs,monotonic:()=>t,
+      statements:{remember:()=>{saves++;}},request:async()=>{
+        const n=++count;
+        if(n===3&&failure==='rpc'||n===4&&failure==='point')throw Error('unavailable');
+        if(n===4){
+          if(failure==='mismatch')return J({...fixture.horizon,hash:'0'.repeat(64)});
+          if(failure==='expired')t=15001;
+          if(failure==='cancelled')active=false;
+        }
+        return [input.networkRaw,input.batchRaw,input.checkpointRaw,input.horizonRaw][n-1];
+      }});
+    await a.rejects(rpc.read(input,()=>{if(!active)throw Error('CANCELLED');},true));
+    a.equal(saves,0);a.equal(count,4);
+  }
+});
+
 test('normal clock and state transport request one exact point across a head rollover', async () => {
   const {createTransport} = require('../app/round-rpc.cjs');
   const {createStatements} = require('../app/round-statement.cjs');

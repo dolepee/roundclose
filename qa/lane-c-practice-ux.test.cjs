@@ -48,7 +48,7 @@ test('role comparison on each explicitly selected retained policy returns that r
  const html=P.page(view.shell);
  a.match(html,/Recorded approval · SBR7Q/);a.match(html,/Recorded approval · 3GRY/);
  a.match(html,/Recorded approval · SBWD/);
- a.match(html,/SBWD is the completed public-site run/);
+ a.match(html,/JDBS shows rejection and SBWD shows approval on the public site/);
  a.match(html,/SBR7Q and 3GRY are separate historical rounds/);
  a.notEqual(prior.round,newer.round);
  a.deepEqual([prior.reconciliation.rows[0].paidStroops,newer.reconciliation.rows[0].paidStroops],['6000000','4000000']);

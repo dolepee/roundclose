@@ -1,14 +1,14 @@
 # RoundClose
 
-**One disputed grant should not freeze everyone else's payment.**
+**[0.6 test XLM was paid before either reviewer voted.](https://roundclose.dolepee.com/evidence/#receipt-clear)**
 
-RoundClose is a Stellar settlement workspace for small grant committees and their recipients. An organizer commits the roster, award amounts, per-recipient cap, review quorum and refund rules before funding. Clear recipients can collect while the disputed award awaits review; the contract fixes exactly where the disputed portion can go.
+RoundClose lets small grant committees and sponsors pay fixed awards on Stellar while reviewers resolve a dispute over one award.
 
-[Open RoundClose](https://roundclose.dolepee.com/) · [Run a Testnet round](https://roundclose.dolepee.com/round/) · [Practice a round](https://roundclose.dolepee.com/workspace/) · [Inspect an award](https://roundclose.dolepee.com/award/) · [Verify SBWD receipts](https://roundclose.dolepee.com/evidence/sbwd/)
+**Run it in your browser.** Open the [practice workspace](https://roundclose.dolepee.com/workspace/) and use the example roster. No wallet is needed. To run locally with Node.js, use `npm ci --ignore-scripts` and `npm start` in the [source checkout](#reproduce-without-a-wallet-or-funds).
 
-**[SBWD on the public site](https://roundclose.dolepee.com/evidence/sbwd/)** · One sponsor locked 0.9 test XLM. The first recipient received 0.4 before either vote. The votes moved no funds. The second recipient received 0.3 in a separate claim. After the cutoff, the contract returned the unclaimed 0.2 to the sponsor. The pool ended at zero. [Transaction index](evidence/sbwd/receipt-index.json) · [Saved state](evidence/sbwd/after-close.json).
+In the **historical SBR7Q** round, the [payment at ledger 6,440,013](https://roundclose.dolepee.com/evidence/#receipt-clear) came **10m 25s** before [Reviewer A at 6,440,138](https://roundclose.dolepee.com/evidence/#receipt-reviewer-a) and **1h 00m 55s** (731 ledgers, 3,655 seconds) before [Reviewer B at 6,440,744](https://roundclose.dolepee.com/evidence/#receipt-reviewer-b). This is an observed interval, not a demonstrated time saving against another process.
 
-**Real-world benchmark:** A 2025 Stellar-funded, 50,000 USDGLO matching round had a removed allocation and capped redistribution. Our archived, anonymized 1:1,000 RCUSD Testnet example matches all **16/16** positive published awards and **12/12** displayed redistribution credits, with four one-cent final-total differences. [Source-linked comparison and limitations](docs/giveth-settlement-benchmark.md). The benchmark does not establish involvement of the original Giveth recipients or funds.
+[Open RoundClose](https://roundclose.dolepee.com/) · [Run a Testnet round](https://roundclose.dolepee.com/round/) · [Practice a round](https://roundclose.dolepee.com/workspace/) · [Inspect an award](https://roundclose.dolepee.com/award/) · [Check Testnet evidence](https://roundclose.dolepee.com/evidence/)
 
 ## Try it without a wallet
 
@@ -32,11 +32,11 @@ Start with the user path you need. No account, faucet, credentials or money is n
 2. Open the [canonical round page](https://roundclose.dolepee.com/round/) directly in a visible top-level browser tab without added URL fragments or query parameters. Open the Workspace plan, choose the sequence and fee payers, then **Review plan**. Select **Check Testnet deadlines**; review and apply new dates only if appropriate. Agree on the resulting policy digest with the participants, then **Make a round file**. Save it in the browser and download a copy. A planned address does not mean a contract has been deployed.
 3. For each step, the named fee payer selects **Check Varial access** (connect only if they agree to share the public address), then **Get unsigned estimate**, reviews the exact fee and **Review and sign in Varial**. **Send once** is a separate decision. Check the original receipt and balance, then **Download round file** for the next person. If the reply is missing, recover the original saved round and look up its exact hash; do not send again.
 
-**Which sequence fits your round?** The recorded approval pays recipients 1 and 2. The guided rejection paths pay both clear awards before voting. Two rejections unlock capped bonuses for recipients 1 and 3. If both collect, closing transfers nothing. If the first bonus remains unclaimed, closing returns it to the sponsor. These two paths have offline test coverage only. [Compare the amounts and claim order](DETAILS.md#rejection-sequences).
+**Which sequence fits your round?** The recorded approval pays recipients 1 and 2. The guided rejection paths pay both clear awards before voting. Two rejections unlock capped bonuses for recipients 1 and 3. If both collect, closing transfers nothing. If the first bonus remains unclaimed, closing returns it to the sponsor. JDBS records the sequence with one bonus claimed. The sequence with both bonuses claimed has offline coverage only. [Compare the amounts and claim order](DETAILS.md#rejection-sequences).
 
 A different vote, an extra claim or a state mismatch stops the guide. Confirm the contract address separately at handoff. For rejection, also compare the sequence code through a separate channel. The [organizer checklist](docs/organizer-readiness.md) and [wallet guide](DETAILS.md#three-recipient-wallet-workflow) explain the requirements. Only the canonical round page offers transaction actions. The public address check on the policy page is separate.
 
-For SBWD, one operator controlled the sponsor and the two voting accounts. Reviewer A paid both claim fees. The recipients did not have to sign. The [earlier 3GRY settlement](https://roundclose.dolepee.com/evidence/3gry/) used a separate private interface. [SBWD](https://roundclose.dolepee.com/evidence/sbwd/) used the [published version of the page](https://github.com/dolepee/roundclose/tree/2d94e4cdc4216579b9d6f4c8f86b4589229a1105).
+One operator controlled the sponsor and both voting accounts in SBWD and [JDBS](https://github.com/dolepee/roundclose/commit/106b88a1b66f297d21b70cf54a7aa8d56ee3c398). Reviewer A paid the claim fees. No recipient signed a claim. The [earlier 3GRY settlement](https://roundclose.dolepee.com/evidence/3gry/) used a separate private interface. [SBWD](https://roundclose.dolepee.com/evidence/sbwd/) used the [published version of the page](https://github.com/dolepee/roundclose/tree/2d94e4cdc4216579b9d6f4c8f86b4589229a1105).
 
 ## Why use one pool?
 
@@ -47,25 +47,32 @@ For SBWD, one operator controlled the sponsor and the two voting accounts. Revie
 | Two matching rejections | The disputed amount can be claimed only as precomputed capped proportional bonuses to eligible clear recipients. |
 | Timeouts | A separate call after the decision cutoff can refund the unresolved hold; after the claim cutoff a close call refunds the unclaimed committed amount to the fixed sponsor. |
 
-No service is scheduled to call the contract automatically, and people decide disputes. The scope is **one hold in a 2–16-recipient round**, not fundraising, eligibility discovery, KYC, or complete quadratic-funding computation. The [technical guide](DETAILS.md#why-use-one-pool) explains native Stellar Asset Contract settlement, deterministic rounding and exact ledger boundaries. The pre-funding cap comparison is local practice, not a live rejection or an amendment to a funded contract.
+No service is scheduled to call the contract automatically, and people decide disputes. The scope is **one hold in a 2–16-recipient round**, not fundraising, eligibility discovery, KYC, or complete quadratic-funding computation. The [technical guide](DETAILS.md#why-use-one-pool) explains native Stellar Asset Contract settlement, deterministic rounding and exact ledger boundaries. The cap comparison is a local calculation. It cannot change a funded contract.
 
 What differentiates this from ordinary payment batches, claimable balances or milestone escrow is the **fixed post-funding decision branch** and predetermined fallback recipient, not the ability simply to pay clear awards early. The [documented comparison](DETAILS.md#documented-comparator--same-terms-different-controls) includes Stellar Disbursement Platform (which is stronger at bulk onboarding and operations), multisig, claimable balances and Trustless Work. No savings, market adoption or performance advantage is asserted.
 
 ## Genuine Testnet proof
 
+**[Rejection on the public site · JDBS](https://roundclose.dolepee.com/evidence/jdbs/)** · Both clear recipients collected before either vote. Reviewers rejected the 0.3 test XLM hold. The 0.5 cap assigned 0.1 to DJBF and 0.2 to RTIM, which [collected its bonus](https://horizon-testnet.stellar.org/transactions/1a809b9c4859cf9a66ebc71519d3084f10072091325dfd4d36f232098cd1e150). After the cutoff the remaining 0.1 returned to the sponsor. [Transaction index](evidence/jdbs/receipt-index.json) · [Saved state](evidence/jdbs/after-close.json).
+
+**[Approval on the public site · SBWD](https://roundclose.dolepee.com/evidence/sbwd/)** · One sponsor locked 0.9 test XLM. The first recipient received 0.4 before either vote. The votes moved no funds. The second recipient received 0.3 in a separate claim. After the cutoff, the contract returned the unclaimed 0.2 to the sponsor. The pool ended at zero. [Transaction index](evidence/sbwd/receipt-index.json) · [Saved state](evidence/sbwd/after-close.json).
+
+**Real-world benchmark:** A 2025 Stellar-funded, 50,000 USDGLO matching round had a removed allocation and capped redistribution. Our archived, anonymized 1:1,000 RCUSD Testnet example matches all **16/16** positive published awards and **12/12** displayed redistribution credits, with four one-cent final-total differences. [Source-linked comparison and limitations](docs/giveth-settlement-benchmark.md). The benchmark does not establish involvement of the original Giveth recipients or funds.
+
 | Exhibit | What the retained records support |
 |---|---|
+| **[JDBS · Public browser](https://roundclose.dolepee.com/evidence/jdbs/)** | 8 transactions on 29 Dec. Two votes moved zero. A third claim paid RTIM a 0.2 bonus. The [close at ledger 6,508,258](https://horizon-testnet.stellar.org/transactions/a06aedaa0e8140bb1da14a78dba35c098ad17c4d3698e3d66cd2134c15ebefdf) returned the unclaimed 0.1 to NO2R. The [later report](evidence/jdbs/after-close.json) shows zero remaining. [Check the cap](DETAILS.md#check-the-rejection-and-bonus). |
 | **[SBWD · Public browser](https://roundclose.dolepee.com/evidence/sbwd/)** | Seven transactions with Varial on 28–29 Dec. Recipients received 0.7. The [close at ledger 6,499,623](https://horizon-testnet.stellar.org/transactions/2c056da486a1a4ff74c50e96df276861caca1f7a939e755f4f64055287dec115) returned 0.2 to the sponsor. The [state at ledger 6,499,625](evidence/sbwd/after-close.json) shows zero remaining. [How to check](DETAILS.md#check-the-public-round). |
 | **[3GRY, 28 Dec](https://roundclose.dolepee.com/evidence/3gry/)** | Seven actual receipts; 0.4 clear + 0.3 approved paid, 0.2 unclaimed refunded; final recorded ledger 6,490,884. [Index](evidence/3gry/receipt-index.json), [policy](evidence/3gry/intended-policy.json) and [dated Horizon check](evidence/3gry/HORIZON-READBACK-20261228.md). |
 | [SBR7Q, 25–26 Dec](https://roundclose.dolepee.com/evidence/) | Seven actual receipts; 0.6 clear + 0.2 approved paid; 0.1 unclaimed refunded; zero remaining. See [receipt details](DETAILS.md#genuine-testnet-proof) and [index](evidence/sbr7q/index.json). |
 | [RCUSD, 18 Dec](evidence/rcusd-dec18/README.md) | 15 clear claims before rejection, 12 bonus payments, 50 self-issued test RCUSD exhausted. Original archive reported 38 successful receipts; supplemental check verified 28 of 32 targeted signed envelopes. Separate close proof and current state are not established. [Dated payment-effect readback](evidence/rcusd-dec18/HORIZON-READBACK-20261228.md). |
 | [Native XLM timeout, 22 Dec](HISTORY-IMPORT.md#historical-testnet-material) | Recorded clear payout of 0.6 and sponsor refund of 0.3; expired/closed state observed, no held payment. |
 
-In each approval record the sponsor signed creation and funding. Reviewer accounts signed the subsequent transactions. These records establish neither control of recipient wallets nor participation by independent human reviewers.
+In JDBS and each approval record the sponsor signed creation and funding. Reviewer accounts signed the subsequent transactions. These records establish neither control of recipient wallets nor participation by independent human reviewers.
 
-In the **historical SBR7Q** round only, the clear 0.6 payment preceded the second review vote by 731 ledgers (3,655 seconds). This is an observed interval, not a demonstrated time saving against another process.
+**Closed-round guard.** On 29 December 2026 at 13:09 UTC, the [production inspector](https://roundclose.dolepee.com/inspect/) returned the expected State refusal (code 3) for a duplicate SBR7Q claim. A single click on **Run live unsigned guard check** in signed-out Chrome produced a pre-check, simulation and post-check at ledger 6,505,217. The observed entries stayed unchanged. No wallet, signature, submission or fee was involved.
 
-**Fees in test XLM** · SBWD used 0.2212156 across 7 transactions. The two earlier seven-transaction rounds used 0.0656879 (SBR7Q) and 1.1819836 (3GRY). Creation alone exceeded the test pool in 3GRY. [Fee breakdown and limits](DETAILS.md#recorded-network-fees).
+**Fees in test XLM** · JDBS used 0.3051572 across 8 transactions. SBWD used 0.2212156 across 7 transactions. The two earlier seven-transaction rounds used 0.0656879 (SBR7Q) and 1.1819836 (3GRY). Creation alone exceeded the test pool in 3GRY. [Fee breakdown and limits](DETAILS.md#recorded-network-fees).
 
 ## Reproduce without a wallet or funds
 

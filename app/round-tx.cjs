@@ -236,9 +236,20 @@ function simulation(raw, intent, op) {
   check(ownData(response, ['jsonrpc','id','result']) && response.jsonrpc === '2.0' &&
     response.id === 4, 'RPC');
   const s = response.result;
-  check(s && s.latestLedger === intent.ledger && !Object.hasOwn(s, 'restorePreamble') &&
+  const valid = s && s.latestLedger === intent.ledger && !Object.hasOwn(s, 'restorePreamble') &&
     !Object.hasOwn(s, 'error') && !Object.hasOwn(s, '_parsed') &&
-    Array.isArray(s.results) && s.results.length === 1, 'SIMULATION');
+    Array.isArray(s.results) && s.results.length === 1;
+  if (!valid) {
+    // Only a local category can reach the page. Do not forward provider
+    // messages, diagnostic events or transaction fields to the user.
+    const l = s?.latestLedger;
+    const issue = s && Object.hasOwn(s, 'restorePreamble') ? 'RESTORE' :
+      s && Object.hasOwn(s, 'error') ? 'REFUSED' :
+      !Number.isSafeInteger(l) || l < 1 || l > 0xffffffff || Object.hasOwn(s, '_parsed') ||
+        !Array.isArray(s.results) || s.results.length !== 1 ? 'INCOMPLETE' :
+      l > intent.ledger ? 'ADVANCED' : 'BEHIND';
+    throw Object.assign(Error('Round review stopped (SIMULATION).'), {code:'SIMULATION', issue});
+  }
   const row = s.results[0], auth = expectedAuth(intent, op).map(B);
   check((ownData(row,['xdr']) || ownData(row,['xdr','auth'])) &&
     row.xdr === B(expectedReturn(intent)), 'RETURN_VALUE');

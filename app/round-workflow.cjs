@@ -101,7 +101,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
  }
  async function read(guard){
   const current=session;
-  const x=await transport.read(current,guard);
+  const x=await transport.read(current,guard,activeAction()==='quote');
   const at=guard();
   need(session===current,'CHANGED');
   compare(current,x,at,observation.isObservation);

@@ -87,7 +87,8 @@ test('guide and role entry state the exact supported real path and where to choo
  a.match(round,/<option value="approve">Approval<\/option>/);
  a.match(round,/Only an unclaimed award returns to the sponsor/);
  a.match(round,/The third recipient can still claim through the cutoff/);
- a.match(round,/The guided rejection sequences have been checked offline/);
+ a.match(round,/JDBS rejection and bonus/);
+ a.match(round,/both bonuses claimed has offline coverage only/);
  a.match(round,/The first and third recipients can claim after funding/);
  a.match(round,/Start from a plan/);
 });

@@ -1,0 +1,12 @@
+{
+  "after-bonus.json": "d64f37de1bc8ca57b0496af33092bb97df729db1ac5fa90e3619ead764fa3ef5",
+  "after-clear-awards.json": "3f1c23a74fc93914833796acc7677dd9e47d258747a246bfc8bf3fa9f707ab65",
+  "after-close.json": "7c7c20453edefa11241557abe2ce8878f20d60ffaf3338ddfd96d93d745c3a2f",
+  "after-creation.json": "fc390b61c0494609ddaa202a96d1bf4cf669d593d699b81d79c22c2ae2633504",
+  "after-first-claim.json": "d081d02038c7d3d1f40ea9dde0e726ce3f7819a73da07b790f8b6d5870ef19cc",
+  "after-first-vote.json": "473a82be9008b7a50106e43a163cf8ca89b1bbdb370b8250b19f5210ae0deef3",
+  "after-funding.json": "8f596d84ea8c9690a0177c59394b6072cd9ddd54be772f8d425cf585694befc6",
+  "after-votes.json": "874268da32cde54a8641be242578959c0d0b0e81ee2756e53e113c9443ee078b",
+  "intended-policy.json": "bb3f4063f7f97631b56c8b01e3ce33c2623fb41e7c63e2d35ee01d4f114f4e0c",
+  "receipt-index.json": "6b58efe934290793c7f974b04a3f83bc5e49d0709bff4037d19b31235b0e84b5"
+}

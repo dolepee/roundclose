@@ -26,7 +26,8 @@ test('the public workflow and guide link directly to the existing roles and corr
  a.match(home,/Try a practice round/);a.match(home,/No wallet for practice or recorded evidence\./);
  a.match(home,/Run a three-recipient approval or rejection round with Varial and native test XLM\./);
  a.match(page('guide'),/Two rejections unlock capped bonuses/);
- a.match(page('guide'),/The two rejection sequences have been tested offline/);
+ a.match(page('guide'),/JDBS records rejection and one bonus payment/);
+ a.match(page('guide'),/both bonuses claimed has offline coverage only/);
  // The Workspace review is mounted by the script linked from its static page.
  a.match(workspace,/src="\/roundclose-browser\.js"/);
  const client=fs.readFileSync(path.join(dist,'roundclose-browser.js'),'utf8');
@@ -54,6 +55,29 @@ test('each timed link opens the exact receipt with its UTC time, transaction has
  a.match(home,/One clear award of 0\.6 test XLM/);
  a.match(home,/0\.1 test XLM clear award went unclaimed/);
  a.doesNotMatch(home,/hours? (saved|faster)|all clear awards (paid|collected)/i);
+});
+
+test('home and README lead with the clear payment and retain both receipt intervals as context',()=>{
+ const readme=fs.readFileSync(path.join(root,'README.md'),'utf8');
+ const opening=readme.split('## Try it without a wallet')[0];
+ const hero=home.split('<section class="hero payout-hero"')[1].split('</section>')[0];
+ const text=hero.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+ const [,,payment,first,second]=lifecycle.sbr7q.receipts;
+ const elapsed=x=>(Date.parse(lifecycle.timing.times[x.stage])-Date.parse(lifecycle.timing.times[payment.stage]))/1000;
+ a.deepEqual([elapsed(first),elapsed(second)],[625,3655]);
+ for(const value of [opening,text]){
+  a.equal(value.match(/\d+(?:\.\d+)?/)[0],'0.6');
+  a.match(value,/0\.6 test XLM was paid before either reviewer voted\./);
+  a.ok(value.indexOf('either reviewer voted')<value.indexOf('10m 25s'));
+  a.ok(value.indexOf('10m 25s')<value.indexOf('1h 00m 55s'));
+  a.ok(value.includes('731 ledgers'));
+  for(const row of [payment,first,second])a.ok(value.includes(row.ledger.toLocaleString('en-US')));
+ }
+ a.match(text,/This interval describes one round\./);
+ a.match(opening,/This is an observed interval, not a demonstrated time saving against another process\./);
+ a.match(opening,/small grant committees and sponsors[\s\S]*Run it in your browser[\s\S]*npm start/);
+ a.match(hero,/<a href="\/policy\/">Check my role<\/a>/);
+ a.ok(home.indexOf('>Check my role</a>')<home.indexOf('Check my role</strong> above'));
 });
 
 test('the initial inspector contains the pinned dated closed state without a current observation',()=>{
