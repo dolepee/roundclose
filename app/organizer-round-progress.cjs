@@ -53,32 +53,46 @@ function observe(plan,artifactRaw,history){
       'The plan and the saved contract terms differ. Check the roster, order, amounts and deadlines.');
  let proof;
  try{proof=verifyReceiptPrefix({plan,round,rawReceipts})}catch(e){
-  const match=/^Receipt review stopped at step ([1-7]) \([A-Z0-9_]+\)\.$/.exec(e.message);
+  const match=/^Receipt review stopped at step ([1-9]) \([A-Z0-9_]+\)\.$/.exec(e.message);
   stop('RECEIPT_MISMATCH',match?'Receipt '+match[1]+' does not match this sequence. Check the contract, order, fee payers and original records.':
-    'Choose 1 to 7 original successful Testnet transaction records starting with creation. Check the contract address.');
+    'Choose 1 to '+plan.stages.length+' original successful Testnet transaction records starting with creation. Check the contract address.');
  }
- const k=proof.count,last=proof.stages.at(-1),closed=k===7,funded=k>1;
+ const k=proof.count,last=proof.stages.at(-1),closed=k===plan.stages.length,funded=k>1;
  const at=Date.parse(last.closedAtUtc),when=Date.parse(q.closedAt);
  need(CHECKSUM.test(q.headerHash)&&q.ledger>=last.ledger&&Number.isSafeInteger(when)&&
       (q.ledger===last.ledger?when===at:when>at),'OLDER_REPORT',
       'The state report must describe the same ledger and time as the final receipt, or a later ledger and time.');
- const paid=[k>=3?plan.policy.baseline[0]:'0',k>=6?plan.policy.baseline[1]:'0','0'];
- const paidTotal=String(BigInt(paid[0])+BigInt(paid[1]));
+ // Base claims and rejection bonuses are distinct payments, even when their
+ // amount and fixed destination are identical. Every value comes from replay.
+ const paid=[0n,0n,0n];
+ let baseMask=0,trancheMask=0,approvals=0,rejections=0;
+ for(const r of proof.stages){
+  if(r.method==='approve')approvals|=1<<r.index;
+  if(r.method==='reject')rejections|=1<<r.index;
+  if(r.method==='claim_base'||r.method==='claim_tranche'){
+   paid[r.index]+=BigInt(r.amountStroops);
+   if(r.method==='claim_base')baseMask|=1<<r.index;
+   else trancheMask|=1<<r.index;
+  }
+ }
+ const decision=rejections===3?'Rejected':approvals===3?'Approved':'Pending';
+ const paidTotal=String(paid.reduce((a,b)=>a+b,0n));
  const refund=closed?plan.conditionalRefundStroops:'0';
  const committed=funded?plan.poolStroops:'0';
  const remaining=String(BigInt(committed)-BigInt(paidTotal)-BigInt(refund));
  const s=q.state,t=q.totals;
- need(s.funded===funded&&s.closed===closed&&s.approvals===(k>=5?3:k===4?1:0)&&s.rejections===0&&
-  J(s.decision)===J([k>=5?'Approved':'Pending'])&&s.tranche_expired===false&&
-  s.base_paid===(k>=3?1:0)&&s.tranche_paid===(k>=6?2:0)&&s.total_paid===paidTotal&&s.total_refunded===refund&&
+ need(s.funded===funded&&s.closed===closed&&s.approvals===approvals&&s.rejections===rejections&&
+  J(s.decision)===J([decision])&&s.tranche_expired===false&&
+  s.base_paid===baseMask&&s.tranche_paid===trancheMask&&s.total_paid===paidTotal&&s.total_refunded===refund&&
   t.committedPoolStroops===committed&&t.paidStroops===paidTotal&&t.sponsorRefundStroops===refund&&
   t.remainingCommittedStroops===remaining&&
   q.rows.length===3&&q.rows.every((r,i)=>r.index===i&&r.recipient===plan.policy.recipients[i]&&
-   r.paidStroops===paid[i]&&r.sponsorRefundAttributionStroops===(i===2?refund:'0')),'STATE_MISMATCH',
+   r.paidStroops===String(paid[i])&&r.sponsorRefundAttributionStroops===(i===plan.unclaimedIndex?refund:'0')),'STATE_MISMATCH',
   'The report and receipts disagree about funding, votes, awards or refunds. Check for missing or later activity.');
  return {proof,summary:{source:'user-supplied-state-report',round,ledger:q.ledger,headerHash:q.headerHash,
    closedAt:q.closedAt,stateReportSha256:q.reportSha256,stateFileSha256:H(reportRaw),comparisonPacketSha256:packet.packetSha256,
-   funded,closed,approvals:s.approvals,decision:s.decision[0],committedStroops:committed,paidStroops:paidTotal,
+   funded,closed,approvals:s.approvals,...(plan.path?{rejections:s.rejections}:{}),
+   decision:s.decision[0],committedStroops:committed,paidStroops:paidTotal,
    refundToSponsorStroops:refund,remainingStroops:remaining,
    uncommittedSurplusStroops:t.uncommittedNativeSurplusStroops,
    recipients:q.rows.map(r=>({index:r.index,address:r.recipient,paidStroops:r.paidStroops,
@@ -86,31 +100,34 @@ function observe(plan,artifactRaw,history){
 }
 function next(plan,proof,summary,legacyBoundary=false){
  const n=proof?.count??0;
- if(n===7)return {status:'CLOSED_IN_FILES',step:null};
+ if(n===plan.stages.length)return {status:'CLOSED_IN_FILES',step:null};
  const s=plan.stages[n];
  let status=n===0?'PLAN_ONLY':'CHECK_CURRENT_STATE';
  // A later state can still agree with the receipts after a deadline.
- // The route described by this planner needs BOTH approvals before that cutoff.
+ // A path that has not yet recorded both votes needs decision time as well.
  if(summary){
   const windows=closedLedgerWindows(summary.ledger,plan.decisionThrough,plan.claimThrough);
   // Legacy wording is used only to verify an exact older export, never to
   // generate or return a fresh action recommendation.
   const decisionEnded=legacyBoundary?summary.ledger>plan.decisionThrough:windows.decisionEnded;
   const claimEnded=legacyBoundary?summary.ledger>plan.claimThrough:windows.claimEnded;
-  if((n<5&&decisionEnded)||(n===5&&claimEnded))
+  const needsVote=plan.stages.slice(n).some(t=>t.method==='approve'||t.method==='reject');
+  if((needsVote&&decisionEnded)||(s.method!=='close'&&claimEnded))
    return {status:'WINDOW_ENDED_IN_FILES',step:null};
-  if(n===6)status=claimEnded?'RECHECK_UNCLAIMED_BALANCE':'CLAIM_WINDOW_IN_FILES';
+  if(s.method==='close')status=claimEnded?'RECHECK_UNCLAIMED_BALANCE':'CLAIM_WINDOW_IN_FILES';
  }
  return {status,step:{ordinal:s.ordinal,stage:s.stage,method:s.method,role:s.role,index:s.index,
   feePayer:s.feePayer,destination:n===1?summary.round:s.destination,
-  amountStroops:s.amountStroops,asset:s.asset,allowed:s.allowed,conditionalRefund:n===6,
-  transferSource:n===1?s.actor:n===2||n===5||n===6?summary.round:null}};
+  amountStroops:s.amountStroops,asset:s.asset,allowed:s.allowed,conditionalRefund:s.method==='close'&&s.amountStroops!=='0',
+  transferSource:n===1?s.actor:s.destination?summary.round:null}};
 }
 function reviewProgress(inputs,history=null){
  const plan=reviewPlan(inputs);
  const {proof,summary}=history===null?{proof:null,summary:null}:observe(plan,inputs.artifactRaw,history);
  const count=proof?.count??0;
- const body={schema:'roundclose/organizer-round-progress/v1',scope:'Reproduction from selected files only. Source signatures cover transaction bodies. Supplied ledger results and observations do not verify inclusion, current eligibility or account access.',
+ const body={schema:plan.path?'roundclose/organizer-round-progress/v2':'roundclose/organizer-round-progress/v1',
+  ...(plan.path?{path:plan.path}:{}),
+  scope:'Reproduction from selected files only. Source signatures cover transaction bodies. Supplied ledger results and observations do not verify inclusion, current eligibility or account access.',
   network:plan.network,reviewSha256:plan.reviewSha256,policyDigest:plan.policyDigest,
   manifestRawSha256:plan.manifestRawSha256,artifactRawSha256:plan.artifactRawSha256,claimModes:plan.claimModes,
   round:summary?.round??null,receiptCount:count,receiptStages:proof?.stages??[],
@@ -123,6 +140,7 @@ function verifyProgress(raw,inputs,history=null){
  need(typeof raw==='string'&&Buffer.byteLength(raw,'utf8')<=65536,'EXPORT_SIZE','Choose the complete progress file.');
  const v=reviewProgress(inputs,history);
  if(raw!==pretty(v.progress)){
+  need(!v.plan.path,'EXPORT_MISMATCH','This export cannot be reproduced from the selected inputs.');
   // Accept only the exact canonical legacy v1 export rederived from these
   // same independently selected inputs. Always return corrected guidance.
   const {progressSha256,...body}=v.progress;

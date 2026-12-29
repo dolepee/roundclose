@@ -27,6 +27,8 @@ function createStatements(){
  }
  function receipts(s){
   if(!s.completed||s.proof?.count!==s.completed)throw Error('RECEIPTS');
+  if(s.plan.path)return JSON.stringify({schema:'roundclose/recorded-receipt-files/v2',network:'Stellar Testnet',
+   round:s.round,path:s.plan.path,claimModes:s.plan.claimModes,rawReceipts:s.rawReceipts});
   return JSON.stringify({schema:'roundclose/recorded-receipt-files/v1',network:'Stellar Testnet',
    round:s.round,rawReceipts:s.rawReceipts});
  }

@@ -4,6 +4,7 @@
 const {createHash}=require('node:crypto');
 const {reviewProgress}=require('./organizer-round-progress.cjs');
 const {format,receiptUrl}=require('./product-evidence.cjs');
+const {branches}=require('./organizer-policy-artifact.cjs');
 const digest=s=>createHash('sha256').update(s).digest('base64');
 const ledger=n=>n.toLocaleString('en-US');
 const time=t=>{guard(new Date(t).toISOString()===t);return t.slice(0,10)+' · '+t.slice(11,19)+' UTC'};
@@ -78,14 +79,21 @@ footer{margin-top:20px;border-top:1px solid #cccebf;font-size:.92rem;color:#4359
 @media print{body{font-size:10pt;background:white}main{width:100%;padding:0}dl{background:none;border:1px solid;padding:10px}dt,dd{color:inherit}dd{font-size:13pt}#finder,article a,noscript{display:none}article.matched{background:none;outline:none}article,.address{padding:8px 0}h2,h3{break-after:avoid}code{font-size:9pt}h1{font-size:19pt}h2{font-size:13pt}}`;
 function render({plan:p,progress:g}){
  const q=g.observation,v=g.receiptStages,n=g.receiptCount;
- guard(q&&n===v.length&&n>0&&n<=7&&q.round===g.round&&mask.test(q.round)&&Number.isSafeInteger(q.ledger)&&q.closed===(n===7)&&
+ const length=p.stages.length;
+ guard(q&&n===v.length&&n>0&&n<=length&&q.round===g.round&&mask.test(q.round)&&Number.isSafeInteger(q.ledger)&&q.closed===(n===length)&&
     g.network==='Stellar Testnet'&&g.offlineOnly&&g.liveStateVerified===false&&g.maySend===false&&
     pin.test(g.progressSha256)&&mask.test(g.round));
  guard(BigInt(q.committedStroops)===BigInt(q.paidStroops)+BigInt(q.refundToSponsorStroops)+BigInt(q.remainingStroops));
  const roles=[p.policy.sponsor,...p.policy.reviewers,...p.policy.recipients];
  const names=['Sponsor','Reviewer A','Reviewer B','Reviewer C','Recipient 1','Recipient 2','Recipient 3'];
  const who=a=>{const i=roles.indexOf(a);guard(i>=0);return names[i]+' · '+a.slice(-4)};
- const action=['Round created','Pool funded','Clear award','First approval','Second approval','Held award','Unclaimed balance returned'];
+ const action=p.path?p.stages.map(s=>{
+  if(s.method==='claim_base')return 'Clear award for recipient '+(s.index+1);
+  if(s.method==='claim_tranche')return 'Rejection bonus for recipient '+(s.index+1);
+  if(s.method==='reject')return s.index===0?'First rejection':'Second rejection';
+  if(s.method==='close')return s.amountStroops==='0'?'Closed with no transfer':'Unclaimed bonus returned';
+  return s.method==='deploy'?'Round created':'Pool funded';
+ }):['Round created','Pool funded','Clear award','First approval','Second approval','Held award','Unclaimed balance returned'];
  const fees=new Map(),seen=new Set();
  const html=v.map((s,i)=>{
   guard(new Date(s.closedAtUtc).toISOString()===s.closedAtUtc&&i===s.ordinal&&!seen.has(s.txHash)&&s.ledger<=q.ledger&&p.stages[i].feePayer===s.source);
@@ -93,9 +101,13 @@ function render({plan:p,progress:g}){
   let impact;
   if(i===0)impact='The contract was created. No pool transfer.';
   if(i===1)impact=money(s.amountStroops)+' from the sponsor to this contract.';
-  if(i===2||i===5)impact=money(s.amountStroops)+' from the pool to '+who(s.destination)+'.';
-  if(i===3||i===4)impact=who(s.source)+' voted to approve. No transfer.';
-  if(i===6)impact=money(s.amountStroops)+' back to '+who(s.destination)+'. Recipient 3 received zero.';
+  if(s.method==='claim_base'||s.method==='claim_tranche')impact=money(s.amountStroops)+' from the pool to '+who(s.destination)+'.';
+  if(s.method==='approve'||s.method==='reject')impact=who(s.source)+' voted to '+s.method+'. No transfer.';
+  if(s.method==='close'){
+   if(s.amountStroops==='0')impact='All eligible amounts had been claimed. No transfer.';
+   else impact=money(s.amountStroops)+' back to '+who(s.destination)+'. '+
+    (p.path?'The first recipient’s unclaimed bonus returned to the sponsor.':'Recipient 3 received zero.');
+  }
   guard(impact);
   return '<article id="step-'+(i+1)+'" tabindex="-1"><h3>'+(i+1)+'. '+action[i]+'</h3>'+
    '<p class="impact">'+impact+'</p><time datetime="'+s.closedAtUtc+'">Ledger '+ledger(s.ledger)+' · '+time(s.closedAtUtc)+'</time>'+
@@ -105,17 +117,24 @@ function render({plan:p,progress:g}){
  guard(String([...fees.values()].reduce((t,x)=>t+x,0n))===g.reportedFeesStroops);
  const metric=(k,v)=>'<div><dt>'+k+'</dt><dd>'+format(v)+'</dd></div>';
  const summary=metric('Funded',q.committedStroops)+metric('Paid out',q.paidStroops)+metric('To sponsor',q.refundToSponsorStroops)+metric('Remaining',q.remainingStroops);
+ const rejected=q.decision==='Rejected';
+ const allocations=rejected?branches(p.policy).rows:null;
  const rows=q.recipients.map((r,i)=>{
-  guard(r.index===i&&r.address===p.policy.recipients[i]&&BigInt(r.paidStroops)+BigInt(r.refundAttributionStroops)+BigInt(r.remainingStroops)===(q.funded?BigInt(p.policy.baseline[i]):0n));
+  const entitlement=rejected?allocations[i].rejection:p.policy.baseline[i];
+  guard(r.index===i&&r.address===p.policy.recipients[i]&&BigInt(r.paidStroops)+BigInt(r.refundAttributionStroops)+BigInt(r.remainingStroops)===(q.funded?BigInt(entitlement):0n));
+  const allocation=rejected?(i===1?'<p>The held award was rejected. It was split between the two clear awards.</p>':
+   '<p>Clear amount '+money(p.policy.baseline[i])+' · allocated bonus '+money(allocations[i].rejectionBonus)+'</p>'):'';
   const status=r.refundAttributionStroops!=='0'?' · '+money(r.refundAttributionStroops)+' returned to the sponsor':
     r.remainingStroops!=='0'?' · '+money(r.remainingStroops)+' still in the pool':'';
-  return '<div class="address"><strong>'+who(r.address)+(i===1?' · Held award':' · Clear award')+'</strong><p>'+money(r.paidStroops)+' paid to this recipient'+status+'</p>'+id(r.address)+'</div>';
+  return '<div class="address"><strong>'+who(r.address)+(i===1?' · Held award':' · Clear award')+'</strong>'+allocation+'<p>'+money(r.paidStroops)+' paid to this recipient'+status+'</p>'+id(r.address)+'</div>';
  }).join('');
  const accounts=[...fees.entries()].map(([a,sum])=>'<div class="address"><div class="pair"><strong>'+who(a)+'</strong><span>'+money(String(sum))+'</span></div>'+id(a)+'</div>').join('');
  const later=n>2?'<p>Fees after funding · '+money(String(v.slice(2).reduce((sum,row)=>sum+BigInt(row.feeChargedStroops),0n)))+' across '+(n-2)+(n===3?' action.':' actions.')+'</p>':'';
- const headline=n===7?'Closed in these records':n===6?'Two awards paid':n>1?'Pool funded':'Round created';
- const note=n===7?'The closing receipt and saved state agree on the sponsor refund.':
-  n===6?'No closing receipt is included. After ledger '+ledger(p.claimThrough)+', the sponsor can receive the remaining amount only if it is still unclaimed.':
+ const headline=q.closed?'Closed in these records':rejected?'Held award rejected':n===6?'Two awards paid':n>1?'Pool funded':'Round created';
+ const note=q.closed?(q.refundToSponsorStroops==='0'?'The closing receipt and saved state show no refund. All eligible awards were paid.':
+  'The closing receipt and saved state agree on the sponsor refund.'):
+  n===length-1?(q.remainingStroops==='0'?'All eligible amounts were paid. The close has not been recorded.':
+   'No closing receipt is included. After ledger '+ledger(p.claimThrough)+', the sponsor can receive the remaining amount only if it is still unclaimed.'):
   n===1?'No funding receipt is included.':'The statement covers the recorded actions below. Later activity may exist.';
  const csp="default-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; script-src 'sha256-"+digest(client)+"'; style-src 'sha256-"+digest(css)+"'";
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">'+
@@ -129,7 +148,7 @@ function render({plan:p,progress:g}){
   '<div class="controls"><input id="hash" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="hint" placeholder="64-character hash" maxlength="130"><button id="lookup" type="button">Check hash</button><button id="clear" type="button">Clear</button></div>'+
   '<div id="result" role="status" aria-live="polite" aria-atomic="true"></div></section><noscript><p>Use your browser’s Find command with a full transaction hash. A missing hash leaves the outcome unknown. Do not resend.</p></noscript>'+
   '<h2>Awards by recipient</h2>'+rows+'<h2>Fees by account</h2><p>'+money(g.reportedFeesStroops)+' in reported network fees. A fee payer can release an award to a different account.</p>'+later+accounts+
-  '<h2>Recorded actions · '+n+' of 7</h2><p class="aside">Receipt links open Horizon in a new tab and need an internet connection. Testnet records may expire.</p>'+html+
+  '<h2>Recorded actions · '+n+' of '+length+'</h2><p class="aside">Receipt links open Horizon in a new tab and need an internet connection. Testnet records may expire.</p>'+html+
   '<footer><p>This statement summarizes the supplied receipts and state report. It cannot verify ledger inclusion, current eligibility or control of any account. Check the original hash and current contract state independently before acting.</p>'+
   '<p>Progress record digest (SHA-256)</p>'+id(g.progressSha256)+'<p>State report digest (SHA-256)</p>'+id(q.stateReportSha256)+'</footer></main><script>'+client+'<'+ '/script></body></html>\n';
 }

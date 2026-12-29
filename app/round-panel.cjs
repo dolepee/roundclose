@@ -9,6 +9,8 @@ const hints=Object.freeze({
  CONFIRM:'Check the terms above and tick the confirmation before continuing.',
  ROUND:'Confirm the full matching contract address from a separate record.',
  POLICY:'Confirm the full policy digest from your independently reviewed plan. A planned address cannot establish these terms.',
+ ROUTE:'Check the sequence code with your teammate. The same policy can support different votes, claim orders and fee payers.',
+ BONUSES:'This rejection sequence requires a positive bonus for each clear recipient. Check the cap and allocations in Workspace.',
  EMPTY:'No matching saved round was found. Open your latest round file instead.',
  WALLET_CANCELLED:'The wallet did not complete the request. No new request will open automatically.',
  WALLET_ACCOUNT:'Select the exact fee payer in Varial. Check the full public address.',
@@ -123,9 +125,20 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    }
   },1000);
  }
+ function updatePath(){
+  const path=$('path').value,reject=path!=='approve';
+  $('first').value='';$('held').value='';
+  $('payer-label').textContent=reject?'Third award · clear':'Second award · held';
+  $('held').querySelector('option[value="recipient"]').textContent=reject?'Third recipient':'Second recipient';
+  $('path-note').textContent=!reject?'The first award is claimed before review. Two approvals unlock the second. The third recipient can still claim through the cutoff. Only an unclaimed award returns to the sponsor.':
+   'Both clear awards are claimed before review. Two rejections split the held award into bonuses. '+
+   (path==='reject-all'?'Each recipient claims their bonus separately. Closing then transfers nothing.':
+    'Only the third recipient claims a bonus in this sequence. The first bonus returns to the sponsor only if it remains unclaimed at close.');
+ }
  function reset(){
   cycle++;flow.forget();draft=null;proposal=null;received=false;
   for(const x of ['plan','first','held','file','local-id'])$(x).value='';
+  $('path').value='approve';updatePath();
   show();$('plan').focus();
  }
  function clearTransient(message){
@@ -155,7 +168,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   return true;
  }
  function selectable(id){
-  if(id==='review')return [$('plan').files[0],$('first').value,$('held').value];
+  if(id==='review')return [$('plan').files[0],$('first').value,$('held').value,$('path').value];
   return [$('file').files[0]];
  }
  async function act(id,e){
@@ -179,6 +192,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    if(id==='persist'){
     if(received)checkField('expected',$('expected').value.trim()===s.round,'ROUND');
     if(received&&s.completed===0)checkField('digest',$('digest').value.trim()===s.plan.policyDigest,'POLICY');
+    if(received&&s.plan.path)checkField('route',$('route').value.trim()===s.routeSha256,'ROUTE');
     confirm('agree-local');
    }
    if(id==='quote')confirm('approve-estimate');
@@ -195,12 +209,13 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    notify(progress[id]||'Checking the selected files…');
    if(id==='review'||id==='open'){
     const selection=selectable(id);
-    const [file,a,b]=selection;
+    const [file,a,b,path]=selection;
     const raw=await readFile(file,id==='review'?32768:limit);
     fresh();must(selectable(id).every((f,i)=>f===selection[i]),'CHANGED');
     if(id==='review'){
      must(a&&b,'CLAIM_MODES');
-     try{draft=review(raw,[a,b]);}catch{throw Error('BAD_PLAN')}
+     try{draft=review(raw,[a,b],path==='approve'?undefined:path);}
+     catch(error){throw Error(error.code==='BONUSES'?'BONUSES':'BAD_PLAN')}
     }else{
      flow.select(records.reopen(raw));received=true;
     }
@@ -288,6 +303,8 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   $('handoff-title').focus({preventScroll:true});$('handoff-title').scrollIntoView({block:'start'});
  });
  for(const k of ['review','open','last','load'])$(k).addEventListener('click',e=>void act(k,e));
+ $('path').addEventListener('change',updatePath);
+ if($('path').value!=='approve')updatePath();
  entry.addEventListener('change',()=>{if(busy)cycle++;else notify()});
  const offlineMessage=$('mode').textContent;
  function refreshMode(){

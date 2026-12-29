@@ -8,23 +8,24 @@ const {randomBytes}=require('node:crypto');
 const F=Object.freeze;
 const requireThat=(ok,code)=>{if(!ok)throw Error(code)};
 const pretty=v=>JSON.stringify(v,null,2)+'\n';
-function review(manifestRaw,claimModes){
+function review(manifestRaw,claimModes,path){
  requireThat(typeof manifestRaw==='string'&&Buffer.byteLength(manifestRaw,'utf8')<=32768&&
   Array.isArray(claimModes)&&claimModes.length===2,'PLAN_FILE');
- const inputs=F({manifestRaw,artifactRaw:pretty(fromManifest(manifestRaw)),claimModes:F([...claimModes])});
+ const inputs=F({manifestRaw,artifactRaw:pretty(fromManifest(manifestRaw)),claimModes:F([...claimModes]),
+  ...(path===undefined?{}:{path})});
  return F({inputs,plan:reviewPlan(inputs)});
 }
 // Offer a new pair of files. A date change is a different policy, even when
 // the roster, order and payments are identical. A saved round is never rebased.
 function proposeDates(draft,anchor){
- const base=review(draft.inputs.manifestRaw,draft.inputs.claimModes);
+ const base=review(draft.inputs.manifestRaw,draft.inputs.claimModes,draft.inputs.path);
  requireThat(base.plan.reviewSha256===draft.plan.reviewSha256&&base.plan.policyDigest===draft.plan.policyDigest,'PLAN_CHANGED');
  const l=anchor.ledger;
  requireThat(Number.isSafeInteger(l)&&l>0&&l<=0xffffffff-3600-120960&&
   /^[a-f0-9]{64}$/.test(anchor.hash)&&Number.isSafeInteger(anchor.closedAtMs)&&anchor.closedAtMs>0,'CLOCK');
  const old=model.importPracticeManifest(base.inputs.manifestRaw);
  const entered=model.buildCustomDraft({...old.fields,now:String(l),decision:String(l+2400),claim:String(l+3600)});
- const updated=review(pretty(model.exportPracticeManifest(entered)),base.inputs.claimModes);
+ const updated=review(pretty(model.exportPracticeManifest(entered)),base.inputs.claimModes,base.inputs.path);
  const p=updated.plan.policy,was=base.plan.policy;
  requireThat(updated.plan.planningLedger===l&&p.decision_end===l+2400&&p.claim_end===l+3600&&
   JSON.stringify({...p,decision_end:was.decision_end,claim_end:was.claim_end})===JSON.stringify(was),'PLAN_CHANGED');
@@ -38,7 +39,7 @@ function expectedRole(session){
  const r=checkRole(raw,s.actor);
  const actor=scope(raw,{address:s.actor,role:r.role,index:r.index,artifactSha256:r.artifactSha256});
  const expected=s.ordinal<=1?['sponsor',null]:s.role==='recipient'?['recipient',s.index]:
-  ['reviewer',s.ordinal===4?1:0];
+  ['reviewer',s.role==='reviewer'?s.index:0];
  requireThat(actor.policy===session.plan.artifactBodySha256&&actor.account===s.actor&&
   actor.role===expected[0]&&Object.is(actor.index,expected[1]),'ACTOR_ROLE');
  return actor;

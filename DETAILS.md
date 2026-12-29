@@ -81,11 +81,11 @@ For new participants, follow [Stellar's official Varial Testnet setup guide](htt
 
 The sponsor enters three distinct reviewers and three recipients in [Workspace](https://roundclose.dolepee.com/workspace/). Expand **Role addresses, asset and ledger cutoffs**, select **Use native test XLM** and hold the second award. Use a different existing Testnet account for each of the seven roles. Select **Validate and update draft**, then expand **Save or reopen a practice plan** and choose **Download plan JSON**. Keep it private if it includes personal names.
 
-On the round page, open the validated plan. Choose who pays the first and second claim fees and select **Review plan**. The recipient can submit their own claim, or reviewer A can relay it. The destination and amount stay fixed. Use **Check Testnet deadlines** before creating a contract. Review **Apply new dates** only if the proposed deadlines suit your plan. The offered decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
+On the round page, open the validated plan. Select the planned sequence and the two fee payers, then choose **Review plan**. The recipient can submit their own claim, or reviewer A can relay it. The destination and amount stay fixed. Use **Check Testnet deadlines** before creating a contract. Review **Apply new dates** only if the proposed deadlines suit your plan. The offered decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
 
 Applying new dates changes the policy digest. Share the revised policy for review. Select **Make a round file** once, **Save in this browser**, and **Download round file** before taking a wallet action. A planned contract address proves neither deployment nor the terms. Compare the full address separately and, before creation, the reviewed policy digest as well.
 
-### Take one action
+### Approval sequence
 
 | Step | Who submits | Result to check |
 |---|---|---|
@@ -98,6 +98,21 @@ Applying new dates changes the policy digest. Share the revised policy for revie
 | Close | Reviewer A | After the cutoff, the remaining committed balance goes to the original sponsor. |
 
 The contract lets other eligible callers relay fixed payments. This guided path covers the listed sequence. The third clear award remains claimable through the claim cutoff. If it is paid, if reviewers disagree, or if another action changes the state, stop and use [Inspect](https://roundclose.dolepee.com/inspect/). A refund requires an external caller and only returns the unclaimed balance.
+
+### Rejection sequences
+
+Both sequences use the same contract as approval. The planned order coordinates teammates. It cannot require a rejection, prevent a claim or change a beneficiary. Reviewers who disagree should stop. If a valid action outside the planned order occurs, use [Inspect](https://roundclose.dolepee.com/inspect/) to check the current state.
+
+**Worked example with offline coverage.** A sponsor funds 0.9 test XLM. The awards are 0.4, 0.3 held and 0.2. The per-recipient cap is 0.5. Recipients 1 and 3 collect their clear amounts, in that order. Reviewer A and then B reject the hold. Neither vote moves funds. Recipient 2 receives zero. Recipient 1 has only 0.1 of cap room, so 0.2 of the held amount goes to recipient 3 as a bonus. The guide requires two positive bonuses. The recipient or reviewer A can pay each claim fee. Each recipient’s chosen fee payer also handles that recipient’s bonus.
+
+| Planned sequence | After vote B | Paid to recipients 1 / 2 / 3 | Sponsor at close | Pool after close |
+|---|---|---|---|---|
+| Both bonuses claimed · 9 actions | Claim 1’s bonus, then 3’s | 0.5 / 0 / 0.4 | No transfer | 0 |
+| First bonus unclaimed · 8 actions | Claim 3’s bonus only | 0.4 / 0 / 0.4 | 0.1 if still unclaimed | 0 |
+
+Recipient 1 can claim through the cutoff. Only a later close can return the unclaimed bonus. Even an empty pool needs a caller to close. The on-chain policy digest is identical across sequences with the same terms. On a rejection handoff, confirm the **sequence code** separately with your teammate. It covers the round, claim order, planned votes and fee payers. A matching code alone cannot identify the sender or establish agreement. Keep the original round file if anything differs.
+
+### Take one action
 
 1. Open the latest round file and check the addresses and policy independently. Save it locally. Use the named fee payer in Varial on Testnet. **Check Varial access** reads the selected public address. Connect only if you agree to share that address. Sharing an address does not prove ownership.
 2. Request an unsigned estimate for one step. The default limit is 0.1 test XLM. For creation only, the user can explicitly review a fee up to 1.5 test XLM. Creation may cost more than the pool and cannot guarantee subsequent funding. Never reuse a past fee approval.
@@ -137,7 +152,7 @@ The browser checks the state again before signing and sending. It may wait up to
 
 On the static site, use [Workspace](https://roundclose.dolepee.com/workspace/) to enter a native test XLM plan. Give the sponsor, three reviewers and three recipients distinct public accounts. Hold recipient 2. Validate the changes and choose **Review this plan** under **Save or reopen a practice plan**. Or [open a saved plan](https://roundclose.dolepee.com/workspace/#round-review). Use a separately saved intended policy to compare terms if you have one.
 
-Choose the fee payer for each of the two planned award transfers. Either the recipient or reviewer A may cover the fee. The recipient address stays fixed. The seven-step review assumes two approvals and a third award still unpaid when the window ends. That recipient can claim through the cutoff. A different sequence or rejection remains valid on its own terms, outside this review. Use the full practice planner or inspect the real contract for other paths.
+Choose the same sequence and claim fee payers as the organizer. For approval, the review expects claims by recipients 1 and 2 or their relayer. For rejection, the review expects the first and third clear awards and the selected bonus claims. Any unused eligibility lasts through the cutoff. The plan does not change contract rights.
 
 For a round already underway, expand **Resume from receipts**. Enter the complete Testnet contract address from your records. Choose original successful Stellar RPC getTransaction JSON files in order from creation, or the corresponding receipt set, plus a separately exported state-only report at or after the last receipt. Each result must include the signed envelope, result and transaction metadata. A transaction list, notice or policy comparison cannot substitute for the original records.
 
@@ -359,7 +374,7 @@ Each round in this table includes seven transactions. The creation charge varied
 
 ## What is not claimed
 
-- **Live product boundary.** SBWD records 7 transactions in the three-recipient approval workflow. The 2–16-recipient practice planner, historical examples, role check and inspector cannot spend funds. Rejection, expiry and different claim orders are outside the public guided sequence.
+- **Live product boundary.** SBWD records 7 transactions in the three-recipient approval workflow. The 2–16-recipient practice planner, historical examples, role check and inspector cannot spend funds. The two guided rejection sequences have offline coverage. Split votes, expiry and other claim orders are outside the guide.
 - **State boundary:** the inspector reconciles Gateway-reported accounting and cross-checks a canonical Horizon/RPC header; it does not cryptographically prove ledger-entry inclusion. Uncommitted native surplus is displayed separately, never paid/refunded by the round; no rescue function exists. Provider outages or mismatches withhold the result.
 - **Production limits:** the preserved Soroban source emits no dedicated round events (native token transfer events remain available); its coarse Denied errors and constructor-only TTL extension need richer monitoring and lifetime maintenance for production. It is not a production audit or stablecoin/bridge product.
 - **People and market:** no reviewer-fairness result, real-world adoption or measured throughput/cost advantage is claimed. The native-XLM rejection path is verified in offline harness and practice, not in the completed SBR7Q chain run. The separate Dec18 issued-test RCUSD historical companion records rejection and capped redistribution, with explicitly scoped archive and supplemental receipt verification.

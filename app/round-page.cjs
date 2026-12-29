@@ -5,7 +5,7 @@ function page(shell){
    <p class="eyebrow">Stellar Testnet · Three recipients</p>
    <h1>Run a round</h1>
    <p>Create a grant pool or pick up the next step from a teammate. Review the fee payer, amount and destination before signing.</p>
-   <p class="rc-scope"><strong>Supported live workflow:</strong> three recipients, the second award held, two approvals, first and second awards claimed, and the third deliberately left unclaimed for the sponsor refund after cutoff. The third recipient still has the contract right to claim. A different outcome stops this guided sequence; use <a href="/inspect/">Inspect</a> for its state or <a href="/workspace/">Workspace</a> to practise other outcomes.</p>
+   <p class="rc-scope"><strong>Three recipients, one held award.</strong> The first and third recipients can claim after funding. Two matching votes decide what happens to the second award. SBWD records approval. The guided rejection sequences have been checked offline. <a href="/evidence/sbwd/">See the recorded approval</a> or <a href="/workspace/#policy-comparison">compare caps before funding</a>.</p>
   </div>
   <p id="rc-mode" class="rc-note">File review only. Wallet and Testnet actions are off here. Use the official RoundClose round page in a browser with JavaScript and user activation support.</p>
   <noscript><p class="rc-note">Enable JavaScript to open local files. You can still <a href="/evidence/sbwd/">follow SBWD on the public site</a> or <a href="/evidence/3gry/">read the earlier 3GRY settlement</a>.</p></noscript>
@@ -21,12 +21,19 @@ function page(shell){
      <input id="rc-plan" type="file" accept=".json,application/json" aria-describedby="rc-plan-help">
      <small id="rc-plan-help">Up to 32 KB. Use seven distinct Testnet accounts, including the sponsor. Each fee payer needs spendable test XLM.</small>
      <p class="rc-muted">All seven accounts must already exist. New to Testnet? Use <a href="https://developers.stellar.org/docs/build/guides/freighter/connect-testnet">Stellar’s official Varial and test XLM setup guide</a>. File review works without a wallet; signing needs a compatible browser.</p>
+     <label class="rc-field" for="rc-path">Planned sequence</label>
+     <select id="rc-path" aria-describedby="rc-path-note">
+      <option value="approve">Approval</option>
+      <option value="reject-all">Reject · both bonuses</option>
+      <option value="reject-residual">Reject · one unclaimed</option>
+     </select>
+     <p id="rc-path-note" class="rc-muted" role="status">The first award is claimed before review. Two approvals unlock the second. The third recipient can still claim through the cutoff. Only an unclaimed award returns to the sponsor.</p>
      <fieldset>
       <legend>Who will pay each claim fee?</legend>
-      <p>The recipient always receives the full award. Reviewer A can submit the claim and pay just the network fee.</p>
+      <p>Each claim pays the fixed recipient. Reviewer A can submit it and cover the network fee.</p>
       <label class="rc-field" for="rc-first">First award · clear</label>
       <select id="rc-first"><option value="">Choose a fee payer</option><option value="reviewer-a-relay">Reviewer A</option><option value="recipient">First recipient</option></select>
-      <label class="rc-field" for="rc-held">Second award · held</label>
+      <label class="rc-field" id="rc-payer-label" for="rc-held">Second award · held</label>
       <select id="rc-held"><option value="">Choose a fee payer</option><option value="reviewer-a-relay">Reviewer A</option><option value="recipient">Second recipient</option></select>
      </fieldset>
      <button id="rc-review" class="button primary" type="button">Review plan</button>
@@ -34,7 +41,7 @@ function page(shell){
     <section class="panel" aria-labelledby="rc-handoff-title">
      <p class="eyebrow">All roles</p>
      <h2 id="rc-handoff-title" tabindex="-1">Continue a round</h2>
-     <p>Open the latest round file from your teammate. Confirm the contract address separately. The file includes public terms, receipts and any unresolved transaction hash.</p>
+     <p>Open the latest round file from your teammate. Confirm the contract address separately. For rejection, ask separately for the sequence code too. The file includes public terms, receipts and any unresolved transaction hash.</p>
      <label class="rc-field" for="rc-file">Round file JSON</label>
      <input id="rc-file" type="file" accept=".json,application/json" aria-describedby="rc-file-help">
      <small id="rc-file-help">Up to 8 MB. Anyone can review the file without a wallet.</small>
@@ -53,7 +60,7 @@ function page(shell){
   </div>
   <footer class="rc-footer">
    <p><strong>What this path covers</strong></p>
-   <p>The contract permits the first and third claims immediately after funding. This guided path records the first claim, two approvals, the held claim and a sponsor refund if the third remains unclaimed. After the deadline, someone must call close; the contract does not wake itself.</p>
+   <p>Reviewers decide how to vote. Selecting a sequence does not lock their votes or prevent eligible claims. On rejection the clear recipients can claim separate bonuses under the original cap. After the claim deadline, someone must pay the fee to close. Any unclaimed amount returns to the original sponsor.</p>
    <p>A different vote, another claim or a changed balance stops this sequence. <a href="/inspect/">Inspect a contract</a> or <a href="/evidence/sbwd/">see the SBWD payments and receipts</a>.</p>
    <p>Use only public addresses. Never enter a recovery phrase or secret key. No real funds are involved.</p>
   </footer>`;
