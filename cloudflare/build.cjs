@@ -52,14 +52,26 @@ bundle+="function RC_REQUIRE(n){if(Object.hasOwn(cache,n))return cache[n].export
 write('roundclose-browser.js',bundle);write('LICENSES.txt',licenses+'\n');
 const e=readEvidence(),decorate=(html,script=false,inspect=false)=>view.inspectorNav(html,inspect,true).replace('Private preview','Public Testnet').replace('Local practice is not a transaction.','Practice is not a transaction.').replace('</body>',(script?'<noscript><p class="frame">Enable JavaScript for browser-local practice and the optional read-only inspector. Recorded evidence remains available without JavaScript.</p></noscript><script src="/stellar-sdk.min.js" defer></script><script src="/roundclose-browser.js" defer></script>':'')+'</body>');
 write('index.html',decorate(view.home(e,false,{staticPages:true})));
+const sbwd=require('../app/round-sbwd-build.cjs').assets();
+write('evidence/sbwd/index.html',decorate(sbwd.html));
+for(const [name,data] of sbwd.files)write('reports/sbwd/'+name,data);
+const entrySBWD='<a class="button primary" href="/evidence/sbwd/">SBWD · '+sbwd.doc.receiptCount+' receipts</a>';
 const additional=require('../app/round-3gry-build.cjs').assets();
-const original=view.proof(e,{staticPages:true}).replace('Three native-XLM rounds with exact receipt links, plus a separate historical issued-test RCUSD rejection and capped redistribution proof.', 'Open 3GRY for the second approval round. Below are three earlier native-XLM rounds and a separate RCUSD rejection and redistribution record.');
+const original=view.proof(e,{staticPages:true}).replace('Three native-XLM rounds with exact receipt links, plus a separate historical issued-test RCUSD rejection and capped redistribution proof.', 'Follow the public wallet run in SBWD or the earlier settlement in 3GRY. Below are three older native XLM rounds and a separate RCUSD redistribution.');
 const marker='See payments and award notices</a>';
 if(original.split(marker).length!==2)throw Error('EVIDENCE_NAV');
 const entry3gry='<a class="button secondary" href="/evidence/3gry/">3GRY · '+additional.doc.receiptCount+' receipts</a>';
-write('evidence/index.html',decorate(original.replace('<div class="head-actions">','<div class="actions">').replace(marker,marker+entry3gry)));
+const legacyLink='<a class="button primary" href="/award/#closed-recipients">'+marker;
+if (original.split(legacyLink).length!==2) throw Error('AWARD_PATH');
+const older='<a class="button secondary" href="/award/#closed-recipients">SBR7Q · Award notices</a>';
+write('evidence/index.html',decorate(original.replace('<div class="head-actions">','<div class="actions">')
+  .replace(legacyLink,entrySBWD+entry3gry+older)));
 write('evidence/3gry/index.html',decorate(additional.html));
 for(const [name,data]of additional.files)write('reports/3gry/'+name,data);
+// Publish the exact already-verified historical RCUSD projection as a separate download.
+const rcusdWitness=fs.readFileSync(path.join(root,'evidence/rcusd-dec18/horizon-effects-observation-20261228.json'));
+if(H(rcusdWitness)!=='90cf1fe8eebad1b736a2291e7c490dc215e1af5e4d97eb81a2947e1b47054636')throw Error('RCUSD_HORIZON_WITNESS_PIN');
+write('reports/rcusd-dec18/horizon-effects-observation-20261228.json',rcusdWitness);
 const packetModule=require('../app/sbr7q-packet.cjs'),packet=packetModule.buildPacket();write('reports/sbr7q-reconciliation.json',packetModule.J(packet));write('reports/sbr7q-reconciliation.csv',packetModule.csv(packet));
 write('guide/index.html',decorate(view.guide(false,true,true,true)));
 write('workspace/index.html',decorate(view.workspace(model.buildDraft(),'browser-local-no-token','Browser-local practice needs JavaScript. You can view recorded receipts and recipient notices without it.',false).replace(/<button\b(?![^>]*\bdisabled\b)/g,'<button disabled'),true));
@@ -85,9 +97,13 @@ const inventory=fs.readdirSync(out,{recursive:true,withFileTypes:true})
   .sort()
   .map(file=>H(fs.readFileSync(path.join(out,file)))+'  '+file+'\n').join('');
 fs.writeFileSync(path.join(__dirname,'STATIC-SHA256SUMS.txt'),inventory);
-const staticInputs=[...roundBuilder.inputs,'app/round-3gry-build.cjs','app/round-file-check.cjs','evidence/3gry/files.json',
+const staticInputs=[...roundBuilder.inputs,
+  'app/round-sbwd-build.cjs','evidence/sbwd/files.json',
+  ...Object.keys(require('../evidence/sbwd/files.json')).map(k=>'evidence/sbwd/'+k),
+  'app/round-3gry-build.cjs','app/round-file-check.cjs','evidence/3gry/files.json',
   ...Object.keys(require('../evidence/3gry/files.json')).map(k=>'evidence/3gry/'+k),
   'evidence/3gry/horizon-observation-20261228.json',
+  'evidence/3gry/verify-horizon-observations.cjs','evidence/rcusd-dec18/proof.json','evidence/rcusd-dec18/horizon-effects-observation-20261228.json',
   'app/product-evidence.cjs','app/inspection-page.cjs','cloudflare/browser-entry.js','cloudflare/build.cjs','app/product.css',
   'app/operator-state-change.cjs','app/operator-state-change-build.cjs',
   'app/operator-state-change-view.cjs','app/operator-state-change.css','app/recipient-award-build.cjs'];

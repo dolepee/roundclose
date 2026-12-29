@@ -4,9 +4,9 @@
 
 RoundClose is a Stellar settlement workspace for small grant committees and their recipients. An organizer commits the roster, award amounts, per-recipient cap, review quorum and refund rules before funding. Clear recipients can collect while the disputed award awaits review; the contract fixes exactly where the disputed portion can go.
 
-[Open RoundClose](https://roundclose.dolepee.com/) · [Run a Testnet round](https://roundclose.dolepee.com/round/) · [Practice a round](https://roundclose.dolepee.com/workspace/) · [Inspect an award](https://roundclose.dolepee.com/award/) · [Verify recorded receipts](https://roundclose.dolepee.com/evidence/3gry/)
+[Open RoundClose](https://roundclose.dolepee.com/) · [Run a Testnet round](https://roundclose.dolepee.com/round/) · [Practice a round](https://roundclose.dolepee.com/workspace/) · [Inspect an award](https://roundclose.dolepee.com/award/) · [Verify SBWD receipts](https://roundclose.dolepee.com/evidence/sbwd/)
 
-**Latest verified settlement (28 December, Stellar Testnet):** 0.9 XLM committed, 0.4 paid before any review vote, 0.3 paid after two matching approvals, 0.2 refunded to the original sponsor after the claim cutoff. Zero committed remainder. [Seven receipt references](evidence/3gry/receipt-index.json) · [Recorded final state](evidence/3gry/after-close.json) · [Dated independent Horizon readback](evidence/3gry/HORIZON-READBACK-20261228.md).
+**[SBWD on the public site](https://roundclose.dolepee.com/evidence/sbwd/)** · One sponsor locked 0.9 test XLM. The first recipient received 0.4 before either vote. The votes moved no funds. The second recipient received 0.3 in a separate claim. After the cutoff, the contract returned the unclaimed 0.2 to the sponsor. The pool ended at zero. [Transaction index](evidence/sbwd/receipt-index.json) · [Saved state](evidence/sbwd/after-close.json).
 
 **Real-world benchmark:** A 2025 Stellar-funded, 50,000 USDGLO matching round had a removed allocation and capped redistribution. Our archived, anonymized 1:1,000 RCUSD Testnet example matches all **16/16** positive published awards and **12/12** displayed redistribution credits, with four one-cent final-total differences. [Source-linked comparison and limitations](docs/giveth-settlement-benchmark.md). The benchmark does not establish involvement of the original Giveth recipients or funds.
 
@@ -20,17 +20,19 @@ Start with the user path you need. No account, faucet, credentials or money is n
 | Recipient | [Inspect round](https://roundclose.dolepee.com/inspect/): open a recorded example, see individual award accounting or enter a compatible public Testnet contract for a fresh read. |
 | Reviewer | [Check my role](https://roundclose.dolepee.com/policy/#open-plan): compare an intended policy with a separately obtained observation; in Practice, rehearse matching approval/rejection votes. |
 
-**60-second starting path:** Open Workspace, use the example roster, validate and simulate funding. Pay one clear award; see that the held award is still pending. Cast approvals from two different reviewer slots, then collect the held award. This is an illustrative browser-local simulation, not a transaction or a timed performance benchmark. See the actual completed [3GRY settlement](https://roundclose.dolepee.com/evidence/3gry/) separately.
+**60-second starting path:** Open Workspace, use the example roster, validate and simulate funding. Pay one clear award; see that the held award is still pending. Cast approvals from two different reviewer slots, then collect the held award. This is an illustrative browser-local simulation, not a transaction or a timed performance benchmark. Compare this with [SBWD on Testnet](https://roundclose.dolepee.com/evidence/sbwd/).
 
 ## Run a three-recipient Testnet round
 
-1. In **Workspace**, enter seven different Testnet accounts for the sponsor, three reviewers and three recipients. Use native test XLM and put the second award on hold. Validate the plan and download the JSON.
-2. Open [Run a Testnet round](https://roundclose.dolepee.com/round/), choose a fee payer for each claim, and check the deadlines against the Testnet clock. Agree on the updated policy before funding. Save the round file and keep the contract address separately.
-3. Each fee payer checks the address in Varial, requests one estimate, reviews the exact fee and signs. **Send once** is a separate decision. Check the receipt and balance, then share the updated round file with the next person. If a reply is missing, look up the original hash.
+**Before starting:** this is a separate, narrowly scoped live Testnet workflow, not the 2–16-recipient practice planner. Install the Varial browser extension using [Stellar's official Testnet wallet guide](https://developers.stellar.org/docs/build/guides/freighter/connect-testnet). Use seven distinct, existing Testnet accounts with sufficient test XLM for their assigned roles; the sponsor needs the pool plus fees. The official guide explains free Testnet funding through Friendbot. Use dedicated test accounts, not real funds or sample addresses. Never enter a secret key or recovery phrase in RoundClose.
+
+1. In **Workspace**, expand **Role addresses, asset and ledger cutoffs**. Enter the sponsor, three reviewers and three recipients; choose **Use native test XLM**, hold recipient 2, and **Validate and update draft**. Under **Save or reopen a practice plan**, select **Download plan JSON**.
+2. Open the [canonical round page](https://roundclose.dolepee.com/round/) directly in a visible top-level browser tab without added URL fragments or query parameters. Open the Workspace plan, choose the fee payers, and **Review plan**. Select **Check Testnet deadlines**; review and apply new dates only if appropriate. Agree on the resulting policy digest with the participants, then **Make a round file**. Save it in the browser and download a copy. A planned address does not mean a contract has been deployed.
+3. For each step, the named fee payer selects **Check Varial access** (connect only if they agree to share the public address), then **Get unsigned estimate**, reviews the exact fee and **Review and sign in Varial**. **Send once** is a separate decision. Check the original receipt and balance, then **Download round file** for the next person. If the reply is missing, recover the original saved round and look up its exact hash; do not send again.
 
 The browser workflow covers two approvals, the first and second awards and a conditional sponsor refund. A different vote, an extra claim or a state mismatch stops this sequence. The [organizer checklist](docs/organizer-readiness.md) and [wallet guide](DETAILS.md#three-recipient-wallet-workflow) explain the requirements. Only the canonical round page offers transaction actions. The public address check on the policy page is separate.
 
-The seven 3GRY transactions used a private local interface with user-confirmed Varial actions. Its receipts establish the Testnet settlement. End-to-end settlement through the new public page remains unverified.
+For SBWD, one operator controlled the sponsor and the two voting accounts. Reviewer A paid both claim fees. The recipients did not have to sign. The [earlier 3GRY settlement](https://roundclose.dolepee.com/evidence/3gry/) used a separate private interface. [SBWD](https://roundclose.dolepee.com/evidence/sbwd/) used the [published version of the page](https://github.com/dolepee/roundclose/tree/2d94e4cdc4216579b9d6f4c8f86b4589229a1105).
 
 ## Why use one pool?
 
@@ -49,16 +51,17 @@ What differentiates this from ordinary payment batches, claimable balances or mi
 
 | Exhibit | What the retained records support |
 |---|---|
-| **[3GRY, 28 Dec](https://roundclose.dolepee.com/evidence/3gry/)** | Seven actual receipts; 0.4 clear + 0.3 approved paid, 0.2 unclaimed refunded; final recorded ledger 6,490,884. [Index](evidence/3gry/receipt-index.json) and [policy](evidence/3gry/intended-policy.json). |
+| **[SBWD · Public browser](https://roundclose.dolepee.com/evidence/sbwd/)** | Seven transactions with Varial on 28–29 Dec. Recipients received 0.7. The [close at ledger 6,499,623](https://horizon-testnet.stellar.org/transactions/2c056da486a1a4ff74c50e96df276861caca1f7a939e755f4f64055287dec115) returned 0.2 to the sponsor. The [state at ledger 6,499,625](evidence/sbwd/after-close.json) shows zero remaining. [How to check](DETAILS.md#check-the-public-round). |
+| **[3GRY, 28 Dec](https://roundclose.dolepee.com/evidence/3gry/)** | Seven actual receipts; 0.4 clear + 0.3 approved paid, 0.2 unclaimed refunded; final recorded ledger 6,490,884. [Index](evidence/3gry/receipt-index.json), [policy](evidence/3gry/intended-policy.json) and [dated Horizon check](evidence/3gry/HORIZON-READBACK-20261228.md). |
 | [SBR7Q, 25–26 Dec](https://roundclose.dolepee.com/evidence/) | Seven actual receipts; 0.6 clear + 0.2 approved paid; 0.1 unclaimed refunded; zero remaining. See [receipt details](DETAILS.md#genuine-testnet-proof) and [index](evidence/sbr7q/index.json). |
 | [RCUSD, 18 Dec](evidence/rcusd-dec18/README.md) | 15 clear claims before rejection, 12 bonus payments, 50 self-issued test RCUSD exhausted. Original archive reported 38 successful receipts; supplemental check verified 28 of 32 targeted signed envelopes. Separate close proof and current state are not established. [Dated payment-effect readback](evidence/rcusd-dec18/HORIZON-READBACK-20261228.md). |
 | [Native XLM timeout, 22 Dec](HISTORY-IMPORT.md#historical-testnet-material) | Recorded clear payout of 0.6 and sponsor refund of 0.3; expired/closed state observed, no held payment. |
 
-The sponsor is the transaction signer on creation and funding in the two seven-receipt approval runs. The recorded post-funding reviewer fee payers signed the later transactions. Recipient wallet control and independent human reviewer participation were not demonstrated. This is not a claim of a signature-free system.
+In each approval record the sponsor signed creation and funding. Reviewer accounts signed the subsequent transactions. These records establish neither control of recipient wallets nor participation by independent human reviewers.
 
 In the **historical SBR7Q** round only, the clear 0.6 payment preceded the second review vote by 731 ledgers (3,655 seconds). This is an observed interval, not a demonstrated time saving against another process.
 
-**Observed fees across all seven transactions:** SBR7Q 0.0656879 test XLM; 3GRY 1.1819836 test XLM (0.0031934 post-funding in each). The larger later deployment fee exceeds the 0.9 test pool in that exhibit. [Full fee breakdown and caveats](DETAILS.md#recorded-network-fees).
+**Fees in test XLM** · SBWD used 0.2212156 across 7 transactions. The two earlier seven-transaction rounds used 0.0656879 (SBR7Q) and 1.1819836 (3GRY). Creation alone exceeded the test pool in 3GRY. [Fee breakdown and limits](DETAILS.md#recorded-network-fees).
 
 ## Reproduce without a wallet or funds
 
@@ -68,25 +71,17 @@ Node.js 24 recommended (minimum 22.12.0) and npm. From a fresh checkout:
 git clone https://github.com/dolepee/roundclose.git
 cd roundclose
 npm ci --ignore-scripts
+npm run verify:contract-source
 npm test
-npm start
-```
-
-Open the printed loopback URL for the local workspace. For the separate static website:
-
-```sh
+node --require ./qa/Loopback-Only.cjs --test qa/observation-cutoff-boundary.test.cjs
+node --require ./qa/Loopback-Only.cjs --test evidence/3gry/verify-horizon-observations.test.cjs qa/lane-c-practice-ux.test.cjs qa/cycle1-product-ux.test.cjs
 npm run build:pages
 npm run test:pages
 ```
 
-Check the contract inputs and the separate evidence, practice and ledger-boundary tests from the same source.
+Use a fresh checkout because the static build refuses to overwrite an existing output directory. These checks require the installed dependencies but do not need a wallet or fresh ledger access. The [28 December 21:06 UTC offline CI run](https://github.com/dolepee/roundclose/actions/runs/52385475601) passed all four test groups (212 application, 5 cutoff, 10 historical/practice, 40 Pages; 267 total) and the separate source-input check and fresh static build, on commit [`2d94e4c`](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). This is a dated result for that commit, not a count or guarantee for later source. [Check what the tests establish](DETAILS.md#test-coverage).
 
-```sh
-npm run verify:contract-source
-node --require ./qa/Loopback-Only.cjs --test qa/observation-cutoff-boundary.test.cjs qa/lane-c-practice-ux.test.cjs evidence/3gry/verify-horizon-observations.test.cjs
-```
-
-[Check what the tests establish](DETAILS.md#test-coverage). The static build requires a clean output directory. Local and preview origins allow file review and exercise the offline tests. They cannot use the Testnet wallet controls.
+To start the local workspace separately, run `npm start` and open the printed loopback URL; stop it with Ctrl+C when done. Local and preview origins allow file review and offline tests. They cannot use the live Testnet wallet controls.
 
 For the dated retained Horizon observations, run `node evidence/3gry/verify-horizon-observations.cjs`. This is an offline check of the selected historical public records, not a fresh provider read. See the [3GRY](evidence/3gry/HORIZON-READBACK-20261228.md) and [RCUSD](evidence/rcusd-dec18/HORIZON-READBACK-20261228.md) companions for scope and limitations.
 

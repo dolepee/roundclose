@@ -280,3 +280,81 @@ test('policy order, cap allocation, vote masks, fixed unclaimed row, balance and
   rejects(patchRow(inputs[7],k.balance,v=>v.contractData.key=contractKeys(fixture.round).balanceKey),
     'CONTRACT_DATA_ID');
 });
+
+// The server's head can move while the requested historical point and the
+// previously captured batch remain exact. These are ordinary offline fixtures,
+// never new ledger observations or authorizations. The simulated head does not
+// supply account entries, a replacement header or a new eligibility clock.
+function rollover(input, advance = 1) {
+  return {...change(input,'checkpointRaw',doc => {
+    doc.result.latestLedger = L + advance;
+    doc.result.latestLedgerCloseTime = closedAtMs / 1000 + 5 * advance;
+  }), nowMs:closedAtMs + Math.max(2000,5000 * advance)};
+}
+
+test('a normal point-read rollover retains the exact original header and batch ledger', () => {
+  const old = observe.inspectClock({...clock,nowMs:closedAtMs+10000});
+  for (const advance of [1,2]) {
+    const expectedClock = observe.inspectClock({ ...clock, nowMs:closedAtMs+5000*advance });
+    a.deepEqual(observe.inspectClock(rollover(clock,advance)),expectedClock);
+    a.equal(expectedClock.ledger,L);
+    for (const n of [0,6,7]) {
+      const captured = rollover(inputs[n],advance);
+      const original = observe.inspect({...inputs[n],nowMs:captured.nowMs});
+      const result = observe.inspect(captured);
+      a.deepEqual(result,original);
+      a.equal(result.ledger,L);
+      a.equal(result.checkpointLedger,L);
+      a.equal(result.hash,old.hash);
+      a.equal(result.paymentAuthority,false);
+      a.equal(result.maySign,false);
+      a.equal(result.maySend,false);
+    }
+  }
+});
+
+test('normal clock and state transport request one exact point across a head rollover', async () => {
+  const {createTransport} = require('../app/round-rpc.cjs');
+  const {createStatements} = require('../app/round-statement.cjs');
+  const latest = {jsonrpc:'2.0',id:2,result:{id:fixture.horizon.hash,sequence:L,
+    protocolVersion:30,closeTime:String(closedAtMs/1000),headerXdr:fixture.horizon.header_xdr,
+    metadataXdr:fixture.checkpoint.result.ledgers[0].metadataXdr}};
+  const exercise = async (clockOnly) => {
+    const input=rollover(inputs[6]), observer=observe, calls=[];
+    const fixtures=[input.networkRaw,clockOnly?J(latest):input.batchRaw,input.checkpointRaw,input.horizonRaw];
+    const transport=createTransport({observation:observer,now:()=>input.nowMs,monotonic:()=>0,
+      statements:createStatements(),request:async request=>{calls.push(request);return fixtures.shift();}});
+    const got=clockOnly?await transport.clock(()=>{}):
+      await transport.read({round:input.round,plan:input.plan,completed:input.completed},()=>{});
+    a.equal(fixtures.length,0);
+    a.equal(calls.length,4);
+    a.deepEqual(calls.map(r=>r.body&&JSON.parse(r.body).method),
+      ['getNetwork',clockOnly?'getLatestLedger':'getLedgerEntries','getLedgers',null]);
+    a.deepEqual(JSON.parse(calls[2].body).params,{startLedger:L,pagination:{limit:1}});
+    a.equal(calls[3].url,'https://horizon-testnet.stellar.org/ledgers/'+L);
+    a.equal(got.ledger,L);a.equal(got.hash,fixture.horizon.hash);
+    if(!clockOnly) {
+      a.equal(got.remainingStroops,'2000003');
+      a.equal(got.state.total_paid,'7000003');
+      a.equal(got.paymentAuthority,false);
+    }
+  };
+  await exercise(true);
+  await exercise(false);
+});
+
+test('a normal synchronization error does not substitute the newer head for the exact point', () => {
+  const good=rollover(inputs[6]);
+  const errors=[
+    doc=>doc.result.latestLedger=L-1,
+    doc=>doc.result.latestLedgerCloseTime=closedAtMs/1000,
+    doc=>doc.result.latestLedgerCloseTime=closedAtMs/1000-1,
+    doc=>doc.result.latestLedgerCloseTime=Math.floor(good.nowMs/1000)+3,
+    doc=>doc.result.oldestLedger=L+1,
+    doc=>doc.result.cursor=String(L+1),
+    doc=>doc.result.ledgers[0].sequence=L+1
+  ];
+  for (const edit of errors) rejects(change(good,'checkpointRaw',edit));
+  rejects(change(good,'batchRaw',doc=>doc.result.latestLedger=L+1),'DIFFERENT_LEDGERS');
+  rejects({...good,nowMs:closedAtMs+35001},'STALE_OBSERVATION');
+});

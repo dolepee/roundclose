@@ -137,7 +137,7 @@ function draw(doc,plan,latest,currentName){
    </section>
    <p>These ${rows.length} transactions cost ${money(doc.feeTotalStroops)} in fees, including ${money(rows[0].feeChargedStroops)} for creation. Creation alone cost more than the small example pool. This excludes earlier code upload and account setup.</p>
    <details class="practice-detail"><summary>How to interpret these records</summary>
-    <p>The operator used a private local RoundClose interface and confirmed actions in Varial on Testnet. The public workspace supports practice and read-only review. This run does not establish public transaction dispatch or ownership of the recipient accounts.</p>
+    <p>For this recorded 3GRY run, the operator used a private local RoundClose interface and confirmed actions in Varial on Testnet. This dated record proves neither browser self-service transaction dispatch nor ownership of the recipient accounts; evidence for any later public workflow is a separate record.</p>
     <p>The original saved RPC envelopes and results were checked against their policy and later state; that private review and the downloadable public Horizon witness have different scopes. The public witness supports receipt and effect verification. State reports alone cannot prove payment, current eligibility or inclusion in a ledger.</p>
     <p>These observations used Stellar Testnet RPC and a matching Horizon ledger header. Version 1 of the state report uses a fixed “Gateway” label. Header agreement does not establish independent providers. Public Testnet records can expire.</p>
    </details>

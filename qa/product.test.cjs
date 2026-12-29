@@ -64,7 +64,7 @@ test('product fixture routes, origin + per-session CSRF, replay and old routes r
  a.equal((await fetch(origin+'/evidence',{method:'POST'})).status,405);
  a.equal((await fetch(origin+'/private-cap66')).status,404);
  a.equal((await fetch(origin+'/organizer')).status,404);
- const evidence=await(await fetch(origin+'/evidence')).text();a.equal((evidence.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\//g)||[]).length,13);a.match(evidence,/No verified receipt in this exhibit yet/);
+ const evidence=await(await fetch(origin+'/evidence')).text();a.equal((evidence.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\/[a-f0-9]{64}"/g)||[]).length,13);a.deepEqual([...evidence.matchAll(/href="https:\/\/horizon-testnet.stellar.org\/transactions\/([a-f0-9]{64})\/effects"/g)].map(x=>x[1]).sort(),["4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22","bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa"]);a.match(evidence,/No verified receipt in this exhibit yet/);
  a.equal((await fetch(origin+'/participant/paired-testnet')).status,200);
  a.equal((await fetch(origin+'/participant/native-testnet')).status,200);
  }finally{await server.close();}

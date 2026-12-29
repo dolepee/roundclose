@@ -129,7 +129,9 @@ function createSettlementHandoff(recorded, storage = null, readReport = null) {
     requireTrue(J(packet.intent) === J(a),'INTENT_CHANGED');
     const chosen = pick(recorded,storage,input.observationKey,readReport);
     const verified = Policy.verifyComparison(packet,chosen.view,chosen.source);
-    const v = verified.observed;
+    // The v1 portable projection omits the v2 reader label. Keep using
+    // the independently selected view that verified the entire packet.
+    const v = chosen.view;
     const q = verifyReport(v.reconciliation,v);
     const c = verified.comparison;
     const linked = c.status === 'POLICY_MATCH_FUNDED_OBSERVED';

@@ -35,7 +35,7 @@ jobs:
       - name: End-of-ledger guidance regressions (loopback fixtures only)
         run: node --require ./qa/Loopback-Only.cjs --test qa/observation-cutoff-boundary.test.cjs
       - name: Dated historical evidence and practice regressions (loopback fixtures only)
-        run: node --require ./qa/Loopback-Only.cjs --test evidence/3gry/verify-horizon-observations.test.cjs qa/lane-c-practice-ux.test.cjs
+        run: node --require ./qa/Loopback-Only.cjs --test evidence/3gry/verify-horizon-observations.test.cjs qa/lane-c-practice-ux.test.cjs qa/cycle1-product-ux.test.cjs
       - name: Fresh static build
         run: npm run build:pages
       - name: Static Pages suite (loopback fixtures only)

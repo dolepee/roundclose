@@ -289,7 +289,7 @@ if(current==='/workspace'){
    a.download='roundclose-plan-'+plan.draftSha256.slice(0,10)+'.json';
    document.body.append(a);
    try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-   status.textContent='Download requested. Choose Check my role, then open the saved file.';
+   status.textContent='Download requested. Open Check my role to review any policy, or Run a round for the supported three-recipient native Testnet plan.';
   }catch{
    status.textContent='Download unavailable. Copy the validated plan JSON below instead.';
   }

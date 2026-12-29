@@ -23,7 +23,7 @@
     "preview:read-only-held": "node app/public-readonly-round-desk-HELD.cjs",
     "preview:read-only": "node app/product-readonly-release.cjs",
     "build:pages": "node cloudflare/build.cjs",
-    "test:pages": "node --require ./qa/Loopback-Only.cjs --test cloudflare/browser-runtime.test.cjs qa/branded-ux.test.cjs qa/round-workflow-pages.test.cjs qa/round-3gry.test.cjs cloudflare/role-address-bundle.test.cjs cloudflare/round-flow.test.cjs"
+    "test:pages": "node --require ./qa/Loopback-Only.cjs --test cloudflare/browser-runtime.test.cjs qa/branded-ux.test.cjs qa/round-workflow-pages.test.cjs qa/round-3gry.test.cjs qa/round-sbwd.test.cjs cloudflare/role-address-bundle.test.cjs cloudflare/round-flow.test.cjs"
   },
   "overrides": {
     "@stellar/stellar-sdk": {

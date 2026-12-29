@@ -32,7 +32,7 @@ const hints=Object.freeze({
  CLOCK_MISMATCH:'The Testnet clock records did not agree. No deadlines have changed.',
  LATEST_LEDGER:'The latest Testnet ledger could not be verified. Keep your existing plan.',
  LIFETIMES:'The code and instance must both remain available through the claim cutoff plus 120,960 ledgers. Stop before funding.',
- CHECKPOINT_LEDGER:'The header and ledger snapshot did not agree. No action was approved.',
+ CHECKPOINT_LEDGER:'The ledger snapshot and header could not be matched. The check stopped.',
  SEQUENCE_CHANGED:'The fee payer account changed after the review. Check the original transaction before continuing.',
  STATE_CHANGED:'The observed balance, sequence or terms changed. This review is closed.',
  PUBLIC_READ_UNAVAILABLE:'The Testnet response could not be confirmed. The app made no automatic retry.',
@@ -66,8 +66,8 @@ const hints=Object.freeze({
 const guards=new Set(['clock','access','connect','quote','sign','send','lookup','retire','check-state']);
 const progress={clock:'Checking the Testnet clock…',access:'Checking existing access in Varial…',
  connect:'Review the public address request in Varial.',quote:'Checking the round, fee payer and unsigned estimate…',
- sign:'Checking current terms. Review the exact transaction in Varial when it opens.',
- send:'Checking the original transaction before one send…',lookup:'Checking the original receipt and resulting state…',
+ sign:'Allow a few seconds for the ledger check. Review the exact transaction when Varial opens.',
+ send:'Allow a few seconds for the last ledger check before one send…',lookup:'Checking the original receipt and resulting state…',
  retire:'Checking expiry, the original fee payer sequence and the award…','check-state':'Checking Testnet state…'};
 const must=(x,k)=>{if(!x)throw Error(k)};
 async function readFile(file,limit){
@@ -78,16 +78,37 @@ async function readFile(file,limit){
 function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  const $=name=>doc.getElementById('rc-'+name);
  const entry=$('entry'),out=$('stage'),notice=$('message'),app=$('app');
- let draft=null,proposal=null,received=false,busy=false,cycle=0,screen=0,timer=null,shownOnline=false;
+ let draft=null,proposal=null,received=false,busy=false,cycle=0,screen=0,timer=null,shownOnline=false,marked=null;
  const notify=(text='',bad=false,focus=false)=>{
   notice.className=bad?'rc-error':'';
   notice.textContent=text;
   if(focus&&text)notice.focus();
  };
+ // A missing local confirmation is not a failed chain check. Keep that form
+ // intact, mark the exact control, and let a keyboard/screen-reader user fix it.
+ function clearMarked(){
+  if(!marked)return;
+  const {field,described,invalid}=marked;marked=null;
+  field.removeEventListener('input',clearMarked);
+  field.removeEventListener('change',clearMarked);
+  if(described===null)field.removeAttribute('aria-describedby');else field.setAttribute('aria-describedby',described);
+  if(invalid===null)field.removeAttribute('aria-invalid');else field.setAttribute('aria-invalid',invalid);
+ }
+ function markField(field){
+  clearMarked();
+  const described=field.getAttribute('aria-describedby'),invalid=field.getAttribute('aria-invalid');
+  marked={field,described,invalid};
+  field.setAttribute('aria-invalid','true');
+  const ids=(described||'').split(/\s+/).filter(Boolean);
+  field.setAttribute('aria-describedby',[...new Set([...ids,notice.id])].join(' '));
+  field.addEventListener('input',clearMarked);
+  field.addEventListener('change',clearMarked);
+  field.focus();
+ }
  const visible=()=>w.top===w&&doc.visibilityState==='visible';
  const clockStop=()=>{if(timer!==null){w.clearInterval(timer);timer=null}};
  function show(){
-  clockStop();const id=++screen,v=flow.snapshot();
+  clearMarked();clockStop();const id=++screen,v=flow.snapshot();
   const selected=!!(draft||v.session);
   entry.hidden=selected;$('jump').hidden=selected;out.hidden=!selected;
   out.replaceChildren();
@@ -133,13 +154,13 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   }else return false;
   return true;
  }
- const confirm=id=>must($(id)?.checked===true,id==='confirm-fee'?'CONFIRM_FEE':'CONFIRM');
  function selectable(id){
   if(id==='review')return [$('plan').files[0],$('first').value,$('held').value];
   return [$('file').files[0]];
  }
  async function act(id,e){
   if(!e.isTrusted||busy||!visible())return;
+  clearMarked();
   if(guards.has(id)&&(!enabled(id)||w.navigator.userActivation?.isActive!==true)){
    notify('This browser could not confirm your click in the active round tab. No request was started.',true,true);
    return;
@@ -149,18 +170,25 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   if(id==='back'){notify();reset();return}
   busy=true;
   const target=e.currentTarget;
-  let update=false,message='',bad=false;
+  let update=false,message='',bad=false,invalidField=null;
+  function checkField(name,ok,code){if(!ok){invalidField=$(name);throw Error(code)}}
+  const confirm=name=>checkField(name,$(name)?.checked===true,name==='confirm-fee'?'CONFIRM_FEE':'CONFIRM');
   try{
    if(offer(id,s,v))return;
    if(id==='choose')confirm('agree-plan');
    if(id==='persist'){
-    if(received)must($('expected').value.trim()===s.round,'ROUND');
-    if(received&&s.completed===0)must($('digest').value.trim()===s.plan.policyDigest,'POLICY');
+    if(received)checkField('expected',$('expected').value.trim()===s.round,'ROUND');
+    if(received&&s.completed===0)checkField('digest',$('digest').value.trim()===s.plan.policyDigest,'POLICY');
     confirm('agree-local');
    }
    if(id==='quote')confirm('approve-estimate');
    if(id==='sign')confirm('confirm-fee');
    if(id==='send')confirm('confirm-send');
+   if(id==='review'||id==='open'){
+    const [file,a,b]=selectable(id);
+    checkField(id==='review'?'plan':'file',file&&file.size>0&&file.size<=(id==='review'?32768:limit),'FILE');
+    if(id==='review'){checkField('first',!!a,'CLAIM_MODES');checkField('held',!!b,'CLAIM_MODES');}
+   }
    target.disabled=true;
    app.setAttribute('aria-busy','true');
    app.inert=true;
@@ -229,9 +257,15 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    const x=flow.snapshot(),key=error?.code||error?.message;
    bad=true;
    message=Object.hasOwn(hints,key)?hints[key]:'The selected terms or response could not be verified. Review the original files before continuing.';
-   if(x.session?.pending)message+=' Keep the original hash. Do not send again.';
+   if(x.session?.pending){
+    const localUnsent=x.session.locallyReserved===true&&x.session.pending.sent===false;
+    message+=localUnsent?' This browser recorded no send. Keep the original hash. Once both limits below have passed, check the original receipt. Do not send again.':
+     ' Keep the original hash. Check the original receipt. Do not send again.';
+   }else if(key==='CHECKPOINT_LEDGER'&&id==='sign'){
+    message+=' Varial was not asked to sign. Check wallet access and request a fresh estimate.';
+   }
    if(id==='lookup'&&x.outcome==='RECEIPT')message='The original receipt is saved. A separate state check is still needed.';
-   update=guards.has(id)||!!x.saved&&id==='persist';
+   update=!invalidField&&(guards.has(id)||!!x.saved&&id==='persist');
   }finally{
    busy=false;app.inert=false;app.removeAttribute('aria-busy');
    if(target.isConnected)target.disabled=false;
@@ -243,8 +277,9 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
       ['persist','access','connect'].includes(id)?'wallet-heading':
       ['send','retire'].includes(id)?'lookup':null;
      const focus=key&&!bad&&update?$(key):null;
-     notify(message,bad,!focus);
-     if(focus)focus.focus();
+     notify(message,bad,!focus&&!invalidField);
+     if(invalidField?.isConnected)markField(invalidField);
+     else if(focus)focus.focus();
     }else if(update){notify();$('phase')?.focus();}
    }
   }

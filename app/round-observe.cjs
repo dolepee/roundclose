@@ -116,12 +116,17 @@ function anchor(checkpointRaw, horizonRaw, nowMs) {
   const cp = rpc(checkpointRaw, 3), h = parse(horizonRaw, 100000);
   exact(cp, ['ledgers','latestLedger','latestLedgerCloseTime','oldestLedger','oldestLedgerCloseTime','cursor'],
     'CHECKPOINT_FIELDS');
-  const L = cp.latestLedger;
-  need(u32(L) && u32(cp.oldestLedger) && cp.oldestLedger <= L && cp.cursor === String(L) &&
-    Array.isArray(cp.ledgers) && cp.ledgers.length === 1 && cp.ledgers[0]?.sequence === L,
-    'CHECKPOINT_LEDGER');
+  // The requested point is the single selected ledger, not the RPC server's
+  // moving head. A close may occur between getLedgerEntries/getLatestLedger
+  // and getLedgers. Keep the exact point and cursor, then verify its header
+  // against Horizon; inspect() and transport.clock() independently bind L
+  // to the original batch or clock lookup. Never replace it with the new head.
+  need(Array.isArray(cp.ledgers) && cp.ledgers.length === 1, 'CHECKPOINT_LEDGER');
   const item = cp.ledgers[0];
   exact(item, ['hash','sequence','ledgerCloseTime','headerXdr','metadataXdr'], 'CHECKPOINT_ENTRY');
+  const L = item.sequence;
+  need(u32(L) && u32(cp.oldestLedger) && u32(cp.latestLedger) &&
+    cp.oldestLedger <= L && L <= cp.latestLedger && cp.cursor === String(L), 'CHECKPOINT_LEDGER');
   need(h && !own(h, '_embedded') && h.sequence === L && h.protocol_version === 30, 'HORIZON_POINT');
   const header = decode(xdr.LedgerHeader, h.header_xdr);
   const hash = H(header.toXDR()), seconds = Number(header.scpValue.closeTime), closedAtMs = seconds * 1000;
@@ -130,11 +135,13 @@ function anchor(checkpointRaw, horizonRaw, nowMs) {
     h.base_reserve_in_stroops === header.baseReserve && h.base_fee_in_stroops === header.baseFee &&
     h.max_tx_set_size === header.maxTxSetSize, 'HORIZON_HEADER');
   need(u32(seconds) && h.closed_at === new Date(closedAtMs).toISOString().replace('.000Z','Z') &&
-    item.ledgerCloseTime === String(seconds) && cp.latestLedgerCloseTime === seconds &&
+    item.ledgerCloseTime === String(seconds) &&
+    u32(cp.latestLedgerCloseTime) && (cp.latestLedger === L ? cp.latestLedgerCloseTime === seconds :
+      cp.latestLedgerCloseTime > seconds) &&
     u32(cp.oldestLedgerCloseTime) && (cp.oldestLedger === L ? cp.oldestLedgerCloseTime === seconds :
       cp.oldestLedgerCloseTime < seconds), 'CLOSE_TIME');
-  need(Number.isSafeInteger(nowMs) && nowMs - closedAtMs >= -2000 && nowMs - closedAtMs <= 35000,
-    'STALE_OBSERVATION');
+  need(Number.isSafeInteger(nowMs) && nowMs - closedAtMs >= -2000 && nowMs - closedAtMs <= 35000 &&
+    nowMs - cp.latestLedgerCloseTime * 1000 >= -2000, 'STALE_OBSERVATION');
   const history = decode(xdr.LedgerHeaderHistoryEntry, item.headerXdr);
   need(item.hash === hash && hex(history.hash) === hash && B(history.header) === h.header_xdr,
     'CHECKPOINT_HEADER');

@@ -85,7 +85,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     buttons(button('dates','Apply new dates',true),button('cancel-dates','Keep original dates')));
    lead.append(box);
   }
-  lead.append(roles(),para('The third award is a clear award. The sponsor only gets the unclaimed balance when someone closes the round after the deadline.'),
+  lead.append(roles(),para('The third award is a clear award that remains claimable through the cutoff. This guided sequence expects it to remain unclaimed, then returns it to the sponsor only when someone closes the round after the deadline.'),
    check('agree-plan','I checked the addresses, fee payers, amounts and deadlines.'),
    button('choose','Make a round file',true,!proposal&&canCreate),
    hint('This assigns a new contract address locally. It does not deploy or charge a fee. Keep using the same file to avoid creating a duplicate.'));
@@ -94,12 +94,18 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    data([['Policy digest',p.policyDigest,true],['Contract code hash',TESTED_WASM,true]])),links());
  }else{
   const stage=p.stages[n],pending=s.pending;
+  // A receipt may survive an unavailable subsequent state read. Present the
+  // missing reconciliation as the next task rather than a new wallet action.
+  const needsState=v.outcome==='RECEIPT'&&!pending&&!q;
   if(stage){
    const payer=expectedRole(s);
    const to=n===1?s.round:stage.destination;
    const rows=[['Fee payer · '+role(stage),payer.account,true]];
    if(to)rows.push([n===1?'Pool contract':n===6?'Refund to sponsor':'Recipient '+(stage.index+1),to,true]);
-   else if(n===3||n===4)rows.push(['Held for recipient 2',p.policy.recipients[1],true]);
+   else if(n===3||n===4){
+    rows.push(['Held for recipient 2',p.policy.recipients[1],true],['Held policy amount',xlm(p.policy.baseline[1])],
+     ['Decision through ledger · inclusive',label(p.decisionThrough)],['Claims through ledger · inclusive',label(p.claimThrough)]);
+   }
    rows.push([n===6?'If still unclaimed':'Amount',describe(stage)]);
    if(n!==1)rows.push([n===0?'Planned contract':'Contract',s.round,true]);
    lead.append(data(rows));
@@ -107,8 +113,8 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     'Creation charges a network fee. Funding is a separate decision after both storage lifetimes pass.',
     'The sponsor locks the full pool. Amounts, cap and deadlines stay fixed. This workflow supports two approval votes and the third award left unclaimed. Other contract outcomes need separate handling.',
     'A claim sends the award directly to the first recipient. No review vote is needed.',
-    'One approval leaves the second award on hold. No money moves. If you disagree, leave without signing.',
-    'A second approval lets someone claim the second award. The vote moves no funds. If you disagree, leave without signing.',
+    'One approval leaves the second award on hold. No money moves. If you disagree, leave without signing; this guided path does not submit a reject vote.',
+    'A second approval lets someone claim the second award separately at the fixed amount above. The vote moves no funds. If you disagree, leave without signing; this guided path does not submit a reject vote.',
     'The receipts record two approvals. This claim sends the held amount to the second recipient.',
     'Only after ledger '+label(p.claimThrough)+' can an external caller return the residual pool. The check stops if the third award has been claimed.'
    ];
@@ -140,6 +146,10 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     button('lookup','Check original receipt and balance',true,can('lookup')));
    if(v.canRetire)lead.append(hint('This browser recorded no dispatch. After both limits pass, verify the payer sequence and the round again.'),
     button('retire','Check and retire expired original',false,can('retire')));
+  }else if(v.saved&&needsState){
+   lead.append(create('h3','Receipt saved; state check needed'),
+    para('The original receipt is in your saved round. The separate balance and contract-state check is not yet reconciled. '+(stage?'Check Testnet state before starting another wallet action.':'Check Testnet state before sharing this as a reconciled close.')),
+    hint('You can still download the saved receipt and round file. Do not resend the original transaction.'));
   }else if(v.saved&&stage&&!q){
    const controls=create('h3','Use Varial on Testnet');
    controls.id='rc-wallet-heading';controls.tabIndex=-1;lead.append(controls);
@@ -169,7 +179,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    box.append(button('discard','Clear this review'));
    lead.append(box);
   }
-  if(!pending&&!q)lead.append(button('check-state','Check Testnet state',false,can('check-state')));
+  if(!pending&&!q)lead.append(button('check-state','Check Testnet state',needsState,can('check-state')));
   if(o){
    const lines=[['Ledger',label(o.ledger)],['Closed at',utc(o.closedAtMs)],['Ledger hash',o.hash,true],
     ['Code valid through',label(o.codeUntil)],['Instance valid through',o.instanceUntil?label(o.instanceUntil):'No instance observed']];
@@ -186,7 +196,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
     const link=create('a','Receipt at ledger '+label(r.ledger)+' ↗');link.href=receiptUrl(r.txHash);link.target='_blank';link.rel='noopener noreferrer';
     link.setAttribute('aria-label',names[i]+' receipt on Horizon at ledger '+label(r.ledger)+' (new tab)');
     row.append(create('br'),link,hint('Fee paid · '+xlm(r.feeChargedStroops)));
-   }else if(n===i)row.append(hint(pending?'Outcome pending':'Next planned action'));
+   }else if(n===i)row.append(hint(pending?'Outcome pending':needsState?'Awaiting state reconciliation':'Next planned action'));
    steps.append(row);
   }
   side.append(steps,detail('Addresses and fee payers',terms(),roles()),
@@ -194,7 +204,9 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
   if(n){
    const downloads=buttons(button('receipts','Download receipts'));
    if(o&&!pending&&!q)downloads.append(button('statement','Download statement'),button('state','Download state report'));
-   side.append(create('h3','Keep a record'),downloads,hint(o&&!pending&&!q?'The statement compares your receipts with the dated state check.':'A statement also needs a separate matching state check. Use Workspace to compare saved reports offline.'));
+   const compareLink=create('a','Compare saved reports');compareLink.href='/compare/';
+   const recordHint=hint(o&&!pending&&!q?'The statement compares your receipts with the dated state check.':'A statement also needs a separate matching state check.');
+   side.append(create('h3','Keep a record'),downloads,recordHint,compareLink);
   }
   side.append(hint('Only the public terms, transaction references and receipts travel in the round file. Share it with the next fee payer. Keep the original hash if a response is lost.'));
  }

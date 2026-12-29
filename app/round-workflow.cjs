@@ -6,6 +6,32 @@ const {compare,available,checkQuote,recheck}=require('./round-match.cjs');
 const {ceiling}=require('./round-start.cjs');
 const F=Object.freeze;
 const need=(x,k)=>{if(!x)throw Error(k)};
+// A request crossing a ledger boundary may produce a newer RPC tip than
+// the exact point requested. Use the last checked close only as a scheduling
+// hint for the two user-initiated rechecks. The next read must still validate
+// independently. This neither predicts a ledger nor retries a failed call.
+function readDelay(nowMs,closedAtMs,expiresAtMs){
+ const age=nowMs-closedAtMs;
+ if(![nowMs,closedAtMs,expiresAtMs].every(Number.isSafeInteger)||
+    closedAtMs<=0||age<0||age>420000)return 0;
+ const phase=age%5000;
+ // A five-second cadence is a Testnet observation, never a contract rule.
+ // Prefer the start of a cycle. Leave room for the full bounded read and
+ // the unchanged signature safety margin. No waiting near the deadline.
+ if(phase<=1250)return 0;
+ const wait=5250-phase;
+ return expiresAtMs-nowMs>180000+15000+wait?wait:0;
+}
+function pauseBeforeRead(ms,signal){
+ if(signal.aborted)return Promise.reject(Error('CANCELLED'));
+ if(ms===0)return Promise.resolve();
+ need(Number.isInteger(ms)&&ms>0&&ms<4000,'CLOCK');
+ return new Promise((resolve,reject)=>{
+  const cancel=()=>{clearTimeout(timer);reject(Error('CANCELLED'));};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},ms);
+  signal.addEventListener('abort',cancel,{once:true});
+ });
+}
 function createWorkflow({tx,observation,records,transport,wallet,lock,now,monotonic,enabled}){
  let session=null,saved=false,run=null,revision=0,ticket=null,identity=null,wire=null;
  let seen=null,outcome=null,canRetire=false;
@@ -137,7 +163,14 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   checkQuote(session,q,tx.isQuote,at,o);
  }
  async function fresh(q,guard){
-  review(q,guard(),ticket.first);
+  const start=guard();
+  review(q,start,ticket.first);
+  const delay=readDelay(start,seen.closedAtMs,q.expiresAtMs);
+  if(delay){
+   await pauseBeforeRead(delay,active());
+   // The same tab, active action, saved record and review must still hold.
+   review(q,guard(),ticket.first);
+  }
   await wallet.verify(session,guard);
   const x=await read(guard);
   recheck(ticket.first,x,q.actor);
@@ -224,4 +257,4 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
  return F({select,snapshot,forget,invalidate,active,activeAction,persist,clock,checkState,access,estimate,
   sign,send,lookup,retire,checkExpiry});
 }
-module.exports=F({createWorkflow});
+module.exports=F({createWorkflow,readDelay,pauseBeforeRead});

@@ -49,7 +49,7 @@ test('integrated only on existing local product evidence page; no new product li
  const r=await fetch(s.origin+'/evidence'), b=await r.text();
  a.equal(r.status,200);a.match(b,/Cryptographically checked funding record/);a.match(b,/At the exact funding ledger 6,404,760, not a current account reading/);
  a.match(b,/Native XLM transfer committed by receipt metadata/);a.match(b,/does not recheck the network, establish present reviewer eligibility, or prove a held payout/);
- a.equal((b.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\//g)||[]).length,13);
+ a.equal((b.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\/[a-f0-9]{64}"/g)||[]).length,13);a.deepEqual([...b.matchAll(/href="https:\/\/horizon-testnet.stellar.org\/transactions\/([a-f0-9]{64})\/effects"/g)].map(x=>x[1]).sort(),["4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22","bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa"]);
  a.equal((b.match(/No verified receipt in this exhibit yet/g)||[]).length,3);
  a.ok(b.indexOf('Closed and reconciled.')<b.indexOf('Funding verified.')&&b.indexOf('Funding verified.')<b.indexOf('Simulated, not deployed.'));
  a.match(b,/Simulated, not deployed/);a.match(b,/0.3533193 XLM/);a.match(b,/Unsigned envelope hash \(not a transaction receipt\)/);a.match(b,/No fee was paid, no contract was deployed, and no held award was paid/);a.match(b,/fresh public-state check was not completed/);

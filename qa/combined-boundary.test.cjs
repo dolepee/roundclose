@@ -14,6 +14,14 @@ test('combined native wallet mount is explicit, same-origin-only, not default/pu
   a.equal((await fetch(s.origin+'/api/send',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,403);
   a.equal((await fetch(s.origin+'/api/send',{method:'POST',headers:{origin:s.origin,'content-type':'application/json'},body:'{}'})).status,403);
   a.equal((await fetch(s.origin+'/api/send')).status,404);
-  const evidence=await(await fetch(s.origin+'/evidence')).text();a.equal((evidence.match(/href="https:\/\/horizon-testnet.stellar.org\/transactions\//g)||[]).length,13);a.doesNotMatch(evidence,/Synthetic QA only/);
+  const evidence=await(await fetch(s.origin+'/evidence')).text();
+  const endpoints=[...evidence.matchAll(/href="https:\/\/horizon-testnet\.stellar\.org\/transactions\/([^"]+)"/g)].map(x=>x[1]);
+  const {old,recent,sbr7q}=require('../app/product-evidence.cjs').readEvidence();
+  const native=[...old.recordedReceipts,recent.deploy,recent.fund,...sbr7q.receipts].map(x=>x.hash);
+  a.equal(new Set(native).size,13);
+  const effects=['4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22/effects',
+   'bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa/effects'];
+  a.deepEqual(endpoints.sort(),[...native,...effects].sort());
+  a.doesNotMatch(evidence,/Synthetic QA only/);
  }finally{await s.close();}
 });

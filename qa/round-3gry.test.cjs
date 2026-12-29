@@ -58,3 +58,22 @@ test('the static assets and the report links are generated from the same pinned 
  for(const [file,data] of files)a.equal(fs.readFileSync(path.join(root,'reports/3gry',file),'utf8'),data);
  for(const link of html.matchAll(/href="\/reports\/3gry\/([a-z0-9.-]+)"/g))a.ok(files.has(link[1]));
 });
+
+test('separate dated RCUSD evidence is scoped, downloadable and directly links the historical cap effects',()=>{
+ const view=require('../app/product-view.cjs'),e=require('../app/product-evidence.cjs').readEvidence();
+ const page=view.proof(e,{staticPages:true}),local=view.proof(e);
+ a(page.includes('all 30 indexed effect records: 28 test-asset transfer pairs and two distinct reject-operation projections'));
+ a(page.includes('All 12 bonus recipients match their own base recipients'));
+ a(page.includes('not a fresh RCUSD signature or state check'));
+ a(page.includes('href="/reports/rcusd-dec18/horizon-effects-observation-20261228.json" download'));
+ for(const h of ['4336d2b04ee54632abf362e23fd0d5189adc016d86e7afdac966fbf3a96d0b22','bee3382c0bc9e3fedf1b53636a78d8f9932e481e01fc65405eddcc8c7e06a8fa'])a(page.includes('https://horizon-testnet.stellar.org/transactions/'+h+'/effects'));
+ a(local.includes('https://github.com/dolepee/roundclose/blob/2d94e4cdc4216579b9d6f4c8f86b4589229a1105/evidence/rcusd-dec18/horizon-effects-observation-20261228.json'));
+ a(!local.includes('href="/reports/rcusd-dec18/horizon-effects-observation-20261228.json"'));
+ a(html.includes('For this recorded 3GRY run')&&html.includes('evidence for any later public workflow is a separate record'));
+});
+test('static RCUSD witness download equals the already-pinned public historical projection',()=>{
+ const root=path.resolve(__dirname,'..');
+ const file='horizon-effects-observation-20261228.json';
+ a.deepEqual(fs.readFileSync(path.join(root,'cloudflare-dist/reports/rcusd-dec18',file)),fs.readFileSync(path.join(root,'evidence/rcusd-dec18',file)));
+ a(fs.readFileSync(path.join(root,'cloudflare-dist/evidence/index.html'),'utf8').includes('href="/reports/rcusd-dec18/'+file+'" download'));
+});

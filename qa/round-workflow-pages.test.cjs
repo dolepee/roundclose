@@ -23,7 +23,8 @@ test('the public workflow and guide link directly to the existing roles and corr
   a.match(workspace,new RegExp('href="#'+id+'"'));
   a.ok(workspace.includes('id="'+id+'" tabindex="-1"'));
  }
- a.match(home,/Try a practice round/);a.match(home,/No sign-in or wallet/);
+ a.match(home,/Try a practice round/);a.match(home,/No wallet for practice or recorded evidence\./);
+ a.match(home,/Run a Testnet round uses Varial and native test XLM for the supported three-recipient approval and close workflow\./);
  a.match(workspace,/Review pool/);a.match(workspace,/900 practice units · 3 recipients/);
  a.match(workspace,/Field Lab \(200 units\)/);a.match(workspace,/needs JavaScript/);
  a.match(page('guide'),/Start with the sample/);

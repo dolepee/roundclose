@@ -1,0 +1,126 @@
+{
+  "schema": "roundclose/operator-state-report/v2",
+  "network": "Stellar Testnet",
+  "round": "CALZ6YTFTLILJN2BVPS55AV2SRBMTJ4Q6XI3QCENNRDW4PLJTGQOSBWD",
+  "ledger": 6499625,
+  "headerHash": "b01b8f3b6d6f87f975614df89f494939ebd3ea824412475f69d028bac602ccc7",
+  "closedAt": "2026-12-29T05:23:06.000Z",
+  "wasmHash": "23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2",
+  "source": "Stellar Testnet RPC state reconciled with the same ledger header from Horizon",
+  "receiptProvenanceVerified": false,
+  "ledgerEntryInclusionProven": false,
+  "paymentAuthority": false,
+  "maySign": false,
+  "maySend": false,
+  "mayAdvance": false,
+  "policy": {
+    "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "sponsor": "GAIUUISUBNQSHBBOKPV56CJQCUMGBCOJXUM5ZAO5FJWGHAIX2YPHNO2R",
+    "recipients": [
+      "GBWHC3BIMK2TJ7EXYWTBGJXHQWOW3LE4YCE4KULW4LZR5PICOLQVDJBF",
+      "GDJJZXD3MTKB3TUL62T7N5NGP6YOR6E2KCYSXZCL5FBYLICWB5VQEREN",
+      "GCQBMOJ6PRAAJOP6X44GTQY3UNKLED37YCOYKUO52C4LNJ6MA66VRTIM"
+    ],
+    "reviewers": [
+      "GC75OFCZUJTJILEY2FO5SRZTLXD6YFNHI2MB5SYUUQIOPYK2OEIEX3YH",
+      "GBTAQP7YEGZKDXT6G5XJQ2Q5DVSHY4STGH6EQLMOHYYQGKPAGHQ25MLN",
+      "GAPLEH7YCLJ73ENX4DU3FBAUXPSRMDSMI5RVUT5O5YGYQQ53IPQBH2MY"
+    ],
+    "baseline": [
+      "4000000",
+      "3000000",
+      "2000000"
+    ],
+    "recipient_cap": "6000000",
+    "dispute": 1,
+    "decision_end": 6496290,
+    "claim_end": 6497490
+  },
+  "state": {
+    "funded": true,
+    "closed": true,
+    "decision": [
+      "Approved"
+    ],
+    "approvals": 3,
+    "rejections": 0,
+    "base_paid": 1,
+    "tranche_paid": 2,
+    "total_paid": "7000000",
+    "total_refunded": "2000000",
+    "tranche_expired": false
+  },
+  "precomputedRejectionBonusStroops": [
+    "2000000",
+    "0",
+    "1000000"
+  ],
+  "totals": {
+    "plannedPoolStroops": "9000000",
+    "committedPoolStroops": "9000000",
+    "paidStroops": "7000000",
+    "sponsorRefundStroops": "2000000",
+    "remainingCommittedStroops": "0",
+    "observedEligibleStroops": "0",
+    "nativeBalanceStroops": "0",
+    "uncommittedNativeSurplusStroops": "0"
+  },
+  "rows": [
+    {
+      "index": 0,
+      "recipient": "GBWHC3BIMK2TJ7EXYWTBGJXHQWOW3LE4YCE4KULW4LZR5PICOLQVDJBF",
+      "lane": "clear",
+      "plannedBaselineStroops": "4000000",
+      "potentialRejectionBonusStroops": "2000000",
+      "committedEntitlementStroops": "4000000",
+      "basePaidStroops": "4000000",
+      "tranchePaidStroops": "0",
+      "paidStroops": "4000000",
+      "sponsorRefundAttributionStroops": "0",
+      "remainingCommittedStroops": "0",
+      "observedBaseEligibleStroops": "0",
+      "observedTrancheEligibleStroops": "0",
+      "status": "Paid in observed state"
+    },
+    {
+      "index": 1,
+      "recipient": "GDJJZXD3MTKB3TUL62T7N5NGP6YOR6E2KCYSXZCL5FBYLICWB5VQEREN",
+      "lane": "held",
+      "plannedBaselineStroops": "3000000",
+      "potentialRejectionBonusStroops": "0",
+      "committedEntitlementStroops": "3000000",
+      "basePaidStroops": "0",
+      "tranchePaidStroops": "3000000",
+      "paidStroops": "3000000",
+      "sponsorRefundAttributionStroops": "0",
+      "remainingCommittedStroops": "0",
+      "observedBaseEligibleStroops": "0",
+      "observedTrancheEligibleStroops": "0",
+      "status": "Paid in observed state"
+    },
+    {
+      "index": 2,
+      "recipient": "GCQBMOJ6PRAAJOP6X44GTQY3UNKLED37YCOYKUO52C4LNJ6MA66VRTIM",
+      "lane": "clear",
+      "plannedBaselineStroops": "2000000",
+      "potentialRejectionBonusStroops": "1000000",
+      "committedEntitlementStroops": "2000000",
+      "basePaidStroops": "0",
+      "tranchePaidStroops": "0",
+      "paidStroops": "0",
+      "sponsorRefundAttributionStroops": "2000000",
+      "remainingCommittedStroops": "0",
+      "observedBaseEligibleStroops": "0",
+      "observedTrancheEligibleStroops": "0",
+      "status": "Unclaimed slice attributed to sponsor refund"
+    }
+  ],
+  "operatorNotes": {
+    "sponsor": "Closed: sponsor refund attribution is calculated from the observed policy and paid bits.",
+    "review": "Observed decision: Approved.",
+    "recipients": "No amount is observed eligible at this snapshot."
+  },
+  "attribution": "Refund rows are accounting attribution to the fixed sponsor, not a proof of per-recipient refund transfers. Potential bonuses are not entitlements unless rejection was observed.",
+  "digestScope": "Canonical report body (ordered JSON), not a signature or proof of ledger-entry inclusion",
+  "reportSha256": "fd0af71981c92f2b6f37de311f7144550ab74f81cf2820c56e6c89a5ad17130d"
+}

@@ -227,3 +227,95 @@ test('both storage lifetimes, receipt write ledgers, strict close and exact fee 
  a.throws(()=>recheck(sample,{...sample,accounts:[{...account,sequence:'12'}]},account.id),/STATE_CHANGED/);
  a.throws(()=>check({closedAtMs:t-35001}),/STALE_LEDGER/);
 });
+
+const {readDelay,pauseBeforeRead}=require('../app/round-workflow.cjs');
+test('read scheduling uses the observed close as a timing hint and cannot extend a quote',()=>{
+ const c=Date.parse('2026-01-01T00:00:01Z'),end=c+600000;
+ for(let i=0;i<5000;i++){
+  const delay=readDelay(c+i,c,end);
+  a.ok(Number.isInteger(delay)&&delay>=0&&delay<4000);
+  a.equal(delay,i<=1250?0:5250-i);
+  a.equal(readDelay(c+i,c,c+i+195000+delay),0);
+ }
+ for(const offset of [-100,420001,421999])a.equal(readDelay(c+offset,c,c+900000),0);
+ a.equal(readDelay(c+2450,undefined,end),0);
+});
+test('cancelled timing hints never resume a read or trigger a retry',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const c=new AbortController();
+ const wait=pauseBeforeRead(3000,c.signal);
+ c.abort();await a.rejects(wait,/CANCELLED/);
+ await a.rejects(pauseBeforeRead(0,c.signal),/CANCELLED/);
+ t.mock.timers.tick(6000);
+});
+// Model-only. Use the actual workflow guard, plan, review, fee and sequence
+// checks. All I/O is inert, and no XDR, signature, dispatch or RPC is created.
+async function timedWorkflow(){
+ const {s}=example(),{plan:p}=s,stage=p.stages[0],t0=Date.parse('2026-01-01T00:00:01Z');
+ const m={now:t0+250,enabled:true,fail:false,sequence:'10',reads:0,signs:0,sends:0,reserves:0,marks:0,simulations:0};
+ const observe=()=>{
+  const ticks=Math.floor((m.now-t0)/5000),ledger=p.planningLedger+ticks;
+  m.reads++;if(m.fail)throw Error('CHECKPOINT_LEDGER');
+  return Object.freeze({round:s.round,completed:0,policyDigest:p.policyDigest,reviewSha256:p.reviewSha256,
+    network,asset:NATIVE,protocolVersion:30,wasmHash:TESTED_WASM,ledger,checkpointLedger:ledger,
+    closedAtMs:t0+ticks*5000,checkedAtMs:m.now,state:null,instanceHash:null,instanceModifiedLedger:null,
+    balanceModifiedLedger:null,nativeBalanceStroops:null,remainingStroops:'0',entrySetSha256:'sample',hash:'fixture',
+    accounts:[{id:stage.actor,sequence:m.sequence,masterMeetsThreshold:true,spendableStroops:'80000000',thresholds:[1,1,1,1]}]});
+ };
+ const q=Object.freeze({...stage,networkPassphrase:network,wasmHash:TESTED_WASM,round:s.round,
+  saltHex:s.saltHex,reviewSha256:p.reviewSha256,policyDigest:p.policyDigest,transferSource:null,
+  sequence:'10',ledger:p.planningLedger,maxLedger:p.planningLedger+120,createdAtMs:m.now,expiresAtMs:t0+600000,
+  txHash:'e'.repeat(64),feeStroops:'1000',feeCapStroops:'1000000'});
+ const w=createWorkflow({now:()=>m.now,monotonic:()=>m.now-t0,lock:(_id,go)=>go(),enabled:()=>m.enabled,
+  tx:{prepare:()=>null,assemble:()=>q,isQuote:v=>v===q,checkSigned:(_q,w)=>w==='inert'},
+  observation:{isObservation:()=>true},
+  records:{serialize(){},assertCurrent(){},original(current){m.reserves++;return {...current,pending:{txHash:q.txHash,sent:false}};},
+   markSent(current){m.marks++;return {...current,pending:{txHash:q.txHash,sent:true}};}},
+  wallet:{access:async()=>'match',verify:async()=>{},sign:async(_s,_q,_g,before)=>{before();m.signs++;return 'inert'}},
+  transport:{read:observe,simulate:()=>{m.simulations++;return null;},send:()=>{m.sends++;return 'PENDING';}}});
+ w.select(s,true);await w.access();a.equal(await w.estimate('0.1'),q);m.now=t0+4000;
+ return {w,q,m};
+}
+test('each explicit action makes exactly one bounded recheck and a sign gesture cannot dispatch',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const {w,q,m}=await timedWorkflow();
+ const p=w.sign(q);a.equal(m.reads,1);m.now+=1249;t.mock.timers.tick(1249);
+ await Promise.resolve();a.equal(m.reads,1);a.equal(m.signs,0);
+ m.now++;t.mock.timers.tick(1);a.equal(await p,q.txHash);
+ a.deepEqual([m.simulations,m.reads,m.reserves,m.signs,m.marks,m.sends],[1,2,1,1,0,0]);
+ m.now+=3750;const out=w.send(q);a.equal(m.sends,0);
+ m.now+=1250;t.mock.timers.tick(1250);a.equal(await out,'PENDING');
+ a.deepEqual([m.simulations,m.reads,m.reserves,m.signs,m.marks,m.sends],[1,3,1,1,1,1]);
+ await a.rejects(w.send(q),/ORIGINAL_ONLY/);a.equal(m.sends,1);
+});
+test('tab changes, an expired review and a changed payer all stop before the prompt',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const scenario of ['hidden','cancelled','elapsed','expired','sequence','checkpoint']){
+  const {w,q,m}=await timedWorkflow();
+  // Start this model 20 seconds before the safety boundary. A suspended
+  // timer wakes just beyond it, still within the 120-second action limit.
+  if(scenario==='expired')m.now=q.expiresAtMs-201000;
+  const pending=w.sign(q);
+  if(scenario==='cancelled')w.invalidate();
+  if(scenario==='hidden')m.enabled=false;
+  if(scenario==='expired')m.now=q.expiresAtMs-180000;
+  if(scenario==='elapsed')m.now+=120001;
+  if(scenario==='sequence')m.sequence='11';
+  if(scenario==='checkpoint')m.fail=true;
+  m.now+=1250;t.mock.timers.tick(1250);
+  await a.rejects(pending,new RegExp(({hidden:'UNAVAILABLE',cancelled:'CANCELLED',elapsed:'CLOCK',expired:'QUOTE_EXPIRED',sequence:'STATE_CHANGED',checkpoint:'CHECKPOINT_LEDGER'})[scenario]));
+  a.equal(m.reads,['sequence','checkpoint'].includes(scenario)?2:1);
+  a.deepEqual([m.reserves,m.signs,m.sends,m.marks],[0,0,0,0]);
+  a.equal(w.snapshot().quote,null);
+ }
+});
+test('even after a signature the original stays locked on a checkpoint failure and is never dispatched',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const {w,q,m}=await timedWorkflow();
+ const sign=w.sign(q);m.now+=1250;t.mock.timers.tick(1250);await sign;
+ m.fail=true;m.now+=3750;
+ const send=w.send(q);m.now+=1250;t.mock.timers.tick(1250);
+ await a.rejects(send,/CHECKPOINT_LEDGER/);
+ a.deepEqual(w.snapshot().session.pending,{txHash:q.txHash,sent:false});
+ a.equal(w.snapshot().signed,false);a.equal(m.reads,3);
+ await a.rejects(w.send(q),/ORIGINAL_ONLY/);
+ a.deepEqual([m.reserves,m.signs,m.sends,m.marks,m.simulations],[1,1,0,0,1]);
+});

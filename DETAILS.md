@@ -14,7 +14,7 @@ In the historical SBR7Q round, one recipient collected **0.6 test XLM** from a l
 2. **Recipients and reviewers** can collect a clear award, cast two matching approvals, collect the held award, advance the practice ledger and close. Start over for a rejection or timeout. Practice never writes to Stellar.
 3. **Anyone** can [inspect a round](https://roundclose.dolepee.com/inspect/). Review dated examples offline after page load, open an individual award notice or enter a compatible public Testnet contract address. Choose **Read round state** for a new read. No account or sign-in is required.
 
-[Source and history provenance](HISTORY-IMPORT.md) · [Public workflow](#try-it-without-a-wallet) · [SBR7Q receipts](#genuine-testnet-proof) · [3GRY receipts and role lookup](#follow-the-second-approval-round) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
+[Source and history provenance](HISTORY-IMPORT.md) · [Public workflow](#try-it-without-a-wallet) · [SBR7Q receipts](#genuine-testnet-proof) · [SBWD public record](#check-the-public-round) · [3GRY receipts and role lookup](#follow-the-second-approval-round) · [Local setup](#reproduce-without-a-wallet-or-funds) · [Contract](#contract-and-native-action-code) · [Limits](#what-is-not-claimed)
 
 ## Genuine Testnet proof
 
@@ -56,15 +56,17 @@ No live network read is claimed by the recorded evidence. No private owner appro
 
 ## Three-recipient wallet workflow
 
-Use the [canonical round page](https://roundclose.dolepee.com/round/) with a Testnet account in Varial. A browser needs secure storage, Web Locks and support for checking a user gesture. Each person can review the same public file on a different device. Use a browser that supports the extension to sign. Practice, the policy page and receipt inspection remain separate.
+Use the [canonical round page](https://roundclose.dolepee.com/round/) with a Testnet account in Varial. Open that exact HTTPS route as a visible top-level tab, with no added query parameters or URL fragments. A browser needs secure storage, Web Locks, secure randomness and support for detecting a user gesture. Each person can review the same public file on a different device. A browser that supports the Varial extension is required to sign. Practice, the policy page and receipt inspection remain separate.
+
+For new participants, follow [Stellar's official Varial Testnet setup guide](https://developers.stellar.org/docs/build/guides/freighter/connect-testnet). The guide links the extension and describes switching networks and obtaining free test XLM. All seven role accounts must already exist on Testnet; actual fee payers need sufficient available test XLM, and the sponsor needs the full pool plus fees. Use dedicated test accounts; do not import mainnet funds or share recovery phrases. RoundClose does not provision accounts, custody keys or fund wallets.
 
 ### Prepare the plan
 
-The sponsor enters three distinct reviewers and three recipients in [Workspace](https://roundclose.dolepee.com/workspace/). Use native test XLM and hold the second award. Use a different Testnet account for each of the seven roles. Validate the draft, then download the plan JSON. Keep it private if it includes personal names.
+The sponsor enters three distinct reviewers and three recipients in [Workspace](https://roundclose.dolepee.com/workspace/). Expand **Role addresses, asset and ledger cutoffs**, select **Use native test XLM** and hold the second award. Use a different existing Testnet account for each of the seven roles. Select **Validate and update draft**, then expand **Save or reopen a practice plan** and choose **Download plan JSON**. Keep it private if it includes personal names.
 
-On the round page, open the validated plan. Choose who pays the first and second claim fees. The recipient can submit their own claim, or reviewer A can relay it. The destination and amount stay fixed. Check the deadlines against the Testnet clock before creating a contract. The offered decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
+On the round page, open the validated plan. Choose who pays the first and second claim fees and select **Review plan**. The recipient can submit their own claim, or reviewer A can relay it. The destination and amount stay fixed. Use **Check Testnet deadlines** before creating a contract. Review **Apply new dates** only if the proposed deadlines suit your plan. The offered decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
 
-Applying new dates changes the policy digest. Share the revised policy for review. Make the round file once and save a copy before taking a wallet action. A planned contract address proves neither deployment nor the terms. Compare the full address separately and, before creation, the reviewed policy digest as well.
+Applying new dates changes the policy digest. Share the revised policy for review. Select **Make a round file** once, **Save in this browser**, and **Download round file** before taking a wallet action. A planned contract address proves neither deployment nor the terms. Compare the full address separately and, before creation, the reviewed policy digest as well.
 
 ### Take one action
 
@@ -92,7 +94,27 @@ The round page uses Stellar Testnet RPC and a Horizon header for the same ledger
 
 New round-page state reports use version 2 and identify the Testnet RPC reader. Older version 1 files retain the original fixed Gateway text, including the documented 3GRY exception. Importing either version verifies accounting consistency only. A file cannot establish its origin, current eligibility, ledger-entry inclusion or control of a wallet.
 
-The original 3GRY and SBR7Q evidence covers the historical transactions. A fresh seven-step run from the canonical page has yet to be established. The signature and send controls are restricted to that page. Local file review and offline tests exercise no live permission or chain action.
+## Check the public round
+
+[SBWD](https://roundclose.dolepee.com/evidence/sbwd/) used the [public round page](https://roundclose.dolepee.com/round/) with Varial on Stellar Testnet. The operator used seven distinct public addresses and controlled the sponsor and two voting accounts. The first claim reached DJBF 34 ledgers before reviewer A voted and 54 ledgers before reviewer B voted. These intervals describe this run only.
+
+[The two approval votes](evidence/sbwd/receipt-index.json) moved no funds. Reviewer A submitted both claims and paid their network fees. Only the fixed recipients received awards. After ledger 6,497,490, reviewer A called close at ledger 6,499,623. The contract returned 0.2 to the original sponsor. The separate report at ledger 6,499,625 shows zero remaining.
+
+1. Download the [public policy](evidence/sbwd/intended-policy.json) and the [state report](evidence/sbwd/after-close.json). In [Check my role](https://roundclose.dolepee.com/policy/#open-plan), open the policy, choose Recipient 2, check the address, then open the state report and compare. Verify that the contract ends in SBWD and that EREN received 0.3. Check the full transaction hash separately.
+2. Download [after votes](evidence/sbwd/after-votes.json) and [after awards](evidence/sbwd/after-awards.json). Open [Compare settlement reports](https://roundclose.dolepee.com/compare/), expand **Compare my two reports** and choose the files in that order. Only EREN’s row changes. The paid amount increases by 0.3 and the remaining commitment decreases by 0.3.
+3. Compare the after-awards file with [after close](evidence/sbwd/after-close.json). Paid to recipients stays at 0.7. RTIM’s row attributes 0.2 to the sponsor refund. RTIM received zero.
+
+To reproduce a downloaded comparison, save it as `comparison.json` and run this command from the repository root with the same policy and observation.
+
+```sh
+node app/round-file-check.cjs CALZ6YTFTLILJN2BVPS55AV2SRBMTJ4Q6XI3QCENNRDW4PLJTGQOSBWD evidence/sbwd/intended-policy.json evidence/sbwd/after-close.json comparison.json
+```
+
+The public policy reproduces the reviewed plan using the original roster and applied ledger dates. The transaction index lists saved Testnet results. You can compare the hash, source, effects and fees with Horizon while records remain available. The downloaded policy alone cannot prove when it was made. The state files and comparison alone cannot establish inclusion, current eligibility or wallet ownership.
+
+Keep your original plan and policy to reproduce the exact statement. The shared round file removes entered labels and normalizes formatting. Reopening it can change the progress digest even when the contract, receipts, fees and state report match. Check those particulars separately.
+
+The browser checks the state again before signing and sending. It may wait up to four seconds within each check to reduce reads across a ledger boundary. The interval is a timing hint. The RPC head can advance during a read. RoundClose still requires the original ledger number, matching header bytes, hash and close time from the selected RPC record and Horizon. A stale or inconsistent observation stops the check. If a check fails, look up the original hash before taking further action. SBWD completed on the [earlier production build](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). The timing and rollover changes were tested offline. Their live effect remains unmeasured.
 
 ## Review a three-recipient Testnet plan
 
@@ -276,7 +298,11 @@ If the static build already exists, open the file above. The build refuses to ov
 
 ### Test coverage
 
-Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle. Historical counts (90 Node, 15 static/browser, 19 HTTP walkthrough checks) apply to an earlier release, not the latest one. The December 28, 2026 18:40 UTC local release qualification reported **161 app tests and 35 Pages tests passed** (196 total), a clean second build of 50 static files, Chromium and Playwright WebKit checks at widths 1440, 390 and 320, plus no-JavaScript fallback. Signed-out exact source and deployment checks were recorded at 19:05 UTC. This is locally reported release qualification, not public GitHub Actions CI; queries for push and pull request workflow runs on source commit 5d131e8fd6280455a2c509e515f782b50eee0b93 returned zero runs. Re-run the documented commands for the actual counts on the commit under review.
+Tests cover receipt and canonical state replay, deterministic allocation, malformed inputs, immutable policies, approval/rejection/timeout and close, boundary controls and the browser bundle.
+
+**Dated public CI evidence:** [Offline release checks, run 52385475601](https://github.com/dolepee/roundclose/actions/runs/52385475601), finished December 28, 2026 at 21:06 UTC, passed on commit [`2d94e4c`](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). The job logs record Node 24.24.0, locked dependencies installed without lifecycle scripts, 212 application tests, 5 cutoff boundary tests, 10 separately run historical evidence/practice tests and 40 Pages tests, all passed (267 total, zero failed). The contract source-input checksum step and fresh static build also passed. The [workflow definition at that commit](https://github.com/dolepee/roundclose/blob/2d94e4cdc4216579b9d6f4c8f86b4589229a1105/.github/workflows/offline-checks.yml) shows the exact commands. These offline checks do not verify live wallet interoperability, chain submission or byte-identical rebuilt WASM.
+
+Historical counts (90 Node, 15 static/browser, 19 HTTP walkthrough checks) apply to an earlier release. An earlier December 28, 2026 18:40 UTC local qualification reported 161 app tests and 35 Pages tests (196 total), separate clean 50-file build, Chromium and Playwright WebKit checks at widths 1440, 390 and 320, plus no-JavaScript fallback; signed-out source and site checks were recorded at 19:05 UTC. Keep that browser qualification distinct from the later CI job. Re-run the [documented commands](README.md#reproduce-without-a-wallet-or-funds) for the actual counts on the commit under review.
 
 For a fresh static build, run `npm run build:pages` once. Run `npm run test:pages` against that build. See [release verification and alternate runtimes](HISTORY-IMPORT.md#product-qualification-and-alternate-runtimes).
 
@@ -288,7 +314,7 @@ A separate actual isolated Chrome browser qualified the same one-shot unsigned c
 
 On the public inspector, **Run live unsigned guard check** is a fixed SBR7Q-only manual check, one attempt per page visit, no auto retry or transaction export. If the provider refuses access or public entries do not reconcile, use recorded evidence.
 
-The isolated browser used a real loopback origin; the production origin has not yet been simulated.
+That historical refusal check used a loopback origin. SBWD separately exercised the public origin.
 
 ### Optional provider check
 
@@ -306,16 +332,17 @@ It used SDK 17.5.0 and native fetch with an existing historical dependency insta
 
 All figures are actual indexed Testnet transaction fees, not estimates or a forecast of mainnet costs. The pool amount is not a fee.
 
-| Recorded round | Committed test XLM | Creation fee (test XLM) | Funding fee (test XLM) | Five later fees (test XLM) | All seven fees (test XLM) |
+| Recorded round | Committed test XLM | Creation fee (test XLM) | Funding fee (test XLM) | Post-funding fees (test XLM) | Total fees (test XLM) |
 |---|---:|---:|---:|---:|---:|
 | [SBR7Q — 25–26 Dec](evidence/sbr7q/index.json) | 0.9 | 0.0521868 | 0.0103077 | 0.0031934 | **0.0656879** |
 | [3GRY — 28 Dec](evidence/3gry/receipt-index.json) | 0.9 | 1.1633212 | 0.0154690 | 0.0031934 | **1.1819836** |
+| [SBWD · Public site](evidence/sbwd/receipt-index.json) | 0.9 | 0.2023572 | 0.015665 | 0.0031934 | **0.2212156** |
 
-The later creation charge is much larger; its cause has not been established. The total for 3GRY exceeds the tiny test pool used in that exhibit. Both totals exclude original WASM upload and provisioning of role accounts. Before any separate real deployment, check its particular simulation, storage/resource charges, account readiness and an explicit fee budget. These two observations do not establish a fee advantage over any other platform.
+Each round in this table includes seven transactions. The creation charge varied between runs. We have no verified explanation for that difference. The total for 3GRY exceeds its 0.9 test XLM pool. These totals exclude original WASM upload and provisioning of role accounts. Check a fresh estimate, both storage lifetimes and each account’s budget. These observations establish no general cost advantage.
 
 ## What is not claimed
 
-- **Live product boundary.** Three-recipient native Testnet approvals use the separate browser workflow. The 2–16-recipient practice planner, historical examples, role check and inspector cannot spend funds. A fresh complete run from the canonical page remains unverified.
+- **Live product boundary.** SBWD records 7 transactions in the three-recipient approval workflow. The 2–16-recipient practice planner, historical examples, role check and inspector cannot spend funds. Rejection, expiry and different claim orders are outside the public guided sequence.
 - **State boundary:** the inspector reconciles Gateway-reported accounting and cross-checks a canonical Horizon/RPC header; it does not cryptographically prove ledger-entry inclusion. Uncommitted native surplus is displayed separately, never paid/refunded by the round; no rescue function exists. Provider outages or mismatches withhold the result.
 - **Production limits:** the preserved Soroban source emits no dedicated round events (native token transfer events remain available); its coarse Denied errors and constructor-only TTL extension need richer monitoring and lifetime maintenance for production. It is not a production audit or stablecoin/bridge product.
 - **People and market:** no reviewer-fairness result, real-world adoption or measured throughput/cost advantage is claimed. The native-XLM rejection path is verified in offline harness and practice, not in the completed SBR7Q chain run. The separate Dec18 issued-test RCUSD historical companion records rejection and capped redistribution, with explicitly scoped archive and supplemental receipt verification.
