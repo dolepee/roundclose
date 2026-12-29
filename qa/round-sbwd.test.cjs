@@ -91,7 +91,7 @@ test('static evidence is accessible from the workflow and exposes only the selec
   a.match(rendered,/href="\/compare\/"/);
   a.ok(rendered.includes('/compare/#change-preset-sbwd-awards'));
   if(doc.closed){a.ok(rendered.includes('/compare/#change-preset-sbwd-close'));a.ok(rendered.includes('/policy/#sbwd'));}
-  a.ok(page('index.html').includes('Latest public-site round · SBWD'));
+  a.ok(page('index.html').includes('<a href="/evidence/sbwd/">Approval · SBWD</a>'));
   a.ok(page('compare/index.html').includes('id="change-preset-sbwd-awards"'));
   a.ok(page('policy/index.html').includes('id="policy-demo-sbwd"'));
   a.match(rendered,/href="\/policy\/#open-plan"/);

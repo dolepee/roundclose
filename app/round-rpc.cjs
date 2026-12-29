@@ -52,10 +52,22 @@ function createTransport({request,observation,now,monotonic,statements}){
    left();
    return {raw,result:response(raw,id,cap)};
   }
-  async function point(l){
+  async function point(l,estimate=false){
    must(ledger(l),'LEDGER');
-   const cp=await rpc(3,'getLedgers',{startLedger:l,pagination:{limit:1}},1500000);
-   const horizonRaw=await request(F({url:HORIZON+String(l),body:null,cap:100000,timeout:left()}));
+   const header=async()=>request(F({url:HORIZON+String(l),body:null,cap:100000,timeout:left()}));
+   const checkpoint=rpc(3,'getLedgers',{startLedger:l,pagination:{limit:1}},1500000);
+   // Only an unsigned estimate can overlap these two reads. Both have the
+   // batch's exact ledger. Finish both bounded requests before proceeding
+   // or reporting an error. No simulation starts until inspect succeeds.
+   if(estimate===true){
+    const [cp,h]=await Promise.allSettled([checkpoint,header()]);
+    left();
+    if(cp.status==='rejected')throw cp.reason;
+    if(h.status==='rejected')throw h.reason;
+    return {checkpointRaw:cp.value.raw,horizonRaw:h.value};
+   }
+   const cp=await checkpoint;
+   const horizonRaw=await header();
    left();
    return {checkpointRaw:cp.raw,horizonRaw};
   }
@@ -84,7 +96,7 @@ function createTransport({request,observation,now,monotonic,statements}){
   q.left();
   return x;
  }
- async function read(session,guard){
+ async function read(session,guard,estimate=false){
   const {plan,round,completed}=session;
   const keys=observation.keys({plan,round,completed});
   must(Array.isArray(keys)&&keys.length===12&&new Set(keys).size===12&&keys.every(base64),'LEDGER_KEYS');
@@ -92,7 +104,7 @@ function createTransport({request,observation,now,monotonic,statements}){
   const b=await q.rpc(2,'getLedgerEntries',{keys,xdrFormat:'base64'},1500000);
   const l=observation.ledger(b.raw);
   must(ledger(l)&&b.result.latestLedger===l,'LEDGER');
-  const pair=await q.point(l);
+  const pair=await q.point(l,estimate);
   const x=observation.inspect({plan,round,completed,networkRaw,batchRaw:b.raw,...pair,nowMs:now()});
   q.left();
   must(observation.isObservation(x)&&x.ledger===l&&x.hash&&x.completed===completed&&x.round===round,'OBSERVATION');

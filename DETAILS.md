@@ -103,12 +103,12 @@ The contract lets other eligible callers relay fixed payments. This guided path 
 
 Both sequences use the same contract as approval. The planned order coordinates teammates. It cannot require a rejection, prevent a claim or change a beneficiary. Reviewers who disagree should stop. If a valid action outside the planned order occurs, use [Inspect](https://roundclose.dolepee.com/inspect/) to check the current state.
 
-**Worked example with offline coverage.** A sponsor funds 0.9 test XLM. The awards are 0.4, 0.3 held and 0.2. The per-recipient cap is 0.5. Recipients 1 and 3 collect their clear amounts, in that order. Reviewer A and then B reject the hold. Neither vote moves funds. Recipient 2 receives zero. Recipient 1 has only 0.1 of cap room, so 0.2 of the held amount goes to recipient 3 as a bonus. The guide requires two positive bonuses. The recipient or reviewer A can pay each claim fee. Each recipient’s chosen fee payer also handles that recipient’s bonus.
+**Worked example.** A sponsor funds 0.9 test XLM. The awards are 0.4, 0.3 held and 0.2. The per-recipient cap is 0.5. Recipients 1 and 3 collect their clear amounts, in that order. Reviewer A and then B reject the hold. Neither vote moves funds. Recipient 2 receives zero. Recipient 1 has only 0.1 of cap room, so 0.2 of the held amount goes to recipient 3 as a bonus. The guide requires two positive bonuses. The recipient or reviewer A can pay each claim fee. Each recipient’s chosen fee payer also handles that recipient’s bonus.
 
 | Planned sequence | After vote B | Paid to recipients 1 / 2 / 3 | Sponsor at close | Pool after close |
 |---|---|---|---|---|
-| Both bonuses claimed · 9 actions | Claim 1’s bonus, then 3’s | 0.5 / 0 / 0.4 | No transfer | 0 |
-| First bonus unclaimed · 8 actions | Claim 3’s bonus only | 0.4 / 0 / 0.4 | 0.1 if still unclaimed | 0 |
+| Both bonuses claimed · 9 actions, offline only | Claim 1’s bonus, then 3’s | 0.5 / 0 / 0.4 | No transfer | 0 |
+| First bonus unclaimed · 8 actions, [JDBS](#check-the-rejection-and-bonus) | Claim 3’s bonus only | 0.4 / 0 / 0.4 | 0.1 if still unclaimed | 0 |
 
 Recipient 1 can claim through the cutoff. Only a later close can return the unclaimed bonus. Even an empty pool needs a caller to close. The on-chain policy digest is identical across sequences with the same terms. On a rejection handoff, confirm the **sequence code** separately with your teammate. It covers the round, claim order, planned votes and fee payers. A matching code alone cannot identify the sender or establish agreement. Keep the original round file if anything differs.
 
@@ -125,6 +125,28 @@ Recipient 1 can claim through the cutoff. Only a later close can return the uncl
 The round page uses Stellar Testnet RPC and a Horizon header for the same ledger. It checks the pinned contract code, native asset, accounts, policy, balance and previous receipts. Funding requires code and instance lifetimes through the claim cutoff plus 120,960 ledgers. Either lifetime being unknown or short blocks funding. A changed account, unavailable provider or stale observation can stop review. The browser does not extend storage automatically.
 
 New round-page state reports use version 2 and identify the Testnet RPC reader. Older version 1 files retain the original fixed Gateway text, including the documented 3GRY exception. Importing either version verifies accounting consistency only. A file cannot establish its origin, current eligibility, ledger-entry inclusion or control of a wallet.
+
+## Check the rejection and bonus
+
+[JDBS](https://roundclose.dolepee.com/evidence/jdbs/) used the [published round workflow](https://github.com/dolepee/roundclose/commit/106b88a1b66f297d21b70cf54a7aa8d56ee3c398) with native test XLM and Varial. The sponsor funded 0.9. Reviewer A relayed all three payments to the fixed beneficiaries. One operator controlled the sponsor and two voting accounts. There was no sponsor signature after funding.
+
+1. **Check early payments.** The [index](evidence/jdbs/receipt-index.json) shows DJBF and RTIM received 0.4 and 0.2 respectively, 37 and 20 ledgers before reviewer A voted. [Compare the votes](https://roundclose.dolepee.com/compare/#change-preset-jdbs-votes). Two distinct rejections changed eligibility from zero to 0.3 while total paid stayed at 0.6.
+2. **Recalculate the split.** Open the [intended policy](evidence/jdbs/intended-policy.json). With the original cap of 0.5, DJBF had room for only 0.1 on top of its 0.4. The other 0.2 became available to RTIM. EREN received zero. If only the cap had been 0.6, DJBF and RTIM would have been eligible for 0.2 and 0.1 bonuses respectively. That hypothetical moves one third of the held amount. No new policy was applied.
+3. **Check who received money.** The [bonus transaction](https://horizon-testnet.stellar.org/transactions/1a809b9c4859cf9a66ebc71519d3084f10072091325dfd4d36f232098cd1e150) paid RTIM. Reviewer A paid only the fee. [Compare the two reports](https://roundclose.dolepee.com/compare/#change-preset-jdbs-bonus) or open [Check my role](https://roundclose.dolepee.com/policy/#jdbs), choose Recipient 3, check the address and compare. RTIM received 0.4 in total across two separate claims.
+
+A separate [close comparison](https://roundclose.dolepee.com/compare/#change-preset-jdbs-close) shows recipient payments holding at 0.8. Reviewer A paid the close fee. The sponsor received the remaining 0.1 at ledger 6,508,258, after the inclusive claim cutoff of 6,508,103. The [state report at ledger 6,508,266](evidence/jdbs/after-close.json) attributes this refund to the unclaimed portion of DJBF’s award. DJBF kept the 0.4 it received earlier. The pool ended at zero.
+
+### Reproduce the check without a wallet
+
+After installing dependencies and building the static site as described in [README](README.md#reproduce-without-a-wallet-or-funds), run the following from the repository root. Save the **Download changes JSON** file from the [bonus comparison](https://roundclose.dolepee.com/compare/#change-preset-jdbs-bonus) as `changes.json` for the last command.
+
+```sh
+node --require ./qa/Loopback-Only.cjs --test qa/round-jdbs.test.cjs
+node app/recipient-award-build.cjs --verify-state cloudflare-dist/reports/jdbs/notice-3.json evidence/jdbs/after-close.json
+node app/operator-state-change-build.cjs --verify evidence/jdbs/after-votes.json evidence/jdbs/after-bonus.json changes.json
+```
+
+The checks reproduce the policy, allocation, receipt references and dated state changes. They do not authenticate an imported file or establish ledger inclusion, ownership or current eligibility. For independent transaction checks, compare the public hashes, fee payers, methods, fees and effects with Horizon while Testnet history remains available. State reports are separate observations taken after each action. Public downloads omit the signed envelopes and private round handoff.
 
 ## Check the public round
 
@@ -146,7 +168,7 @@ The public policy reproduces the reviewed plan using the original roster and app
 
 Keep your original plan and policy to reproduce the exact statement. The shared round file removes entered labels and normalizes formatting. Reopening it can change the progress digest even when the contract, receipts, fees and state report match. Check those particulars separately.
 
-The browser checks the state again before signing and sending. It may wait up to four seconds within each check to reduce reads across a ledger boundary. The interval is a timing hint. The RPC head can advance during a read. RoundClose still requires the original ledger number, matching header bytes, hash and close time from the selected RPC record and Horizon. A stale or inconsistent observation stops the check. If a check fails, look up the original hash before taking further action. SBWD completed on the [earlier production build](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). The timing and rollover changes were tested offline. Their live effect remains unmeasured.
+The browser checks the state again before signing and sending. It may wait up to four seconds within each check to reduce reads across a ledger boundary. The interval is a timing hint. The RPC head can advance during a read. RoundClose still requires the original ledger number, matching header bytes, hash and close time from the selected RPC record and Horizon. A stale or inconsistent observation stops the check. If a check fails, look up the original hash before taking further action. SBWD completed on the [earlier production build](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). JDBS used the later release. A completed check does not establish a speed or reliability improvement.
 
 ## Review a three-recipient Testnet plan
 
@@ -348,6 +370,8 @@ On the public inspector, **Run live unsigned guard check** is a fixed SBR7Q-only
 
 That historical refusal check used a loopback origin. SBWD separately exercised the public origin.
 
+**Closed-round guard.** On 29 December 2026 at 13:09 UTC, the [production inspector](https://roundclose.dolepee.com/inspect/) returned the expected State refusal (code 3) for a duplicate SBR7Q claim. A single click on **Run live unsigned guard check** in signed-out Chrome produced a pre-check, simulation and post-check at ledger 6,505,217. The observed entries stayed unchanged. No wallet, signature, submission or fee was involved.
+
 ### Optional provider check
 
 **One-command optional fresh check** (requires official provider access):
@@ -369,8 +393,9 @@ All figures are actual indexed Testnet transaction fees, not estimates or a fore
 | [SBR7Q — 25–26 Dec](evidence/sbr7q/index.json) | 0.9 | 0.0521868 | 0.0103077 | 0.0031934 | **0.0656879** |
 | [3GRY — 28 Dec](evidence/3gry/receipt-index.json) | 0.9 | 1.1633212 | 0.0154690 | 0.0031934 | **1.1819836** |
 | [SBWD · Public site](evidence/sbwd/receipt-index.json) | 0.9 | 0.2023572 | 0.015665 | 0.0031934 | **0.2212156** |
+| [JDBS · Public site](evidence/jdbs/receipt-index.json) | 0.9 | 0.2866065 | 0.0145544 | 0.0039963 | **0.3051572** |
 
-Each round in this table includes seven transactions. The creation charge varied between runs. We have no verified explanation for that difference. The total for 3GRY exceeds its 0.9 test XLM pool. These totals exclude original WASM upload and provisioning of role accounts. Check a fresh estimate, both storage lifetimes and each account’s budget. These observations establish no general cost advantage.
+The three approvals each used seven transactions. JDBS records 8. The creation charge varied between runs. We have no verified explanation for that difference. The total for 3GRY exceeds its 0.9 test XLM pool. These totals exclude original WASM upload and provisioning of role accounts. Check a fresh estimate, both storage lifetimes and each account’s budget. These observations establish no general cost advantage.
 
 ## What is not claimed
 

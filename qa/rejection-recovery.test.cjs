@@ -84,7 +84,7 @@ const partial=history('reject-residual',['recipient','reviewer-a-relay']);
 function desk(f,i){
   const d=details(f.rawReceipts[i]),store=storage(),r=journal(store);
   const initial=r.save(r.reopen(f.prefixes[i]));
-  const io={ledger:d.ledger,attempts:0,lookups:[],status:'NOT_FOUND',interrupt:false,disagree:false};
+  const io={ledger:d.ledger,attempts:0,lookups:[],status:'NOT_FOUND',interrupt:false,disagree:false,reads:[],estimates:0};
   function controller(records){
     const flow=createWorkflow({tx,records,observation:{isObservation},now:()=>at(io.ledger),monotonic:()=>at(io.ledger),
       lock:(_,fn)=>fn(),enabled:k=>['access','quote','sign','send','lookup','retire','check-state'].includes(k),
@@ -100,8 +100,11 @@ function desk(f,i){
         }
       },
       transport:{
-        read:s=>observed(s,io.ledger,d.sequence,io.disagree?{instanceHash:H('different instance')}:{}),
-        simulate:()=>d.simulationRaw,
+        read:(s,guard,estimate)=>{
+          io.reads.push(estimate);
+          return observed(s,io.ledger,d.sequence,io.disagree?{instanceHash:H('different instance')}:{});
+        },
+        simulate:()=>{io.estimates++;return d.simulationRaw;},
         send:(q,wire)=>{
           const p=records.load(f.round).pending;
           a.equal(p.sent,true);a.equal(p.txHash,q.txHash);a.equal(wire,d.r.envelopeXdr);
@@ -120,6 +123,18 @@ function desk(f,i){
   return {d,r,initial,io,flow:controller(r),restart:()=>controller(journal(store))};
 }
 
+test('only a requested estimate can overlap point reads and a rollover never reserves a close or retries',async()=>{
+  const {flow,d,io,r,initial}=desk(partial,7);
+  await flow.checkState();await flow.access();
+  const response=JSON.parse(d.simulationRaw);
+  response.result.latestLedger++;d.simulationRaw=JSON.stringify(response);
+  await a.rejects(flow.estimate('0.1'),e=>e.code==='SIMULATION'&&e.issue==='ADVANCED');
+  a.deepEqual(io.reads,[false,true]);a.equal(io.estimates,1);a.equal(io.attempts,0);
+  a.equal(flow.snapshot().quote,null);a.equal(flow.snapshot().identity,null);
+  a.equal(r.load(initial.round).pending,null);
+  await a.rejects(flow.estimate('0.1'),/ADDRESS_FIRST/);
+  a.equal(io.estimates,1);
+});
 for(const f of [full,partial]){
   test(f.inputs.path+' reopens each exact original through the final receipt, disallowing further dispatch',()=>{
     const r=journal(storage());
@@ -148,6 +163,8 @@ for(const [f,i] of [[full,5],[full,6],[full,7],[full,8],[partial,6],[partial,7]]
     await a.rejects(flow.send(q),/FIXTURE_RESPONSE_LOST/);
     a.equal(flow.snapshot().outcome,'UNKNOWN');a.equal(flow.snapshot().signed,false);
     a.equal(io.attempts,1);a.equal(r.load(f.round).pending.sent,true);
+    a.deepEqual(io.reads,[true,false,false]);
+    a.equal(io.estimates,1);
     await a.rejects(flow.send(q),/ORIGINAL_ONLY/);
     const again=restart();
     await a.rejects(again.send(q),/ORIGINAL_ONLY/);

@@ -159,6 +159,32 @@ test('claim, vote, deploy and close respect the strict ledger boundaries and min
   refuses(() => prepare({...input,ledger:plan.planningLedger-1}), 'CUTOFF');
 });
 
+test('estimate failures distinguish ledger changes, storage, refusal and format without exposing response text', () => {
+  const {estimateMessage}=require('../app/round-panel.cjs');
+  const input=fixture(6);
+  for(const [change,issue,expected] of [
+    [s=>s.latestLedger++,'ADVANCED',/advanced.*same fee payer.*Check Varial access.*fresh estimate/],
+    [s=>s.latestLedger--,'BEHIND',/earlier ledger.*Check Varial access/],
+    [s=>{s.restorePreamble={};s.error='untrusted';},'RESTORE',/storage restore/],
+    [s=>{s.latestLedger++;s.error='untrusted';},'REFUSED',/simulation error/],
+    [s=>{s.results=[];},'INCOMPLETE',/incomplete/],
+    [s=>{s.latestLedger='untrusted';},'INCOMPLETE',/incomplete/],
+    [s=>{s.latestLedger=4294967296;},'INCOMPLETE',/incomplete/],
+    [s=>{s._parsed=true;},'INCOMPLETE',/incomplete/]
+  ]){
+    assert.throws(()=>assemble(altered(input,change)),e=>{
+      assert.equal(e.code,'SIMULATION');assert.equal(e.issue,issue);
+      const message=estimateMessage(e.issue);
+      assert.match(message,expected);assert.match(message,/No fee was approved/);
+      assert.doesNotMatch(message+e.message,/untrusted/);
+      return true;
+    });
+  }
+  for(const key of ['__proto__','toString','untrusted',null,{}]){
+    assert.equal(estimateMessage(key),'The estimate could not be verified. No fee was approved.');
+  }
+});
+
 test('simulation must be a single successful response at the same ledger, without restoration', () => {
   const input = fixture(1);
   for (const change of [

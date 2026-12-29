@@ -56,7 +56,7 @@ const hints=Object.freeze({
  CODE_AND_INSTANCE_LIFETIME:'Both contract code and instance must last through the claim cutoff plus 120,960 ledgers. Funding is blocked.',
  FEE_LIMIT:'Enter a positive test XLM ceiling with no more than seven decimal places and within the displayed limit.',
  FEE_CAP:'The current estimate exceeds your ceiling. Nothing was signed.',
- SIMULATION:'The estimate and ledger did not match. No fee was approved.',
+ SIMULATION:'The estimate could not be verified. No fee was approved.',
  RECOVERY_CONFLICT:'This browser has a different or newer record. Reopen it and check the original transaction.',
  RECOVERY_EXPIRY:'Wait for both the ledger and time limits to pass before checking this unused transaction again.',
  RECOVERY_STALE:'A saved record changed. Reopen the latest one before continuing.',
@@ -65,6 +65,16 @@ const hints=Object.freeze({
  RECOVERY_PACKET:'Choose a complete RoundClose round file. A Workspace plan goes in Start from a plan.',
  BAD_PLAN:'Use your own validated plan with native test XLM, three recipients, the second held and seven distinct public addresses.'
 });
+function estimateMessage(issue){
+ const why={
+  ADVANCED:'Testnet advanced between the balance check and the estimate. Keep the same fee payer. Choose “Check Varial access” again, then request a fresh estimate.',
+  BEHIND:'The estimate came from an earlier ledger than the balance check. Wait for Testnet to catch up. Choose “Check Varial access” again before requesting another estimate.',
+  RESTORE:'Testnet requested a storage restore. This page cannot restore entries. Check the contract in Inspect.',
+  REFUSED:'Testnet returned a simulation error. Check the current round state before continuing.',
+  INCOMPLETE:'Testnet returned an incomplete or unexpected estimate. Check the current round state before continuing.'
+ };
+ return typeof issue==='string'&&Object.hasOwn(why,issue)?why[issue]+' No fee was approved.':hints.SIMULATION;
+}
 const guards=new Set(['clock','access','connect','quote','sign','send','lookup','retire','check-state']);
 const progress={clock:'Checking the Testnet clock…',access:'Checking existing access in Varial…',
  connect:'Review the public address request in Varial.',quote:'Checking the round, fee payer and unsigned estimate…',
@@ -272,6 +282,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    const x=flow.snapshot(),key=error?.code||error?.message;
    bad=true;
    message=Object.hasOwn(hints,key)?hints[key]:'The selected terms or response could not be verified. Review the original files before continuing.';
+   if(id==='quote'&&key==='SIMULATION')message=estimateMessage(error.issue);
    if(x.session?.pending){
     const localUnsent=x.session.locallyReserved===true&&x.session.pending.sent===false;
     message+=localUnsent?' This browser recorded no send. Keep the original hash. Once both limits below have passed, check the original receipt. Do not send again.':
@@ -333,4 +344,4 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  refreshMode();
  app.hidden=false;show();
 }
-module.exports=Object.freeze({mount});
+module.exports=Object.freeze({mount,estimateMessage});

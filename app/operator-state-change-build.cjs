@@ -50,9 +50,24 @@ function sbwdPairs(record = require('./round-sbwd-build.cjs').assets()) {
   return pairs;
 }
 
-function assets(code, sbwd) {
+// A new decision can change eligibility without transferring funds. The
+// following pairs keep it separate from the later bonus claim and close.
+function jdbsPairs(record = require('./round-jdbs-build.cjs').assets()) {
+  const read = key => C.parseReport(record.files.get('after-'+key+'.json'));
+  const clear = read('clear-awards'), votes = read('votes'), bonus = read('bonus');
+  const pairs = {
+    'jdbs-votes': {label:'JDBS · Rejection votes',earlier:clear,later:votes,evidenceHref:'/evidence/jdbs/#action-5'},
+    'jdbs-bonus': {label:'JDBS · Bonus paid',earlier:votes,later:bonus,evidenceHref:'/evidence/jdbs/#action-7'}
+  };
+  if (record.doc.closed) pairs['jdbs-close']={label:'JDBS · Bonus refund',earlier:bonus,
+    later:read('close'),evidenceHref:'/evidence/jdbs/#action-8'};
+  for (const pair of Object.values(pairs)) C.compareReports(pair.earlier,pair.later);
+  return pairs;
+}
+
+function assets(code, sbwd, jdbs) {
   const V = require('./product-view.cjs'), view = require('./operator-state-change-view.cjs');
-  const pair = retainedPair(), examples = sbwdPairs(sbwd);
+  const pair = retainedPair(), examples = {...jdbsPairs(jdbs),...sbwdPairs(sbwd)};
   const source = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
   const modules = new Map();
   for (const name of ['buffer', 'base64-js', 'ieee754', 'node:crypto', '@stellar/stellar-sdk',
@@ -82,7 +97,7 @@ function assets(code, sbwd) {
     ['compare/change.css', source('operator-state-change.css')]]);
 }
 
-module.exports = {assets, retainedPair, sbwdPairs};
+module.exports = {assets, retainedPair, sbwdPairs, jdbsPairs};
 
 if (require.main === module) {
   try {
