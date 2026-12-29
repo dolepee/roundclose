@@ -352,6 +352,6 @@ Historical timeout and ordinary funding evidence remain linked from [Evidence](h
 
 ## Genuine source history and release provenance
 
-Full Orbit judging period: 14–29 December 2026. Original source commit: 18 December; imported genuine development lineage: 18–21 December; reviewed public releases: 24 and 26 December; completed SBR7Q lifecycle: 25–26 December. The reviewed import preserves actual source history with privacy redactions, so reconstructed commit IDs differ. [History details, older receipts and release verification](HISTORY-IMPORT.md).
+The [Full Orbit submission window](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) runs from 14 December 2026 to 1 January 2027 at 17:00 UTC after the extension. Original source commit: 18 December; imported genuine development lineage: 18–21 December; reviewed public releases: 24 and 26 December; completed SBR7Q lifecycle: 25–26 December. The reviewed import preserves actual source history with privacy redactions, so reconstructed commit IDs differ. [History details, older receipts and release verification](HISTORY-IMPORT.md).
 
-The solo project used AI-assisted development and separate automated evidence reviews. Only work from the 14–29 December 2026 Full Orbit window is intended for judging.
+The solo project used AI-assisted development and separate automated evidence reviews. Only work from the extended Full Orbit submission window is intended for judging.

@@ -54,7 +54,7 @@ function reference(label, observation) {
     code('State report SHA-256', observation.reportSha256);
 }
 
-function result(c, recordedClose = null) {
+function result(c, recordedClose = null, recordedLabel = null, evidenceHref = null) {
   const count = c.changedRecipientIndices.length;
   const headline = !c.settlementChanged ? 'No settlement change' : !count ?
     'Round status changed' : count === 1 ? 'Recipient ' + (c.changedRecipientIndices[0] + 1) +
@@ -76,9 +76,10 @@ function result(c, recordedClose = null) {
     code('Close transaction hash', recordedClose.hash) +
     code('Replayed packet SHA-256', recordedClose.packetSha256) +
     '<a class="button secondary" href="../reports/sbr7q-reconciliation.json" download>Download separate receipt summary</a></section>' :
-    '<p class="subtle">No receipt is linked to imported reports. Reconcile transfers independently.</p>';
+    (evidenceHref ? '<p class="subtle">These are dated state-only reports; no receipt is attached to the comparison. <a href="' + esc(evidenceHref) + '">Open the separate SBWD transaction evidence.</a></p>' :
+    '<p class="subtle">No receipt is linked to imported reports. Reconcile transfers independently.</p>');
   return '<div class="change-grid"><section class="panel"><p class="eyebrow">' +
-    (recordedClose ? 'Recorded Testnet example' : 'Imported reports') +
+    esc(recordedLabel || (recordedClose ? 'Recorded Testnet example · SBR7Q' : 'Imported reports')) +
     ' · historical</p><h2 tabindex="-1" id="change-heading">' + headline + '</h2><p>' + key +
     '</p><p class="subtle">After ledger ' + c.earlier.ledger + ' through ledger ' +
     c.later.ledger + ', inclusive. The snapshots cannot date individual events.</p>' +
@@ -99,17 +100,20 @@ function result(c, recordedClose = null) {
     '</details><div class="actions" data-downloads></div></section>';
 }
 
-function page(retained) {
+function page(retained, examples = {}) {
   const c = C.compareReports(retained.earlier, retained.later);
   return '<section class="pagehead"><div><p class="eyebrow">Grant operations · Read only</p>' +
     '<h1>Compare settlement reports</h1><p>See who was paid, what remained eligible and how much returned to the sponsor between two observations of one round.</p></div></section>' +
+    (Object.keys(examples).length ? '<section class="panel" id="change-presets" hidden aria-label="Recorded settlement comparisons"><h2>Choose a recorded comparison</h2><p>These dated examples stay on this device. The SBWD records show the latest public-site run. SBR7Q is a separate historical round.</p><div class="actions">' +
+    [['sbr7q','SBR7Q · Historical close'],...Object.entries(examples).map(([key,value])=>[key,value.label])].map(([key,label])=>'<button class="button secondary" id="change-preset-'+esc(key)+'" type="button" aria-pressed="'+(key==='sbr7q')+'">'+esc(label)+'</button>').join('')+
+    '</div></section>' : '') +
     '<details class="panel" id="change-import" hidden><summary>Compare my two reports</summary>' +
     '<p id="change-help">Choose two state-only JSON exports from the inspector. Export the earlier report before saving a newer snapshot of that round. Files stay in this tab.</p>' +
     '<div class="change-grid"><label>Earlier state report<input id="change-a" type="file" aria-describedby="change-help" accept=".json,application/json"></label>' +
     '<label>Later state report<input id="change-b" type="file" aria-describedby="change-help" accept=".json,application/json"></label></div>' +
     '<div class="actions"><button class="button primary" id="change-compare" type="button" disabled>Compare reports</button>' +
     '<button class="button secondary" id="change-example" type="button">Restore recorded example</button></div></details>' +
-    '<noscript><p>The recorded comparison is available below. Enable JavaScript for local file comparison and JSON exports.</p></noscript>' +
+    '<noscript><p>The historical SBR7Q comparison is available below. Enable JavaScript for the SBWD examples, local file comparison and JSON exports. The <a href="/evidence/sbwd/">SBWD evidence and reports</a> remain available.</p></noscript>' +
     '<p role="status" id="change-status" tabindex="-1"></p><div id="change-results">' +
     result(c, retained.close) + '</div>';
 }
@@ -124,24 +128,29 @@ function issue(error) {
   return 'The reports could not be verified. Choose unmodified state-only JSON exports from the inspector.';
 }
 
-function mount(doc, retained) {
+function mount(doc, retained, examples = {}) {
   const get = id => doc.getElementById('change-' + id);
   const entry = get('import'), area = get('results'), status = get('status');
   const files = [get('a'), get('b')], compare = get('compare');
   let version = 0;
+  const presets = {sbr7q:{...retained,label:'Recorded Testnet example · SBR7Q'},...examples};
+  function highlight(key) {
+    for (const name of Object.keys(presets)) get('preset-'+name)?.setAttribute('aria-pressed',String(name===key));
+  }
   function clear() {
     version++;
     area.replaceChildren();
+    highlight(null);
     area.removeAttribute('aria-busy');
     compare.disabled = files.some(input => input.files.length !== 1);
     status.textContent = compare.disabled ? 'Select both reports to compare.' : 'Both files selected. Choose Compare reports.';
   }
-  function show(a, b, historical) {
+  function show(a, b, recorded = null) {
     const change = C.compareReports(C.parseReport(a), C.parseReport(b));
     const text = C.serialize(change);
     C.verifyExport(text, a, b);
     const token = version;
-    area.innerHTML = result(change, historical ? retained.close : null);
+    area.innerHTML = result(change, recorded?.close || null, recorded?.label || null, recorded?.evidenceHref || null);
     const actions = area.querySelector('[data-downloads]');
     for (const [name, label, raw] of [
       ['changes', 'Download changes JSON', text], ['earlier', 'Earlier report JSON', a],
@@ -168,14 +177,25 @@ function mount(doc, retained) {
       });
       actions.append(button);
     }
-    status.textContent = historical ? '' : 'Compared the two selected reports locally.';
+    status.textContent = recorded ? '' : 'Compared the two selected reports locally.';
   }
-  function restore() {
+  function restore(key = 'sbr7q', focus = false) {
+    if(!Object.hasOwn(presets,key))return;
+    const selected=presets[key];
     files.forEach(input => { input.value = ''; });
     clear();
-    show(C.serialize(retained.earlier), C.serialize(retained.later), true);
+    show(C.serialize(selected.earlier), C.serialize(selected.later), selected);
+    highlight(key);
+    if(focus)get('heading').focus();
   }
-  restore();
+  const hashKey=()=>doc.defaultView?.location?.hash?.replace(/^#change-preset-/,'');
+  restore(Object.hasOwn(presets,hashKey())?hashKey():'sbr7q');
+  for(const name of Object.keys(presets)) {
+    get('preset-'+name)?.addEventListener('click',event=>{if(event.isTrusted)restore(name,true);});
+  }
+  const group=get('presets');
+  if(group)group.hidden=false;
+  doc.defaultView?.addEventListener('hashchange',()=>{if(Object.hasOwn(presets,hashKey()))restore(hashKey());});
   files.forEach(input => input.addEventListener('change', clear));
   get('example').addEventListener('click', event => {
     if (!event.isTrusted) return;
@@ -194,7 +214,7 @@ function mount(doc, retained) {
       if (pair.some(f => !f || !f.size || f.size > C.LIMIT)) throw Error('CHANGE_INPUT_SIZE');
       const [a, b] = await Promise.all(pair.map(f => f.text()));
       if (current !== version) return;
-      show(a, b, false);
+      show(a, b);
       get('heading').focus();
     } catch (error) {
       if (current !== version) return;

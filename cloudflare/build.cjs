@@ -44,6 +44,13 @@ for(const [id,file,inputSha,reportSha] of [
     x.reconciliation.reportSha256!=='dbed9cdbe932a6d68e1dfa18591cbc667f2053e9fb90c61326f26478d6cd8a21'||!x.closed||!x.funded||x.state!=='Approved')throw Error('RECORDED_REPORT_PIN');
  recorded['3gry']=x;
 }
+const sbwd=require('../app/round-sbwd-build.cjs').assets();
+if(sbwd.doc.closed){
+ const change=require('../app/operator-state-change.cjs'),x=change.viewFromReport(change.parseReport(sbwd.files.get('after-close.json')));
+ if(x.round!=='CALZ6YTFTLILJN2BVPS55AV2SRBMTJ4Q6XI3QCENNRDW4PLJTGQOSBWD'||x.ledger!==6499625||
+    x.reconciliation.reportSha256!=='fd0af71981c92f2b6f37de311f7144550ab74f81cf2820c56e6c89a5ad17130d'||!x.closed||!x.funded||x.state!=='Approved')throw Error('RECORDED_REPORT_PIN');
+ recorded.sbwd=x;
+}
 code.set('./recorded-operator-snapshots.cjs','module.exports='+JSON.stringify(recorded)+';');
 const entry=fs.readFileSync(path.join(__dirname,'browser-entry.js'),'utf8');
 let bundle="'use strict';\n(function(){\nconst modules=Object.create(null),cache=Object.create(null);let Buffer;\n";
@@ -52,7 +59,6 @@ bundle+="function RC_REQUIRE(n){if(Object.hasOwn(cache,n))return cache[n].export
 write('roundclose-browser.js',bundle);write('LICENSES.txt',licenses+'\n');
 const e=readEvidence(),decorate=(html,script=false,inspect=false)=>view.inspectorNav(html,inspect,true).replace('Private preview','Public Testnet').replace('Local practice is not a transaction.','Practice is not a transaction.').replace('</body>',(script?'<noscript><p class="frame">Enable JavaScript for browser-local practice and the optional read-only inspector. Recorded evidence remains available without JavaScript.</p></noscript><script src="/stellar-sdk.min.js" defer></script><script src="/roundclose-browser.js" defer></script>':'')+'</body>');
 write('index.html',decorate(view.home(e,false,{staticPages:true})));
-const sbwd=require('../app/round-sbwd-build.cjs').assets();
 write('evidence/sbwd/index.html',decorate(sbwd.html));
 for(const [name,data] of sbwd.files)write('reports/sbwd/'+name,data);
 const entrySBWD='<a class="button primary" href="/evidence/sbwd/">SBWD · '+sbwd.doc.receiptCount+' receipts</a>';
@@ -81,7 +87,7 @@ const inspect=require('../app/inspection-page.cjs').staticPage(view.shell,record
 const roundBuilder=require('./round-build.cjs');
 const roundFlow=roundBuilder.build({code,app,write,decorate,shell:view.shell,H});
 write('policy/index.html',decorate(require('../app/organizer-policy-view.cjs').page(view.shell),true));
-for(const [name,data] of require('../app/operator-state-change-build.cjs').assets(code))write(name,data);
+for(const [name,data] of require('../app/operator-state-change-build.cjs').assets(code,sbwd))write(name,data);
 write('inspect/index.html',decorate(inspect,true,true));
 for(const [name,data] of require('../app/recipient-award-build.cjs').buildAwardAssets())write(name,data);
 const timeout=fs.readFileSync(path.join(app,'recorded-timeout-exhibit.html'),'utf8');if(H(timeout)!=='7e7b0a768ae8199712f6aa15f31b603e1a918f151d35339ae7bdbf82ce57e7bd')throw Error('EXHIBIT_PIN');const derived=view.decorateExhibit(timeout),styleHash=crypto.createHash('sha256').update(derived.style).digest('base64');write('proof/recorded-timeout/index.html',derived.html);

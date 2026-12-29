@@ -176,15 +176,16 @@ function page(shell){
  <section class="panel policy-panel policy-open" aria-labelledby="policy-title">
   <h2 id="policy-title">1. Open a policy</h2>
   <div class="policy-setup">
-  <div class="policy-examples">
+  <div class="policy-examples" id="sbwd">
    <h3>Try an example</h3>
    <div class="actions">
+    <button class="button secondary" id="policy-demo-sbwd" disabled type="button">Recorded approval · SBWD</button>
     <button class="button secondary" id="policy-demo-approved" disabled type="button">Recorded approval · SBR7Q</button>
     <button class="button secondary" id="policy-demo-3gry" disabled type="button">Recorded approval · 3GRY</button>
     <button class="button secondary" id="policy-demo-timeout" disabled type="button">Recorded timeout · ITOT</button>
     <button class="button secondary" id="policy-fiction" disabled type="button">Load fictional cap example</button>
    </div>
-   <p class="subtle">Recorded policies were reconstructed after settlement. SBR7Q and 3GRY are different rounds with different amounts. Selecting an example also selects the matching dated report; choose an address and compare to see settlement.</p>
+   <p class="subtle">Recorded policies were reconstructed after settlement. SBWD is the completed public-site run; SBR7Q and 3GRY are separate historical rounds. Selecting an example also selects the matching dated report; choose an address and compare to see settlement.</p>
   </div>
   <div class="policy-paste" id="open-plan" tabindex="-1">
   <h3>Use your own plan</h3>
@@ -299,6 +300,12 @@ function showSettlement(box,el,units,x){
   link.className='button secondary';
   box.append(link);
  }
+ if(r&&v.source==='retained-provider-observation'&&v.round==='CALZ6YTFTLILJN2BVPS55AV2SRBMTJ4Q6XI3QCENNRDW4PLJTGQOSBWD'){
+  const link=el('a','Open SBWD record and notices');
+  link.href='/evidence/sbwd/#awards';
+  link.className='button secondary';
+  box.append(link);
+ }
  const scope=el('p',imported?'Amounts and votes come from the supplied file. No receipt, account access or current eligibility has been verified.':!r?'This comparison concerns the selected observation only. It says nothing about other rounds.':saved?'Locally saved historical data. No transaction receipts are attached.':
   'Historical state only. Check individual receipts separately. This does not verify current eligibility or ownership.');
  scope.className='subtle';
@@ -337,7 +344,7 @@ function mount(doc,recorded,storage){
   o.value=key;
   selection.append(o);
  }
- const recordingNames={approved:'Recorded approval · SBR7Q','3gry':'Recorded approval · 3GRY',timeout:'Recorded timeout · ITOT'};
+ const recordingNames={sbwd:'Recorded approval · SBWD',approved:'Recorded approval · SBR7Q','3gry':'Recorded approval · 3GRY',timeout:'Recorded timeout · ITOT'};
  for(const [key,v] of Object.entries(recorded))option(key,recordingNames[key],v,'retained-provider-observation');
  function clearPersonal(){
   box.hidden=true;
@@ -461,7 +468,7 @@ function mount(doc,recorded,storage){
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible')reconcile();});
  watchRegister();
  function preview(a){chooseAgain();artifact=a;roleUI.reset(a);terms.hidden=false;terms.open=false;out.replaceChildren(el('h3','Intended policy — uncommitted'),el('p','Origin: '+a.origin+' · Exact pool '+units(a.branches.pool,a.policy.asset)+' · Clear before decision '+units(a.branches.clearBeforeDecision,a.policy.asset)+' · Timeout held return '+units(a.branches.timeoutSponsorReturn,a.policy.asset)),el('p','Asset '+a.policy.asset),el('p','Sponsor '+a.policy.sponsor),...a.policy.reviewers.map((v,i)=>el('p','Reviewer '+(i+1)+': '+v)),el('p','Cap '+units(a.policy.recipient_cap,a.policy.asset)+' · Decision cutoff '+a.policy.decision_end+' · Claim cutoff '+a.policy.claim_end),el('code',a.artifactSha256),table(['Recipient','Lane','Base','Before decision','Approval','Rejection','Timeout','Reject bonus','Cap headroom'],a.branches.rows.map(r=>[r.address,r.lane,...[r.base,r.beforeDecision,r.approval,r.rejection,r.timeout,r.rejectionBonus,r.rejectionHeadroom].map(x=>units(x,a.policy.asset))])));exportPolicy.disabled=false;compare.disabled=!selection.value;}
- function set(a){
+ function set(a, focus=true){
   revision++;
   file.removeAttribute('aria-invalid');
   input.value=JSON.stringify(a,null,2);
@@ -469,7 +476,7 @@ function mount(doc,recorded,storage){
   preview(a);
   reportChoose.disabled=reportFile.disabled;
   feedback.textContent='Policy loaded. Check a public address or choose a historical observation.';
-  q('#role-pick').focus();
+  if(focus)q('#role-pick').focus();
  }
  function bind(id,fn,output=status){
   q(id).addEventListener('click',e=>{
@@ -569,18 +576,19 @@ function mount(doc,recorded,storage){
   set(a);
  },feedback);
  bind('#policy-fiction',()=>set(example()),feedback);
- for(const k of ['approved','3gry','timeout']){
-  bind('#policy-demo-'+k,()=>{
+ function loadRecorded(k,focus=true){
    const v=recorded[k];
    if(!v)throw Error('Recorded example unavailable.');
-   set(A.createArtifact(v.reconciliation.policy,'retrospective-example'));
+   set(A.createArtifact(v.reconciliation.policy,'retrospective-example'),focus);
    // Selecting an example chooses the matching exact historical report. The
    // comparison still requires the explicit Compare action.
    selection.value=k;
    compare.disabled=false;
    status.textContent='Ledger '+v.ledger+' · '+v.round;
    feedback.textContent=recordingNames[k]+' loaded with its dated state report. Choose an address and compare. No current read.';
-  },feedback);
+ }
+ for(const k of ['approved','3gry','timeout','sbwd']){
+  bind('#policy-demo-'+k,()=>loadRecorded(k),feedback);
  }
  function download(name,value){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'})),a=el('a');a.href=url;a.download=name;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  bind('#policy-export',()=>{
@@ -634,5 +642,9 @@ function mount(doc,recorded,storage){
   download('roundclose-policy-comparison-'+comparison.comparisonSha256.slice(0,10)+'.json',packet);
  });
  for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-3gry','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
+ if(recorded.sbwd){
+  q('#policy-demo-sbwd').disabled=false;
+  if(doc.defaultView?.location?.hash==='#sbwd')loadRecorded('sbwd',false);
+ }
 }
 module.exports={page,mount,example,openPolicy,readPolicyFile,readReportFile};

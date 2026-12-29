@@ -137,11 +137,13 @@ function render(doc, reports) {
     '<p>Reviewer A paid both claim fees. The contract sent each award directly to the address shown. The notices describe the saved state.</p>'+
     '<ul class="receipts">'+awards+'</ul></section>'+
     '<section class="panel proof-panel" aria-labelledby="reports"><h2 id="reports">Check what changed</h2>'+
-    '<p>Download two reports and open <a href="/compare/">Compare my two reports</a>. Choose the earlier file first. Comparing votes with awards shows EREN’s payment.'+
-    (closed?' Comparing awards with close shows a sponsor refund and no extra recipient payment.':'')+'</p>'+
+    '<p>Open the exact dated SBWD comparisons directly: <a href="/compare/#change-preset-sbwd-awards">Votes to awards</a> shows EREN’s payment.'+
+    (closed?' <a href="/compare/#change-preset-sbwd-close">Awards to close</a> shows the sponsor refund and no extra recipient payment.':'')+'</p>'+
+    '<p>For independent file-based review, download two reports and open <a href="/compare/">Compare my two reports</a>. Choose the earlier file first.</p>'+
     '<div class="actions">'+download('after-votes.json','1. After votes')+download('after-awards.json','2. After awards')+
     (closed?download('after-close.json','3. After close'):'')+'</div>'+
-    '<p>To check an address, open the policy in <a href="/policy/#open-plan">Check my role</a>. Choose a listed account and compare it with the '+(closed?'after-close':'after-awards')+' report. Confirm the contract ends in SBWD.</p>'+
+    '<p>To check an address, '+(closed?'<a href="/policy/#sbwd">Open the SBWD policy and final report</a> directly. ':'')+
+    'Choose a listed account, check its role and compare with the '+(closed?'after-close':'after-awards')+' report. Confirm the contract ends in SBWD. You can also download and <a href="/policy/#open-plan">open the policy manually</a>.</p>'+
     '<div class="actions">'+download('intended-policy.json','SBWD policy')+download('receipt-index.json','Transaction index')+'</div></section>'+
     '<section class="panel proof-panel" id="actions" tabindex="-1" aria-labelledby="records"><h2 id="records">Transactions in order</h2>'+
     '<p>The sponsor signed creation and funding. The reviewers signed the remaining steps. The fees totaled '+money(doc.feeTotalStroops)+

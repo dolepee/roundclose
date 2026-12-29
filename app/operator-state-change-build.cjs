@@ -38,9 +38,21 @@ function retainedPair() {
   return {earlier, later, close: {hash, ledger, destination, amountStroops, packetSha256}};
 }
 
-function assets(code) {
+// Additional examples use only independently pinned, published state reports.
+function sbwdPairs(record = require('./round-sbwd-build.cjs').assets()) {
+  const read = name => C.parseReport(record.files.get(name));
+  const votes = read('after-votes.json'), awards = read('after-awards.json');
+  const pairs = {'sbwd-awards':{label:'SBWD · Votes to awards',earlier:votes,later:awards,
+    evidenceHref:'/evidence/sbwd/#action-6'}};
+  if (record.doc.closed) pairs['sbwd-close']={label:'SBWD · Awards to close',earlier:awards,
+    later:read('after-close.json'),evidenceHref:'/evidence/sbwd/#action-7'};
+  for (const pair of Object.values(pairs)) C.compareReports(pair.earlier,pair.later);
+  return pairs;
+}
+
+function assets(code, sbwd) {
   const V = require('./product-view.cjs'), view = require('./operator-state-change-view.cjs');
-  const pair = retainedPair();
+  const pair = retainedPair(), examples = sbwdPairs(sbwd);
   const source = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
   const modules = new Map();
   for (const name of ['buffer', 'base64-js', 'ieee754', 'node:crypto', '@stellar/stellar-sdk',
@@ -58,8 +70,8 @@ function assets(code) {
   js += 'function load(n){if(!Object.hasOwn(modules,n))throw Error("MODULE");if(!cache[n]){' +
     'const m=cache[n]={exports:{}};modules[n](load,m,m.exports);}return cache[n].exports;}\n' +
     'const Buffer=load("buffer").Buffer;\n' +
-    'load("./operator-state-change-view.cjs").mount(document,' + JSON.stringify(pair) + ');\n})();\n';
-  const html = V.inspectorNav(V.shell('/compare', 'Compare settlement reports', view.page(pair)), false, true)
+    'load("./operator-state-change-view.cjs").mount(document,' + JSON.stringify(pair) + ',' + JSON.stringify(examples) + ');\n})();\n';
+  const html = V.inspectorNav(V.shell('/compare', 'Compare settlement reports', view.page(pair, examples)), false, true)
     .replace('Private preview', 'Public Testnet')
     .replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'; base-uri \'none\'; object-src \'none\'">')
     .replace('href="/product.css"', 'href="../product.css"')
@@ -70,7 +82,7 @@ function assets(code) {
     ['compare/change.css', source('operator-state-change.css')]]);
 }
 
-module.exports = {assets, retainedPair};
+module.exports = {assets, retainedPair, sbwdPairs};
 
 if (require.main === module) {
   try {

@@ -98,4 +98,4 @@ For the archived SBR7Q proof, run `npm run verify:packet -- --verify path/to/sbr
 
 This is a Testnet product. Practice never writes to the chain. State reports reconcile provider observations and headers but do not prove ledger-entry inclusion. Public role verification is a short-lived key/message check, not a claim of entitlement or independent human control. Testnet reliability, production-grade lifetime maintenance, official USDC settlement, production audit, throughput/cost advantage and adoption are not demonstrated. See [full evidence and product limits](DETAILS.md#what-is-not-claimed).
 
-Solo project, built with AI assistance and separate automated evidence reviews for Stellar Hacks: Full Orbit, 14–29 December 2026. [MIT license](LICENSE).
+Solo project built with AI assistance and separate automated evidence reviews. [RoundClose development history](HISTORY-IMPORT.md) starts on 18 December 2026. The [Full Orbit submission window](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) runs from 14 December 2026 to 1 January 2027 at 17:00 UTC after the extension. [MIT license](LICENSE).

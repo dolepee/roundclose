@@ -89,6 +89,11 @@ test('static evidence is accessible from the workflow and exposes only the selec
   a.ok(rendered.includes(doc.round));
   a.doesNotMatch(rendered,/<script\b|<iframe\b|<form\b|<input\b/i);
   a.match(rendered,/href="\/compare\/"/);
+  a.ok(rendered.includes('/compare/#change-preset-sbwd-awards'));
+  if(doc.closed){a.ok(rendered.includes('/compare/#change-preset-sbwd-close'));a.ok(rendered.includes('/policy/#sbwd'));}
+  a.ok(page('index.html').includes('Latest public-site round · SBWD'));
+  a.ok(page('compare/index.html').includes('id="change-preset-sbwd-awards"'));
+  a.ok(page('policy/index.html').includes('id="policy-demo-sbwd"'));
   a.match(rendered,/href="\/policy\/#open-plan"/);
   a.deepEqual([...rendered.matchAll(/href="\/reports\/sbwd\/([a-z0-9.-]+)" download/g)].map(m=>m[1]).sort(),[...files.keys()].sort());
   const pins = require('../evidence/sbwd/files.json');
@@ -142,6 +147,79 @@ test('SBWD address checks keep the independently chosen v2 source for every role
       a.throws(()=>desk.review(input),/REPORT_FILE_CHANGED/);
       bytes = files.get(name);
       a.throws(()=>desk.review({...input,selection:{...input.selection,address:p.sponsor===address?p.reviewers[0]:p.sponsor}}));
+    }
+  }
+});
+
+test('SBWD comparison links choose the correct dated preset and keep SBR7Q separate',()=>{
+  const V=require('../app/operator-state-change-view.cjs');
+  const {retainedPair,sbwdPairs}=require('../app/operator-state-change-build.cjs');
+  const pair=retainedPair(), examples=sbwdPairs({files,doc});
+  a.ok(html.includes('/compare/#change-preset-sbwd-awards'));
+  a.equal(examples['sbwd-awards'].earlier.ledger,reports[0].ledger);
+  a.equal(examples['sbwd-awards'].later.ledger,reports[1].ledger);
+  if(!doc.closed)return;
+  a.ok(html.includes('/compare/#change-preset-sbwd-close'));
+  a.ok(html.includes('/policy/#sbwd'));
+  a.equal(examples['sbwd-close'].later.ledger,reports[2].ledger);
+  a.ok(V.page(pair,examples).includes('id="change-preset-sbwd-close"'));
+  // Lightweight DOM interface for the preset selection logic, not browser layout.
+  const nodes=new Map(), handlers={};
+  function element(){
+    return {files:[],value:'',hidden:true,attrs:{},handlers:{},textContent:'',innerHTML:'',
+      replaceChildren(){this.innerHTML='';},removeAttribute(n){delete this.attrs[n];},
+      setAttribute(n,v){this.attrs[n]=v;},addEventListener(k,fn){this.handlers[k]=fn;},
+      querySelector(){return {append(){}};},focus(){}};
+  }
+  const localDoc={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},
+    createElement:element,defaultView:{location:{hash:'#change-preset-sbwd-close'},addEventListener(k,fn){handlers[k]=fn;}}};
+  V.mount(localDoc,pair,examples);
+  const content=()=>nodes.get('change-results').innerHTML;
+  a.match(content(),/SBWD · Awards to close/);
+  a.match(content(),/Recipient 3 changed/);
+  a.match(content(),/refund rose by 0\.2 test XLM/);
+  a.doesNotMatch(content(),/Separate historical receipt|sbr7q-reconciliation/);
+  a.match(content(),/\/evidence\/sbwd\/#action-7/);
+  a.equal(nodes.get('change-preset-sbwd-close').attrs['aria-pressed'],'true');
+  nodes.get('change-preset-sbwd-awards').handlers.click({isTrusted:true});
+  a.match(content(),/SBWD · Votes to awards/);
+  a.match(content(),/Recipient 2 changed/);
+  a.match(content(),/payments rose by 0\.3 test XLM/);
+  a.equal(nodes.get('change-preset-sbwd-close').attrs['aria-pressed'],'false');
+  a.equal(nodes.get('change-preset-sbwd-awards').attrs['aria-pressed'],'true');
+  nodes.get('change-preset-sbr7q').handlers.click({isTrusted:true});
+  a.match(content(),/Recorded Testnet example · SBR7Q/);
+  a.match(content(),/refund rose by 0\.1 test XLM/);
+  a.match(content(),/Separate historical receipt/);
+  localDoc.defaultView.location.hash='#change-preset-sbwd-close';
+  handlers.hashchange();
+  a.match(content(),/refund rose by 0\.2 test XLM/);
+});
+
+test('SBWD preset can compare each exact role with the final retained report',()=>{
+  if(!doc.closed)return;
+  const {createSettlementHandoff}=require('../app/policy-settlement-handoff.cjs');
+  const C=require('../app/operator-state-change.cjs');
+  const P=require('../app/organizer-policy-artifact.cjs');
+  const view=C.viewFromReport(C.parseReport(files.get('after-close.json')));
+  const demo=P.createArtifact(view.reconciliation.policy,'retrospective-example');
+  const packet=P.exportComparison(demo,view,'retained-provider-observation');
+  const desk=createSettlementHandoff({sbwd:view},null);
+  const p=demo.policy;
+  const selections=[['sponsor',null,p.sponsor],
+    ...p.reviewers.map((address,i)=>['reviewer',i,address]),
+    ...p.recipients.map((address,i)=>['recipient',i,address])];
+  for(const [role,index,address] of selections){
+    const r=desk.review({artifactRaw:serialize(demo),packetRaw:serialize(packet),observationKey:'sbwd',
+      selection:{role,index,address,artifactSha256:demo.artifactSha256}});
+    a.equal(r.observation.source,'retained-provider-observation');
+    a.equal(r.observation.reportSha256,view.reconciliation.reportSha256);
+    a.ok(Object.values(r.limits).every(value=>value===false));
+    if(role==='sponsor') a.equal(r.settlement.returnedToSponsorStroops,'2000000');
+    if(role==='recipient'){
+      a.equal(r.settlement.recordedNoticePath,null);
+      a.equal(r.settlement.notice.observed.paidStroops,['4000000','3000000','0'][index]);
+      a.equal(r.settlement.notice.observed.refundAttributionStroops,index===2?'2000000':'0');
     }
   }
 });

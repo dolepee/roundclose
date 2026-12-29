@@ -47,7 +47,11 @@ test('role comparison on each explicitly selected retained policy returns that r
  }
  const html=P.page(view.shell);
  a.match(html,/Recorded approval · SBR7Q/);a.match(html,/Recorded approval · 3GRY/);
- a.match(html,/different rounds with different amounts/);
+ a.match(html,/Recorded approval · SBWD/);
+ a.match(html,/SBWD is the completed public-site run/);
+ a.match(html,/SBR7Q and 3GRY are separate historical rounds/);
+ a.notEqual(prior.round,newer.round);
+ a.deepEqual([prior.reconciliation.rows[0].paidStroops,newer.reconciliation.rows[0].paidStroops],['6000000','4000000']);
 });
 
 test('practice shows exact selected policy branch effects before decisions, plus organizer checklist',()=>{

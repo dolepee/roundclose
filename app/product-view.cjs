@@ -59,8 +59,9 @@ function home(e,walletFixture=false,{staticPages=false,inspector=true}={}){
    ${story}
   </section>
   <section class="round-outcome" aria-labelledby="outcome-title">
-   <div><h2 id="outcome-title">How the round closed</h2>
+   <div><h2 id="outcome-title">${staticPages?'How the earlier SBR7Q round closed':'How the round closed'}</h2>
     <p>The held recipient received ${money(held.amountStroops)} test XLM after both approvals. A separate ${money(r.state.refunded)} test XLM clear award went unclaimed and returned to the sponsor.</p>
+    ${staticPages?'<p><a href="/evidence/sbwd/">Latest public-site round · SBWD</a></p>':''}
    </div>
    <dl class="outcome-totals" aria-label="${money(r.state.paid)} test XLM paid across clear and held awards. All totals in test XLM.">
     <div><dt>Paid</dt><dd>${money(r.state.paid)}</dd></div>
@@ -293,7 +294,7 @@ function guide(walletFixture=false,liveInspector=false,hosted=false,staticPages=
    </ol>
    <h2>Check a role and follow the money</h2>
    <ol class="guide-steps">
-    <li><strong>Open a plan.</strong> In Workspace, expand <strong>Save or reopen a practice plan</strong> and download the validated plan. In <a href="/policy/">Check my role</a>, choose <strong>Open JSON file</strong> for a plan or intended policy. You can also start with <strong>Recorded approval · SBR7Q</strong> or <strong>Recorded approval · 3GRY</strong>; the rounds have different award amounts.</li>
+    <li><strong>Open a plan.</strong> In Workspace, expand <strong>Save or reopen a practice plan</strong> and download the validated plan. In <a href="/policy/">Check my role</a>, choose <strong>Open JSON file</strong> for a plan or intended policy. You can also start with the <a href="/policy/#sbwd">recorded SBWD public-site round</a>, <strong>Recorded approval · SBR7Q</strong> or <strong>Recorded approval · 3GRY</strong>; these are separate rounds.</li>
     <li><strong>Review a three-recipient plan.</strong> In Workspace set the asset with <strong>Use native test XLM</strong>, enter seven separate public addresses and hold the second award. Validate the draft, then choose <strong>Review this plan</strong> under Save or reopen. Or <a href="/workspace/#round-review">open a saved plan</a>. Select both claim fee payers. For an existing approval round, use <strong>Resume from receipts</strong> and add its contract, original transaction results and state-only report. This check works locally without wallet access.</li>
     <li><strong>Find an address.</strong> Choose a listed address or enter a public G address. Select <strong>Check my role</strong> to see planned terms. A match cannot prove ownership or payment.</li>
     <li><strong>Compare with a record.</strong> Select the observation and compare. On a different device, choose <strong>Open a state report</strong> and select the file from <strong>Download state-only JSON</strong> in Inspect. Check the round address before comparing. Try Recipient 3 with Recorded approval · SBR7Q. The recipient received zero and the sponsor got back 0.1 test XLM. Different terms leave payment history unlinked. Download the comparison packet to keep the result.</li>
