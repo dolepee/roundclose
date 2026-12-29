@@ -39,7 +39,8 @@
     "operator-model.cjs": "2b032d97a8095685ffeb8b344672c5f31cad33b516d84cdfbcdee575850de7ac",
     "round-accounting.cjs": "a68969f8a923cca3b886a008f10120c317a047898b62d63d83796abff9501e65",
     "product-model.cjs": "170c38950006108e48a36aafc79735900345c47683c050989652967c6ebc6da0",
-    "product-view.cjs": "04ff20643b7f36a67703e6ab6d1433c462e3c8ede23d4eb2bb03928eef7e6015",
+    "policy-comparison.cjs": "82766efb8a740456e5a3dfde2ebd2acd2560c8f47201c7d6de7cf1145233fab8",
+    "product-view.cjs": "dcf31dc332df93925d4760679f3941567e6050258a7680a19172f6e71eb2e214",
     "public-native-round-readonly.cjs": "c669c9d6250711e2477d16a094a7015ec9e6b31f632bd27dbc0c7432cb2daaa9",
     "closed-round-probe.cjs": "e1731376bfc98b4936f19144057a4e873c64493ab6909fd6d5a3a86a7eab34ce",
     "closed-round-probe-ui.cjs": "cee3e3c959cb644c51198d3763f549a2d4757b1944874ff7364536febe9f64ea",
@@ -91,9 +92,9 @@
     "evidence/rcusd-dec18/horizon-effects-observation-20261228.json": "90cf1fe8eebad1b736a2291e7c490dc215e1af5e4d97eb81a2947e1b47054636",
     "app/product-evidence.cjs": "3e071316d3cc1d91d08c8f423a5cf688a114a61a3d10d68d1f129fa9ae24250d",
     "app/inspection-page.cjs": "1a4a78a843d7e684fe07423596364b1ef1f3ebdd1723df04935e85ee8d274b00",
-    "cloudflare/browser-entry.js": "75bd8bfa22f9907755f1f4a94726a6a82d8374a446408934d129fb1af92f38fb",
-    "cloudflare/build.cjs": "0a1c1bab7276f36fdda5d603692f6265aab4f7a0181d6f0f4687b62e2d2e331d",
-    "app/product.css": "6e902bb5ea35291730d3931c6c3effffe3d87d969c631456cddc0d76819f8c17",
+    "cloudflare/browser-entry.js": "422a1260d8a47f4d0a39ed081572493b4a9c473d56b7b8efb86de803d764b95d",
+    "cloudflare/build.cjs": "1810f6e9000e0fe79a7aacb823d13c5ef06eb3ceb36bf5f6c83df202121c5da4",
+    "app/product.css": "ebe8fa7a7d966536f39cf9af351619ad680fb4f8713365a25e4bbaafa8ba8ddd",
     "app/operator-state-change.cjs": "3e4d355f419f3d4882a66c78d523193f33c6f95830530d466f5836e67e9cd87e",
     "app/operator-state-change-build.cjs": "df563f794c3d1892b2d6feb9c3b19e4ef7522182e6f2d8075b121f53cb6a29ef",
     "app/operator-state-change-view.cjs": "e52afa5cab7012ccdb812cf3f8509e2703a84070deb1239dc46decac71deeaa9",
@@ -140,7 +141,7 @@
       "@stellar/varial-sdk": "13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c"
     }
   },
-  "bundleSha256": "0a6074a47053da2e78d127214f46ce48319578a6b7f7518c8c86503a30f0fe92",
-  "staticInventorySha256": "b1c70c4a2e9d3ea5ad2425c47dec545015a6bcfa544939c95de5433465358c8f",
+  "bundleSha256": "457eff585f36e1222bc0312086eef05c61b528413fd6934391c6e016ceac75ce",
+  "staticInventorySha256": "808e42736bb0ac01b3a52097135acc855defd9acd5ffcbb8696ef48b111dbe39",
   "actualDirectCorsVerified": false
 }

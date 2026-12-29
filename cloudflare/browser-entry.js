@@ -6,11 +6,11 @@ function decorate(html){return view.inspectorNav(html,false,true).replace('Priva
 function swap(html){const doc=new DOMParser().parseFromString(decorate(html),'text/html');main.replaceChildren(...doc.querySelector('#main').childNodes);}
 if(current==='/policy'){let storage=null;try{storage=localStorage;}catch{}RC_REQUIRE('./organizer-policy-view.cjs').mount(document,RC_REQUIRE('./recorded-operator-snapshots.cjs'),storage);}
 if(current==='/workspace'){
- const planner=RC_REQUIRE('./operator-model.cjs');
+ const planner=RC_REQUIRE('./operator-model.cjs'),{comparePolicyCaps}=RC_REQUIRE('./policy-comparison.cjs');
  const token='browser-local-no-token';
  const planKeys=['action','csrf',...model.CUSTOM_FIELDS];
  let m=model.buildDraft(),notice='',failure=false;
- let dirty=false,editor=null,roundReview=null;
+ let dirty=false,editor=null,roundReview=null,comparison=null;
  const draftForm=()=>q('form.draft-form:has(input[name="action"][value="plan-custom"])');
  const fundButton=()=>q('form.inline-action:has(input[name="action"][value="fund"]) button');
  // Check entries directly so duplicate names cannot be flattened into a valid form.
@@ -39,6 +39,7 @@ if(current==='/workspace'){
   const importing=editor?.importing();
   const blocked=dirty||importing||!draftMatches();
   button.disabled=blocked;
+  comparison?.guard(blocked);
   q('#manifest-save').disabled=blocked;
   if(blocked&&roundReview)roundReview.reset();
   q('#plan-share').hidden=blocked;
@@ -272,6 +273,68 @@ if(current==='/workspace'){
   mode(false);
   return {importing:()=>importing,matches:()=>!importing&&csv.value===displayed(encode()),rejected};
  }
+ // Comparison results are temporarily rendered in the browser, independent
+ // of the original model and any live-wallet review or plan export.
+ function mountComparison(){
+  const form=q('#comparison-form'),cap=q('#comparison-cap'),button=q('#comparison-preview'),sample=q('#comparison-load-giveth');
+  const results=q('#comparison-results'),error=q('#comparison-error'),blocked=q('#comparison-blocked');
+  function clear(){
+   results.replaceChildren();
+   results.hidden=true;
+   error.textContent='';
+   error.hidden=true;
+   cap.removeAttribute('aria-invalid');
+   cap.setAttribute('aria-describedby','comparison-help');
+  }
+  function isBlocked(){return !!(m.state.funded||dirty||editor?.importing()||!draftMatches());}
+  function guardComparison(isBlocked){
+   button.disabled=isBlocked;
+   sample.disabled=isBlocked;
+   cap.disabled=isBlocked;
+   blocked.hidden=!isBlocked;
+   if(isBlocked){cap.value='';clear();}
+  }
+  cap.addEventListener('input',clear);
+  cap.addEventListener('change',clear);
+  form.addEventListener('submit',e=>{
+   e.preventDefault();
+   clear();
+   if(isBlocked()){guard();return;}
+   try{
+    const preview=comparePolicyCaps(m,cap.value);
+    const doc=new DOMParser().parseFromString(view.comparisonResults(preview,m.policy.asset),'text/html');
+    results.replaceChildren(...doc.body.childNodes);
+    results.hidden=false;
+    q('#comparison-result-title').focus();
+   }catch(x){
+    // No alternative is written to the active draft, and invalid input is
+    // never echoed in the error. Discard recognized credential-like text.
+    if(planner.draftCredentialFields({cap:cap.value}).length)cap.value='';
+    cap.setAttribute('aria-invalid','true');
+    cap.setAttribute('aria-describedby','comparison-help comparison-error');
+    alertAt(error,x.message||'Comparison unavailable.');
+   }
+  });
+  sample.addEventListener('click',()=>{
+   if(isBlocked()){guard();return;}
+   // 2025 Giveth published positive allocations, scaled 1:1,000. All
+   // addresses below are fictional planner identifiers, not actual payees.
+   const fields={"title":"2025 Giveth illustration (practice only)","asset":"CAOZEVVFAQ2OYO4M2JULLF2OTYZT3XM3DXXUVORSRRU6VR3AK5LPFQGU","sponsor":"GBUIOHHKZUJSBO4BC5WIATEBXGJTQKHTS3PEQJI3XQ37KNRZOH3LTYKT","cap":"5","now":"6200000","decision":"6200600","claim":"6201200","reviewer1":"GBGOWTYKYSZWG2TMKSGQEMZAOGV6RVJYLIL7ZGEZOUGNTUSFZXN6ZL4O","reviewer2":"GCEC5UKYOBZZP7KFTHSTTI24TDATWYTEDXKJMYDLMCN7KHZFF4426GBU","reviewer3":"GBS3H54NJJBGESFZLONDU3AQYVDHVQFNLGGV4HRM35SH4LY4X2CNJTBW","csv":"name,address,amount,lane\nAward 1,GARW4WOGBGFWDQW3DO4BGEV34W4SAHC7G3ZDU6QN2IIF6IOEPKHGACYY,5,clear\nAward 2,GBFHAWWDFTBLGLX2A3CPRLESRB7B53ZGHKIKN3NJHMQDSUXOPUMYEK7Q,5,clear\nAward 3,GAX4YXQNAJEZMZIQJ5KDYGFYAKRGKDL5C6VPPLS5DT2UTVTJLCTPGTVD,5,clear\nAward 4,GDDE5W2C2OPKF7CUPYJU2EQS6BOG5E35TEULDCIKKYCJ2W2RCVBAZQPM,4.98793,clear\nAward 5,GCVPHMFDZQ3V67MHJOI4LHVIIOLYM6XQYW27CBNO2X5WMVKQSRXUQ7ZC,4.548,clear\nAward 6,GDTYOIHJSX6HELUOHAGKZK44D7KGSZY6IR4LTW436MRHBILGPU3TKMPV,4.49183,clear\nAward 7,GC2ZAJNUD4EX6HMW3AK32GZGHYE2QVVODXZIAQXWNCWE3E25ULPZ2L2G,4.28566,clear\nAward 8,GBQGE4YPQZOL3AUY5NSS5HTCAPFAOUOMCXY7X65PXFUVJYFDTEGI72FD,4.06386,clear\nAward 9,GATR2WSROFAVCH4WMNBH4JVXFU66DTTDPSUKEDZVVZ7QO7UI52CU3K3U,2.46461,clear\nAward 10,GCQJ5TDMOSYKGULI565ZH2D22X6W4FLQB6LHFSFHIABFDXMM54GHNAWW,1.85016,clear\nAward 11,GCQIROH23PRRROK2GWMZUTXO3GEKK5AD34HX55U7OEFMOVFR7BXALE35,1.64525,clear\nAward 12,GBXGVUK4R6QLSKTWKHAYUT5GCAFL2W2G53X2LTCONTVGK5E6AC2J6UU2,1.49264,clear\nAward 13,GDQLOBMTNN6I3VG7BQIVHHLQULQFZIEKFHQJST5LCG63NV63GFBX4XAR,1.41469,hold\nAward 14,GDXWOOTN44ENYL2I55XA6HFQIRSNBQ46CUP2WUA7H7PBUYM6SDTPMI2T,1.31288,clear\nAward 15,GDXF66NSSV7LVJAWSE6N2CZ7ZPS4UYH5OLP5YASYYFEKJYJYLIAKLLT2,1.28684,clear\nAward 16,GBXIAE7DVZQ26O2GTL2RBTPXC75QL4SIPKW3VU3G44GRAOA53QALEAHA,1.15565,clear"};
+   let next;
+   try{next=model.buildCustomDraft(fields);}catch{
+    clear();
+    alertAt(error,'The illustration could not be validated; your current plan is unchanged.');
+    return;
+   }
+   m=next;
+   notice='Validated fictional Giveth illustration loaded. The 5-unit cap remains the active practice plan.';
+   failure=false;
+   render();
+   q('#comparison-cap').value='5.5';
+   q('#comparison-cap').focus();
+  });
+  return {guard:guardComparison,clear};
+ }
  function savePlan(e){
   if(!e.isTrusted||e.currentTarget!==q('#manifest-save'))return;
   if(!m.state.funded&&(dirty||editor?.importing()||!draftMatches())){
@@ -323,10 +386,12 @@ if(current==='/workspace'){
   if(roundReview){roundReview.destroy();roundReview=null}
   dirty=false;
   editor=null;
+  comparison=null;
   swap(view.workspace(m,token,notice,failure));
   q('#manifest-save').addEventListener('click',savePlan);
   if(draftForm()){
    editor=mountRoster(draftForm());
+   comparison=mountComparison();
    const manifest=q('#manifest-import'),msg=document.createElement('p');
    msg.id='manifest-error';
    msg.className='feedback bad';
@@ -404,8 +469,8 @@ if(current==='/workspace'){
  render();
  const jump=location.hash.slice(1);
  if(jump==='round-review')roundReview.open();
- window.addEventListener('pagehide',()=>roundReview?.reset());
- if(['sponsor','reviewers','recipients','cutoffs','fund-help'].includes(jump)){
+ window.addEventListener('pagehide',()=>{roundReview?.reset();comparison?.clear();});
+ if(['sponsor','reviewers','recipients','cutoffs','fund-help','policy-comparison'].includes(jump)){
   const target=document.getElementById(jump);
   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
  }

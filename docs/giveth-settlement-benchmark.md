@@ -52,6 +52,25 @@ python3 -B verify-capped.py proof.json
 
 These commands check the pinned archive and capped allocation arithmetic; they do not fetch the public Giveth sheet or prove its provenance. The columns above allow an independent source comparison.
 
+## Counterfactual cap comparison before funding
+
+The published case's cap was 10%. A committee could instead ask what a hypothetical 11% cap would have meant before approving the rule. For a controlled comparison, use the same 16 positive base amounts, original row order and removed allocation (slot 13), with fictional recipients. Scale the amounts by 1:1,000 into a 50-unit **practice pool**, not real USDGLO or a live token. The held amount is 1.41469 practice units and the eligible clear principal is 48.58531. Only the cap changes, from 5 to 5.5 practice units.
+
+If the hold is rejected:
+
+| Rejection allocation | Cap 5 (10%) | Hypothetical cap 5.5 (11%) | Difference |
+|---|---:|---:|---:|
+| Bonus to the four largest awards (slots 1–4) | 0.01207 | 0.5820014 | +0.5699314 |
+| Bonus to the other eleven clear awards (slots 5–12 and 14–16) | 1.40262 | 0.8326886 | -0.5699314 |
+| Held slot 13 | 0 | 0 | unchanged |
+| Total eligible including bases | 50 | 50 | unchanged |
+
+The cap change reallocates **0.5699314 practice units**, approximately **40.29% of the disputed amount** (0.5699314 divided by 1.41469), between the clear recipients. This is not 40.29% of the whole pool, a reduction in actual payments or a cost saving. All 15 clear awards receive different bonuses: 4 increase and 11 decrease. No clear award loses its original base. For example, award 4's total eligible amount changes from 5 to 5.1331668, while its original 4.98793 remains the same. The two plans agree on who can receive the original awards. They differ on the rejection bonuses.
+
+If reviewers approve, slot 13 can claim the original 1.41469, clear awards are unchanged and neither cap changes that branch. Two matching votes determine a branch but transfer no pool funds; real network fees are separate. If the hold remains unresolved after the decision cutoff, a separate timeout call can refund 1.41469 to the fixed sponsor; a separate close after the claim cutoff refunds the still-unclaimed committed balance. Neither action is automatic.
+
+Try the same comparison in [Workspace](https://roundclose.dolepee.com/workspace/): open **Compare caps before funding**, choose **Load 2025 Giveth illustration**, then **Compare caps**. The figures are exact in the example's ten-millionths of a practice unit; they do not establish on-chain decimal metadata for the fictional asset. With unverified asset precision, use exact integer base units instead of claiming a token-denominated balance. Both sets of 16 bonus amounts were independently checked against the published Rust allocation source and the local practice model. This is an offline counterfactual, not a Giveth policy change, new live rejection, verified official USDC transfer or evidence of customer adoption. The 10% historical source and original RCUSD archive above remain unchanged; we do not claim that the underlying Giveth formulas used the same precision.
+
 ## Scope and commercial relevance
 
 The [2026 Stellar Community Growth round — October 13 and 14 public forum](https://forum.giveth.io/t/stellar-community-growth-qf-round-results-september-21-october-4-2026/2292) documents a $50,000-of-XLM matching pool, 69 projects, 43 receiving matching, an 8% cap, four projects disqualified from matching and payout address/memo checks. It confirms the decision and settlement pattern is real and recurrent. That larger round is **outside** RoundClose's current limit of 16 participants and one held award. We do not imply that splitting it into smaller pools would preserve the same global cap or redistribution outcome.
