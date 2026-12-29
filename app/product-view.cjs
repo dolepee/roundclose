@@ -1,6 +1,7 @@
 'use strict';
 const {exportPracticeManifest,accounting,has,count}=require('./product-model.cjs');
 const {format,receiptUrl}=require('./product-evidence.cjs');
+const {formatComparisonAmount,formatComparisonPracticeUnits}=require('./policy-comparison.cjs');
 const h=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const n=x=>Number(x).toLocaleString('en-US');
 const money=x=>format(x);
@@ -51,6 +52,7 @@ function home(e,walletFixture=false,{staticPages=false,inspector=true}={}){
     <div class="role-shortcuts${staticPages?' with-role-check':''}" role="group" aria-label="Go directly to your role">
      ${staticPages?'<a href="/policy/">Check my role</a>':''}
      <a href="${work}#sponsor" aria-label="Sponsor setup to organize a practice round">Sponsor setup</a>
+     ${staticPages?'<a href="/workspace/#policy-comparison" aria-label="Compare award caps before funding in practice">Compare award caps</a>':''}
      <a href="${work}#reviewers" aria-label="${staticPages?'Reviewer practice votes':'Reviewer votes in a practice round'}">${staticPages?'Reviewer practice':'Reviewer votes'}</a>
      <a href="${records}">${staticPages&&inspector?'Recipient history':'Recipient '+(inspector?'notices':'receipts')}</a>
     </div>
@@ -155,6 +157,75 @@ function manifestDesk(m,csrf,browserLocal){
  </details>`;
  return '<details class="practice-detail manifest-desk"><summary>Save or reopen a practice plan</summary><p class="subtle">Copy this validated plan into a local file. It contains public roster labels and terms only, never a private key, signed envelope, receipt, current state, or previous action history. Draft and policy checksums detect edits; neither proves identity or consent. Only share with intended recipients.</p><label for="manifest-export">Validated draft JSON (copy to save)</label><textarea id="manifest-export" readonly rows="6" spellcheck="false">'+h(saved)+'</textarea>'+reopen+'</details>';
 }
+// This desk is browser-local and only appears for an unfunded draft. An
+// alternative comparison must not become a second policy or a saved plan.
+function comparisonDesk(m){
+ const unit=formatComparisonAmount(0n,m.policy.asset).endsWith(' test XLM')?'test XLM':'practice units';
+ return `<section id="policy-comparison" tabindex="-1" class="cap-comparison" aria-labelledby="comparison-title">
+  <p class="eyebrow">Before funding · policy preview</p>
+  <h3 id="comparison-title">Compare caps before funding</h3>
+  <p>Compare your validated cap with one alternative. The roster, clear awards, held award, roles and cutoffs stay exactly the same.</p>
+  <p class="subtle">Validated cap: <strong>${h(m.fields.cap)} ${h(unit)}</strong>. Enter the same planning units. To change the real draft, edit and validate the original policy separately.</p>
+  <form id="comparison-form" autocomplete="off" novalidate>
+   <label for="comparison-cap">Alternative maximum award</label>
+   <div class="comparison-input"><input type="text" id="comparison-cap" inputmode="decimal" maxlength="21" spellcheck="false" aria-describedby="comparison-help"><button class="button secondary" id="comparison-preview" type="submit">Compare caps</button></div>
+   <p id="comparison-help" class="subtle">Positive amount, up to seven decimal places. Preview only; no funds move.</p>
+  </form>
+  <p id="comparison-blocked" class="feedback" role="status" hidden>Validate or revert the draft and finish any import before comparing caps.</p>
+  <p id="comparison-error" class="feedback bad" role="alert" tabindex="-1" hidden></p>
+  <details class="comparison-example">
+   <summary>Try a published-round illustration</summary>
+   <p class="subtle">The <a href="https://forum.giveth.io/t/stellar-community-launch-qf-round-results-wrap-up-august-19-september-2-2025/2095" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">2025 Giveth Stellar Community Launch matching round</a> published a 10% cap. The example uses its 16 positive original awards scaled 1:1,000 to 50 fictional practice units, with slot 13 held. Compare 5 (10%) with 5.5 (hypothetical 11%). No original participant identities or funds; this is not a new Testnet receipt.</p>
+   <p class="subtle">Loading the illustration replaces this validated practice draft. Save your own plan first if you need it.</p>
+   <button type="button" class="button secondary" id="comparison-load-giveth">Load 2025 Giveth illustration</button>
+  </details>
+  <div id="comparison-results" hidden></div>
+ </section>`;
+}
+function comparisonResults(c,asset){
+ const native=formatComparisonAmount(0n,asset).endsWith(' test XLM');
+ const amount=(value,signed=false)=>{
+  const sign=signed&&value>0n?'+':'';
+  const displayed=native?formatComparisonAmount(value,asset):formatComparisonPracticeUnits(value)+' practice units';
+  return '<span class="comparison-amount">'+h(sign+displayed)+'</span><small class="comparison-raw">'+h(sign+value.toString()+' '+(native?'stroops':'base units'))+'</small>';
+ };
+ const inline=value=>h(native?formatComparisonAmount(value,asset):formatComparisonPracticeUnits(value)+' practice units');
+ const same=c.rows.length-c.gainers-c.losers;
+ const capCards=[['Original cap',c.originalCap],['Alternative cap',c.alternativeCap],['Clear awards available after funding, before any vote',c.clearAvailable],['One held award',c.held]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+amount(value)+'</dd></div>').join('');
+ const stat=(label,body)=>'<div><dt>'+label+'</dt><dd>'+body+'</dd></div>';
+ const rowId=row=>'comparison-recipient-'+row.index;
+ const shortDelta=value=>(value>0n?'+':'')+formatComparisonPracticeUnits(value);
+ const changeGroup=(label,rows)=>'<div class="comparison-change-group"><h5>'+label+' ('+rows.length+')</h5>'+(rows.length?'<ul>'+rows.map(row=>'<li><a href="#'+rowId(row)+'" aria-label="'+h((row.index+1)+'. '+row.name+', '+shortDelta(row.delta)+' '+(native?'test XLM':'practice units')+', see recipient detail')+'"><span>'+h((row.index+1)+'. '+row.name)+'</span><strong>'+h(shortDelta(row.delta))+'</strong></a></li>').join('')+'</ul>':'<p class="subtle">None</p>')+'</div>';
+ const changeIndex=c.gainers+c.losers?'<section id="comparison-change-index" aria-labelledby="comparison-change-index-title"><h4 id="comparison-change-index-title">Who gains or loses on rejection?</h4><p class="subtle">Signed bonus changes in '+(native?'test XLM':'practice units')+'. Choose any row for both exact totals and base units.</p><div class="comparison-change-groups">'+changeGroup('Higher bonus',c.rows.filter(row=>row.delta>0n))+changeGroup('Lower bonus',c.rows.filter(row=>row.delta<0n))+'</div></section>':'<p class="comparison-no-change">No rejection bonus changes; every recipient stays the same.</p>';
+ const rows=c.rows.map(row=>{
+  const change=row.delta>0n?'higher':row.delta<0n?'lower':'same';
+  const side=(caption,eligible,bonus,room)=>'<div class="comparison-side"><h5>'+caption+'</h5><dl>'+stat('Total eligible',amount(eligible))+stat('Separate rejection bonus',amount(bonus))+(!row.held?stat('Room left under cap',amount(room)):'')+'</dl></div>';
+  return '<li class="comparison-row" id="'+rowId(row)+'" tabindex="-1" data-comparison-row="'+row.index+'"><div class="comparison-row-head"><div><h4>'+h((row.index+1)+'. '+row.name)+'</h4><p class="subtle">'+(row.held?'Held principal':'Clear principal (unchanged)')+': '+amount(row.principal)+'</p></div><span class="comparison-change '+change+'">'+(change==='higher'?'Higher bonus':change==='lower'?'Lower bonus':'Same bonus')+'</span></div><div class="comparison-sides">'+side('Original cap',row.originalEligible,row.originalBonus,row.originalHeadroom)+side('Alternative cap',row.alternativeEligible,row.alternativeBonus,row.alternativeHeadroom)+'</div><p class="comparison-delta"><strong>Change in eligible amount:</strong> '+amount(row.delta,true)+'</p>'+(row.held?'<p class="subtle">Held recipient gets no claim on rejection under either cap; the held award is redistributed.</p>':'')+'</li>';
+ }).join('');
+ return `<div class="comparison-results-head">
+  <h4 id="comparison-result-title" tabindex="-1">Cap comparison ready</h4>
+  <p id="comparison-summary" role="status"><strong>Your validated plan is unchanged.</strong> If reviewers reject the held award, ${c.gainers+c.losers} rejection bonuses change: ${c.gainers} higher, ${c.losers} lower, ${same} unchanged out of ${c.rows.length} awards.</p>
+  <p class="subtle">${native?'Native test XLM denomination, hypothetical practice only.':'Asset precision unverified. Here one practice unit means 10,000,000 base units on the planner’s input scale, not a verified token denomination.'} All results show exact amounts. No payment or network action occurred.</p>
+ </div>
+ <dl class="comparison-summary-grid">${capCards}</dl>
+ <p class="comparison-impact"><strong>${inline(c.moved)}</strong> of rejection bonuses shift between recipients (approximately ${h(c.movedHeldPercent)}% of the held amount, not of the pool). The total pool remains <strong>${inline(c.pool)}</strong> under both caps.</p>
+ ${changeIndex}
+ <section id="comparison-branches" aria-labelledby="comparison-branches-title">
+  <h4 id="comparison-branches-title">What happens under either cap?</h4>
+  <dl class="comparison-branches">
+   <div><dt>Before any vote</dt><dd>After funding, clear recipients can claim ${inline(c.clearAvailable)} in total. The held award is not yet claimable.</dd></div>
+   <div><dt>Two approvals</dt><dd>The matching votes transfer ${inline(c.voteTransfer)}. A separate fee-paying claim can then pay ${inline(c.approval.heldEligible)} to the fixed held recipient. Total eligible: ${inline(c.approval.totalEligible)} if every valid claim is made.</dd></div>
+   <div><dt>Two rejections</dt><dd>The matching votes transfer ${inline(c.voteTransfer)}. The held recipient gets zero. Clear recipients keep their original claim rights and may separately claim their rejection bonuses. Total eligible under either cap: ${inline(c.rejection.totalEligible)} if every valid claim is made.</dd></div>
+   <div><dt>No decision by cutoff</dt><dd>After the decision cutoff, a fee-paying caller can invoke expiry to return the unresolved ${inline(c.timeout.sponsorHeldRefund)} to the fixed sponsor. Clear claims for ${inline(c.timeout.totalEligible)} remain eligible through the claim cutoff.</dd></div>
+   <div><dt>After claim cutoff</dt><dd>A separate close returns any remaining unclaimed committed amount to the sponsor, including the held amount if still unresolved. No payment or refund is automatic.</dd></div>
+  </dl>
+ </section>
+ <section aria-labelledby="comparison-rows-title">
+  <h4 id="comparison-rows-title">Recipient outcomes if reviewers reject</h4>
+  <p class="subtle">Compare the original and alternative rights, not actual payments. Higher or lower refers only to the separate bonus; clear principal never changes.</p>
+  <ol id="comparison-rows" class="comparison-rows">${rows}</ol>
+ </section>`;
+}
 function ledgerBar(a){
  const total=a.total,values=[a.paid,a.refunded,a.total-a.paid-a.refunded],colors=['#477c53','#c5a660','#e5e5d3'];
  let start=0n;
@@ -238,7 +309,7 @@ function workspace(m,csrf,message='',failure=false){
  return shell('/workspace','Practice workspace','<section class="pagehead"><div><p class="eyebrow">Practice workspace</p><h1>'+h(m.title)+'</h1><p>'+directions+'</p></div><div class="head-actions">'+poolLink+action(csrf,'reset','Start over',{secondary:true})+'</div></section><div class="notice practice-note" role="note"><strong>Practice only</strong><div><p>Every action is simulated. '+(browserLocal?'Leaving or reloading resets this round. Save the plan to reopen it.':'This local session expires. Save the plan to reopen it.')+'</p><details><summary>What gets saved?</summary><p>The saved file keeps the validated plan. Action history is temporary. '+(browserLocal?'Practice stays in this tab.':'The local server keeps practice in an expiring memory-only session.')+' Practice uses no keys, signing, fees or public network requests. Practice cutoffs can be hypothetical. There is no current ledger, on-network TTL, asset contract or trustline check. See <a href="/evidence">recorded Testnet proof</a> separately.</p></details></div></div>'+(message?'<div class="feedback '+(failure?'bad':'')+'" role="'+(failure?'alert':'status')+'">'+h(message)+'</div>':'')+
  '<div class="practice-jumps" role="group" aria-label="Jump to a practice role"><a href="#sponsor">Sponsor</a><a href="#recipients">Recipients</a><a href="#reviewers">Reviewers</a><a href="#cutoffs">Clock &amp; close</a></div>'+
  '<div class="summary"><div><small>'+(s.funded?'Funded (simulated)':'Planned pool')+'</small><strong>'+money(a.total)+'</strong><span>practice units</span></div><div><small>Collected</small><strong>'+money(a.paid)+'</strong><span>practice units</span></div><div><small>Returned</small><strong>'+money(a.refunded)+'</strong><span>practice units</span></div><div><small>In round</small><strong>'+money(a.remaining)+'</strong><span>practice units</span></div></div><section class="balance">'+ledgerBar(a)+'<p><span class="dot paid"></span> Collected <span class="dot refunded"></span> Returned <span class="dot left"></span> '+(s.funded?'Remaining':'Planned')+'</p></section>'+
- '<div class="workspace-grid"><div class="primary-col"><section class="panel practice-step" id="sponsor" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">01 / Sponsor</p><h2>Set the practice policy</h2><p class="subtle">'+(s.funded?'Terms are locked. No reviewer can edit the payees, amounts or cap.':'Review the roster, roles, cutoff and cap before funding the practice round.')+'</p></div>'+pill(s.funded?'Locked':'Editable')+'</div>'+(!s.funded?draftFields(m.fields,csrf):'<dl class="policy"><div><dt>Award cap</dt><dd>'+h(m.draft.cap)+'</dd></div><div><dt>Review cutoff</dt><dd>'+p.decision_end+'</dd></div><div><dt>Claim cutoff</dt><dd>'+p.claim_end+'</dd></div></dl><p class="subtle">Locked sponsor <code class="practice-address">'+h(p.sponsor)+'</code>Asset <code class="practice-address">'+h(p.asset)+'</code></p>')+manifestDesk(m,csrf,browserLocal)+fundHelp+readiness+'<div class="right-actions">'+action(csrf,'fund',s.funded?'Practice pool funded':browserLocal?'Fund practice pool':'Fund last validated plan (ignores unsaved edits)',{disabled:s.funded,context:'as sponsor',description:'fund-help'})+'</div>'+lifetime+'</section><section class="panel practice-step" id="recipients" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">02 / Recipients</p><h2>Collect awards</h2><p class="subtle">Clear awards can be claimed before a decision. Collect the held award or rejection bonuses separately.</p>'+(!s.funded?'<p class="role-tip">First, <a href="#fund-help">fund the practice pool</a> to enable claims.</p>':'')+'</div></div>'+rows+'</section></div><aside class="secondary-col"><section class="panel practice-step" id="reviewers" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">03 / Reviewers</p><h2>Decide one award</h2>'+(!s.funded?'<p class="role-tip">To enable reviewer votes, <a href="#fund-help">fund the practice pool</a> using the sample plan or your own.</p>':'')+'<p class="subtle">'+count(s.approvals)+' approve · '+count(s.rejections)+' reject. Two matching votes decide.</p></div></div>'+reviewerContext+reviewers+'</section><section class="panel practice-step" id="cutoffs" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">04 / Cutoffs and return</p><h2>Practice clock</h2></div></div><dl class="policy"><div><dt>Current ledger</dt><dd>'+n(m.ledger)+'</dd></div><div><dt>Review through</dt><dd>'+n(p.decision_end)+'</dd></div><div><dt>Claim through</dt><dd>'+n(p.claim_end)+'</dd></div></dl><p id="clock-help" class="subtle">'+clockHelp+' Passing a cutoff moves to the next ledger and cannot be undone in this round.</p><div class="stack-actions">'+clock('decision-passed','Pass review cutoff',!available||!decisionOpen)+clock('expire','Return unresolved award',!available||!a.pending||decisionOpen)+clock('claim-passed','Pass claim cutoff',!available||claimEnded)+clock('close','Close and return remainder',!available||!claimEnded,false)+'</div></section></aside></div><section class="panel journal"><div class="panel-head"><div><p class="eyebrow">Reconciliation</p><h2>Local action journal</h2><p class="subtle">The accounting is checked after each practice action. No transaction hashes are fabricated.</p></div></div>'+events+'</section>');
+ '<div class="workspace-grid"><div class="primary-col"><section class="panel practice-step" id="sponsor" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">01 / Sponsor</p><h2>Set the practice policy</h2><p class="subtle">'+(s.funded?'Terms are locked. No reviewer can edit the payees, amounts or cap.':'Review the roster, roles, cutoff and cap before funding the practice round.'+(browserLocal?' <a href="#policy-comparison">Compare caps or try the 2025 Giveth illustration.</a>':''))+'</p></div>'+pill(s.funded?'Locked':'Editable')+'</div>'+(!s.funded?draftFields(m.fields,csrf):'<dl class="policy"><div><dt>Award cap</dt><dd>'+h(m.draft.cap)+'</dd></div><div><dt>Review cutoff</dt><dd>'+p.decision_end+'</dd></div><div><dt>Claim cutoff</dt><dd>'+p.claim_end+'</dd></div></dl><p class="subtle">Locked sponsor <code class="practice-address">'+h(p.sponsor)+'</code>Asset <code class="practice-address">'+h(p.asset)+'</code></p>')+(browserLocal&&!s.funded?comparisonDesk(m):'')+manifestDesk(m,csrf,browserLocal)+fundHelp+readiness+'<div class="right-actions">'+action(csrf,'fund',s.funded?'Practice pool funded':browserLocal?'Fund practice pool':'Fund last validated plan (ignores unsaved edits)',{disabled:s.funded,context:'as sponsor',description:'fund-help'})+'</div>'+lifetime+'</section><section class="panel practice-step" id="recipients" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">02 / Recipients</p><h2>Collect awards</h2><p class="subtle">Clear awards can be claimed before a decision. Collect the held award or rejection bonuses separately.</p>'+(!s.funded?'<p class="role-tip">First, <a href="#fund-help">fund the practice pool</a> to enable claims.</p>':'')+'</div></div>'+rows+'</section></div><aside class="secondary-col"><section class="panel practice-step" id="reviewers" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">03 / Reviewers</p><h2>Decide one award</h2>'+(!s.funded?'<p class="role-tip">To enable reviewer votes, <a href="#fund-help">fund the practice pool</a> using the sample plan or your own.</p>':'')+'<p class="subtle">'+count(s.approvals)+' approve · '+count(s.rejections)+' reject. Two matching votes decide.</p></div></div>'+reviewerContext+reviewers+'</section><section class="panel practice-step" id="cutoffs" tabindex="-1"><div class="panel-head"><div><p class="eyebrow">04 / Cutoffs and return</p><h2>Practice clock</h2></div></div><dl class="policy"><div><dt>Current ledger</dt><dd>'+n(m.ledger)+'</dd></div><div><dt>Review through</dt><dd>'+n(p.decision_end)+'</dd></div><div><dt>Claim through</dt><dd>'+n(p.claim_end)+'</dd></div></dl><p id="clock-help" class="subtle">'+clockHelp+' Passing a cutoff moves to the next ledger and cannot be undone in this round.</p><div class="stack-actions">'+clock('decision-passed','Pass review cutoff',!available||!decisionOpen)+clock('expire','Return unresolved award',!available||!a.pending||decisionOpen)+clock('claim-passed','Pass claim cutoff',!available||claimEnded)+clock('close','Close and return remainder',!available||!claimEnded,false)+'</div></section></aside></div><section class="panel journal"><div class="panel-head"><div><p class="eyebrow">Reconciliation</p><h2>Local action journal</h2><p class="subtle">The accounting is checked after each practice action. No transaction hashes are fabricated.</p></div></div>'+events+'</section>');
 }
 function receiptRow(r,label,value,stamp=null){
  return '<li class="receipt"'+(stamp?' id="receipt-'+h(r.stage)+'" tabindex="-1"':'')+'><div><strong>'+h(label)+'</strong><small>Ledger '+n(r.ledger)+' · Transaction order '+n(r.applicationOrder)+(stamp?' · <time datetime="'+h(stamp)+'">'+h(stamp.slice(8,10))+' Dec '+h(stamp.slice(11,19))+' UTC</time>':'')+'</small><code>'+h(r.hash)+'</code></div><div class="receipt-action"><b>'+h(value||'Recorded receipt')+'</b><a class="button secondary" aria-label="View receipt for '+h(label)+'" href="'+receiptUrl(r.hash)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">View receipt <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12L12 4M5 4h7v7"/></svg></a></div></li>';
@@ -271,7 +342,7 @@ function guide(walletFixture=false,liveInspector=false,hosted=false,staticPages=
   <section class="panel prose guide-panel">
    <h2>Start with the sample</h2>
    <ol class="guide-steps">
-    <li><a href="${work}#sponsor">Set up as the sponsor</a><p>${staticPages?'Choose Review pool to start with the sample.':'Review the sample awards.'} You can also enter 2–16 awards of your own. Choose one to hold. Validate edits before funding the practice pool.</p></li>
+    <li><a href="${work}#sponsor">Set up as the sponsor</a><p>${staticPages?'Choose Review pool to start with the sample.':'Review the sample awards.'} You can also enter 2–16 awards of your own. Choose one to hold. Validate edits before funding the practice pool.${staticPages?' Before funding, <a href="/workspace/#policy-comparison">compare award caps</a> to preview rejection bonuses without changing your validated plan.':''}</p></li>
     <li><a href="${work}#recipients">Collect as a recipient</a><p>Use Recipients in the same workspace. Collect a clear award before voting. The held amount stays locked.</p></li>
     <li><a href="${work}#reviewers">Decide as reviewers</a><p>Try two approvals, then collect the held award. Start over to test two rejections or a split vote. Use Clock &amp; close to pass a cutoff.</p></li>
    </ol>
@@ -316,4 +387,4 @@ function decorateExhibit(original){
  const styles=[...html.matchAll(/<style>([\s\S]*?)<\/style>/g)];if(styles.length!==1)throw Error('EXHIBIT_STYLE');
  return {html,style:styles[0][1]};
 }
-module.exports={home,workspace,proof,guide,shell,inspectorNav,decorateExhibit};
+module.exports={home,workspace,proof,guide,shell,inspectorNav,decorateExhibit,comparisonResults};

@@ -20,6 +20,8 @@ Start with the user path you need. No account, faucet, credentials or money is n
 | Recipient | [Inspect round](https://roundclose.dolepee.com/inspect/): open a recorded example, see individual award accounting or enter a compatible public Testnet contract for a fresh read. |
 | Reviewer | [Check my role](https://roundclose.dolepee.com/policy/#open-plan): compare an intended policy with a separately obtained observation; in Practice, rehearse matching approval/rejection votes. |
 
+**Before you fund (browser practice only):** Open the [hosted Workspace](https://roundclose.dolepee.com/workspace/), choose **Compare caps before funding** and compare the validated plan with an alternate per-recipient cap. See which clear recipients would receive larger or smaller rejection bonuses, what remains unchanged on approval, and what can return to the sponsor on timeout. Preview leaves the original plan unchanged. Read the [public-data practice example](docs/giveth-settlement-benchmark.md#counterfactual-cap-comparison-before-funding) and the [policy comparison guide](DETAILS.md#compare-caps-before-funding).
+
 **60-second starting path:** Open Workspace, use the example roster, validate and simulate funding. Pay one clear award; see that the held award is still pending. Cast approvals from two different reviewer slots, then collect the held award. This is an illustrative browser-local simulation, not a transaction or a timed performance benchmark. Compare this with [SBWD on Testnet](https://roundclose.dolepee.com/evidence/sbwd/).
 
 ## Run a three-recipient Testnet round
@@ -43,7 +45,7 @@ For SBWD, one operator controlled the sponsor and the two voting accounts. Revie
 | Two matching rejections | The disputed amount can be claimed only as precomputed capped proportional bonuses to eligible clear recipients. |
 | Timeouts | A separate call after the decision cutoff can refund the unresolved hold; after the claim cutoff a close call refunds the unclaimed committed amount to the fixed sponsor. |
 
-No service is scheduled to call the contract automatically, and people decide disputes. The scope is **one hold in a 2–16-recipient round**, not fundraising, eligibility discovery, KYC, or complete quadratic-funding computation. The [technical guide](DETAILS.md#why-use-one-pool) explains native Stellar Asset Contract settlement, deterministic rounding and exact ledger boundaries.
+No service is scheduled to call the contract automatically, and people decide disputes. The scope is **one hold in a 2–16-recipient round**, not fundraising, eligibility discovery, KYC, or complete quadratic-funding computation. The [technical guide](DETAILS.md#why-use-one-pool) explains native Stellar Asset Contract settlement, deterministic rounding and exact ledger boundaries. The pre-funding cap comparison is local practice, not a live rejection or an amendment to a funded contract.
 
 What differentiates this from ordinary payment batches, claimable balances or milestone escrow is the **fixed post-funding decision branch** and predetermined fallback recipient, not the ability simply to pay clear awards early. The [documented comparison](DETAILS.md#documented-comparator--same-terms-different-controls) includes Stellar Disbursement Platform (which is stronger at bulk onboarding and operations), multisig, claimable balances and Trustless Work. No savings, market adoption or performance advantage is asserted.
 
@@ -81,7 +83,7 @@ npm run test:pages
 
 Use a fresh checkout because the static build refuses to overwrite an existing output directory. These checks require the installed dependencies but do not need a wallet or fresh ledger access. The [28 December 21:06 UTC offline CI run](https://github.com/dolepee/roundclose/actions/runs/52385475601) passed all four test groups (212 application, 5 cutoff, 10 historical/practice, 40 Pages; 267 total) and the separate source-input check and fresh static build, on commit [`2d94e4c`](https://github.com/dolepee/roundclose/commit/2d94e4cdc4216579b9d6f4c8f86b4589229a1105). This is a dated result for that commit, not a count or guarantee for later source. [Check what the tests establish](DETAILS.md#test-coverage).
 
-To start the local workspace separately, run `npm start` and open the printed loopback URL; stop it with Ctrl+C when done. Local and preview origins allow file review and offline tests. They cannot use the live Testnet wallet controls.
+To start the separate local interface, run `npm start` and open the printed loopback URL; stop it with Ctrl+C when done. The default local HTTP interface does not include the cap comparison, which is part of the hosted/static browser Workspace. Local and preview origins allow file review and offline tests. They cannot use the live Testnet wallet controls.
 
 For the dated retained Horizon observations, run `node evidence/3gry/verify-horizon-observations.cjs`. This is an offline check of the selected historical public records, not a fresh provider read. See the [3GRY](evidence/3gry/HORIZON-READBACK-20261228.md) and [RCUSD](evidence/rcusd-dec18/HORIZON-READBACK-20261228.md) companions for scope and limitations.
 
