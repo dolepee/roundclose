@@ -53,6 +53,8 @@ if(sbwd.doc.closed){
 }
 const jdbs=require('../app/round-jdbs-build.cjs').assets();
 recorded.jdbs=jdbs.view;
+const o3e3=require('../app/round-o3e3-build.cjs').assets();
+recorded.o3e3=o3e3.view;
 code.set('./recorded-operator-snapshots.cjs','module.exports='+JSON.stringify(recorded)+';');
 const entry=fs.readFileSync(path.join(__dirname,'browser-entry.js'),'utf8');
 let bundle="'use strict';\n(function(){\nconst modules=Object.create(null),cache=Object.create(null);let Buffer;\n";
@@ -65,10 +67,13 @@ write('evidence/sbwd/index.html',decorate(sbwd.html));
 for(const [name,data] of sbwd.files)write('reports/sbwd/'+name,data);
 write('evidence/jdbs/index.html',decorate(jdbs.html));
 for(const [name,data] of jdbs.files)write('reports/jdbs/'+name,data);
-const entryJDBS='<a class="button primary" href="/evidence/jdbs/">JDBS · Rejection · '+jdbs.doc.receiptCount+' receipts</a>';
+write('evidence/o3e3/index.html',decorate(o3e3.html));
+for(const [name,data] of o3e3.files)write('reports/o3e3/'+name,data);
+const entryO3E3='<a class="button primary" href="/evidence/o3e3/">O3E3 · Split vote · '+o3e3.doc.receiptCount+' receipts</a>';
+const entryJDBS='<a class="button secondary" href="/evidence/jdbs/">JDBS · Rejection · '+jdbs.doc.receiptCount+' receipts</a>';
 const entrySBWD='<a class="button secondary" href="/evidence/sbwd/">SBWD · Approval · '+sbwd.doc.receiptCount+' receipts</a>';
 const additional=require('../app/round-3gry-build.cjs').assets();
-const original=view.proof(e,{staticPages:true}).replace('Three native-XLM rounds with exact receipt links, plus a separate historical issued-test RCUSD rejection and capped redistribution proof.', 'Follow two rounds on the public site. JDBS shows where a rejected award went. SBWD shows an approved award. The earlier 3GRY, SBR7Q and RCUSD records are separate.');
+const original=view.proof(e,{staticPages:true}).replace('Three native-XLM rounds with exact receipt links, plus a separate historical issued-test RCUSD rejection and capped redistribution proof.', 'O3E3 shows two clear payments during a 1–1 vote. JDBS shows where a rejected award went. SBWD shows an approved award. The earlier 3GRY, SBR7Q and RCUSD records are separate.');
 const marker='See payments and award notices</a>';
 if(original.split(marker).length!==2)throw Error('EVIDENCE_NAV');
 const entry3gry='<a class="button secondary" href="/evidence/3gry/">3GRY · '+additional.doc.receiptCount+' receipts</a>';
@@ -76,7 +81,7 @@ const legacyLink='<a class="button primary" href="/award/#closed-recipients">'+m
 if (original.split(legacyLink).length!==2) throw Error('AWARD_PATH');
 const older='<a class="button secondary" href="/award/#closed-recipients">SBR7Q · Award notices</a>';
 write('evidence/index.html',decorate(original.replace('<div class="head-actions">','<div class="actions">')
-  .replace(legacyLink,entryJDBS+entrySBWD+entry3gry+older)));
+  .replace(legacyLink,entryO3E3+entryJDBS+entrySBWD+entry3gry+older)));
 write('evidence/3gry/index.html',decorate(additional.html));
 for(const [name,data]of additional.files)write('reports/3gry/'+name,data);
 // Publish the exact already-verified historical RCUSD projection as a separate download.
@@ -88,12 +93,12 @@ write('guide/index.html',decorate(view.guide(false,true,true,true)));
 write('workspace/index.html',decorate(view.workspace(model.buildDraft(),'browser-local-no-token','Browser-local practice needs JavaScript. You can view recorded receipts and recipient notices without it.',false).replace(/<button\b(?![^>]*\bdisabled\b)/g,'<button disabled'),true));
 const address=e.sbr7q.round,guard=JSON.parse(fs.readFileSync(path.join(root,'evidence','sbr7q','closed-guard-observation.json'),'utf8'));if(guard.round!==address||guard.status!=='DENIED_STATE'||guard.code!==3||guard.fixtureOnly!==false||guard.signed!==false||guard.submitted!==false||guard.ledgerEntryInclusionProven!==false||guard.preLedger!==6456389||guard.resultSha256!=='7849fd8fd85f9b2467a906c4cd1ab778c2bf8665f56dfb630105804a7933c630')throw Error('GUARD_OBSERVATION_PIN');const browserGuard=JSON.parse(fs.readFileSync(path.join(root,'evidence','sbr7q','closed-guard-browser-observation.json'),'utf8'));if(browserGuard.round!==address||browserGuard.code!==3||browserGuard.preLedger!==6458171||browserGuard.postLedger!==6458171||browserGuard.observedUnsignedSimulations!==1||browserGuard.observedApplicationRequests!==9||browserGuard.productionOriginTested!==false||browserGuard.resultSha256!=='9511b693da4b4e4a522a92321755b6bb745cb78bdc85fff21279d96b42b7172c')throw Error('BROWSER_GUARD_OBSERVATION_PIN');
 const guardArchive='<section class="panel proof-panel" aria-label="Recorded closed-round guard observation"><p class="eyebrow">Recorded Testnet simulation / not current</p><h2>Closed round refused another payout.</h2><p>On 26 December 2026 at 17:20 UTC, the official Gateway simulated the first award claim on the already closed SBR7Q round and returned <strong>Denied::State (code 3)</strong>. The pre-read, simulation and post-read shared ledger 6,456,389; observed entries and source sequence were unchanged. No signature, submission or fee. This is an actual recorded unsigned refusal, not another Testnet receipt or a live rejected-vote round.</p><p class="subtle">A separate ordinary isolated Chrome browser using normal cross-origin checks reproduced the refusal at ledger 6,458,171 on 26 December 2026 at 19:48 UTC (nine application requests, one unsigned simulation, no wallet). That check used a loopback origin.</p><p class="subtle">On 29 December 2026 at 13:09 UTC, signed-out Chrome on <strong>roundclose.dolepee.com</strong> reproduced the expected State refusal (code 3). The pre-read, unsigned simulation and post-read all used ledger 6,505,217. The observed entries stayed unchanged. No signature, submission or fee.</p><p class="subtle">These historical observations are not current checks. The seven settlement receipts remain the transaction evidence; a simulation is provider-observed, not cryptographic ledger-entry inclusion proof.</p></section>';
-const awardLinks='<div class="inspect-tools" role="group" aria-label="Recorded recipient payouts"><strong>Recipient records</strong><a href="/evidence/jdbs/#awards">JDBS · Rejection payouts</a><a href="/evidence/sbwd/#awards">SBWD · Approval payouts</a></div>';
+const awardLinks='<div class="inspect-tools" role="group" aria-label="Recorded recipient payouts"><strong>Recipient records</strong><a href="/evidence/o3e3/#awards">O3E3 · Split vote payouts</a><a href="/evidence/jdbs/#awards">JDBS · Rejection payouts</a><a href="/evidence/sbwd/#awards">SBWD · Approval payouts</a></div>';
 const inspect=require('../app/inspection-page.cjs').staticPage(view.shell,recorded,guardArchive,awardLinks);
 const roundBuilder=require('./round-build.cjs');
 const roundFlow=roundBuilder.build({code,app,write,decorate,shell:view.shell,H});
 write('policy/index.html',decorate(require('../app/organizer-policy-view.cjs').page(view.shell),true));
-for(const [name,data] of require('../app/operator-state-change-build.cjs').assets(code,sbwd,jdbs))write(name,data);
+for(const [name,data] of require('../app/operator-state-change-build.cjs').assets(code,sbwd,jdbs,o3e3))write(name,data);
 write('inspect/index.html',decorate(inspect,true,true));
 for(const [name,data] of require('../app/recipient-award-build.cjs').buildAwardAssets(awardLinks))write(name,data);
 const timeout=fs.readFileSync(path.join(app,'recorded-timeout-exhibit.html'),'utf8');if(H(timeout)!=='7e7b0a768ae8199712f6aa15f31b603e1a918f151d35339ae7bdbf82ce57e7bd')throw Error('EXHIBIT_PIN');const derived=view.decorateExhibit(timeout),styleHash=crypto.createHash('sha256').update(derived.style).digest('base64');write('proof/recorded-timeout/index.html',derived.html);
@@ -110,6 +115,8 @@ const inventory=fs.readdirSync(out,{recursive:true,withFileTypes:true})
   .map(file=>H(fs.readFileSync(path.join(out,file)))+'  '+file+'\n').join('');
 fs.writeFileSync(path.join(__dirname,'STATIC-SHA256SUMS.txt'),inventory);
 const staticInputs=[...roundBuilder.inputs,
+  'app/round-o3e3-build.cjs','app/round-o3e3-view.cjs','evidence/o3e3/files.json',
+  ...Object.keys(require('../evidence/o3e3/files.json')).map(k=>'evidence/o3e3/'+k),
   'app/round-jdbs-build.cjs','app/round-jdbs-view.cjs','evidence/jdbs/files.json',
   ...Object.keys(require('../evidence/jdbs/files.json')).map(k=>'evidence/jdbs/'+k),
   'app/round-sbwd-build.cjs','evidence/sbwd/files.json',

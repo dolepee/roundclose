@@ -178,7 +178,8 @@ function page(shell){
   <div class="policy-setup">
   <div class="policy-examples" id="sbwd">
    <h3 id="jdbs">Try an example</h3>
-   <div class="actions">
+   <div class="actions" id="o3e3">
+    <button class="button secondary" id="policy-demo-o3e3" disabled type="button">Recorded split vote · O3E3</button>
     <button class="button secondary" id="policy-demo-jdbs" disabled type="button">Recorded rejection · JDBS</button>
     <button class="button secondary" id="policy-demo-sbwd" disabled type="button">Recorded approval · SBWD</button>
     <button class="button secondary" id="policy-demo-approved" disabled type="button">Recorded approval · SBR7Q</button>
@@ -186,7 +187,7 @@ function page(shell){
     <button class="button secondary" id="policy-demo-timeout" disabled type="button">Recorded timeout · ITOT</button>
     <button class="button secondary" id="policy-fiction" disabled type="button">Load fictional cap example</button>
    </div>
-   <p class="subtle">Each example reconstructs a policy from its dated report. JDBS shows rejection and SBWD shows approval on the public site. SBR7Q and 3GRY are separate historical rounds. Choose an address and compare to see the recorded outcome.</p>
+   <p class="subtle">Each example reconstructs a policy from its dated report. O3E3 shows what happened during a tie. JDBS shows rejection and SBWD shows approval on the public site. SBR7Q and 3GRY are separate historical rounds. Choose an address and compare to see the recorded outcome.</p>
   </div>
   <div class="policy-paste" id="open-plan" tabindex="-1">
   <h3>Use your own plan</h3>
@@ -235,7 +236,9 @@ function showSettlement(box,el,units,x){
  const saved=v.source==='browser-local-saved-observation';
  const imported=v.source==='user-supplied-state-report';
  const fmt=n=>units(n,v.asset);
- const who=s.role==='sponsor'?'Sponsor':(s.role==='reviewer'?'Reviewer ':'Recipient ')+(s.index+1);
+ const tiedRole=r&&v.source==='retained-provider-observation'&&v.round==='CCGRJKNLFU2CE7CDACFG76UUDTYVNCV5FK4TME3CODNNA3J6F7XDO3E3'&&s.role==='reviewer';
+ const who=tiedRole?['Reviewer A','Reviewer B','Reviewer C · Tie-breaker'][s.index]:
+   s.role==='sponsor'?'Sponsor':(s.role==='reviewer'?'Reviewer ':'Recipient ')+(s.index+1);
  const header=el('p',(imported?'Imported report':saved?'Saved in this browser':'Recorded Testnet')+' · Ledger '+v.ledger);
  header.className='eyebrow';
  const heading=el('h3',who+(imported?' · Reported outcome':' · Historical outcome'));
@@ -308,6 +311,12 @@ function showSettlement(box,el,units,x){
   link.className='button secondary';
   box.append(link);
  }
+ if(r&&v.source==='retained-provider-observation'&&v.round==='CCGRJKNLFU2CE7CDACFG76UUDTYVNCV5FK4TME3CODNNA3J6F7XDO3E3'){
+  const link=el('a','Open O3E3 record and notices');
+  link.href='/evidence/o3e3/'+(r.type==='recipient-state'?'#award-'+(r.recipientIndex+1):'#split');
+  link.className='button secondary';
+  box.append(link);
+ }
  if(r&&v.source==='retained-provider-observation'&&v.round==='CD7ANXTDTEK7P55HQDSKT3JIXXXS4RX44MSFZOZJ4E6WPDARQDJSJDBS'){
   const link=el('a','Open JDBS record and notices');
   link.href='/evidence/jdbs/'+(r.type==='recipient-state'?'#award-'+(r.recipientIndex+1):'#actions');
@@ -352,7 +361,7 @@ function mount(doc,recorded,storage){
   o.value=key;
   selection.append(o);
  }
- const recordingNames={jdbs:'Recorded rejection · JDBS',sbwd:'Recorded approval · SBWD',approved:'Recorded approval · SBR7Q','3gry':'Recorded approval · 3GRY',timeout:'Recorded timeout · ITOT'};
+ const recordingNames={o3e3:'Recorded split vote · O3E3',jdbs:'Recorded rejection · JDBS',sbwd:'Recorded approval · SBWD',approved:'Recorded approval · SBR7Q','3gry':'Recorded approval · 3GRY',timeout:'Recorded timeout · ITOT'};
  for(const [key,v] of Object.entries(recorded))option(key,recordingNames[key],v,'retained-provider-observation');
  function clearPersonal(){
   box.hidden=true;
@@ -595,7 +604,7 @@ function mount(doc,recorded,storage){
    status.textContent='Ledger '+v.ledger+' · '+v.round;
    feedback.textContent=recordingNames[k]+' loaded with its dated state report. Choose an address and compare. No current read.';
  }
- for(const k of ['approved','3gry','timeout','sbwd','jdbs']){
+ for(const k of ['approved','3gry','timeout','sbwd','jdbs','o3e3']){
   bind('#policy-demo-'+k,()=>loadRecorded(k),feedback);
  }
  function download(name,value){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'})),a=el('a');a.href=url;a.download=name;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -650,7 +659,7 @@ function mount(doc,recorded,storage){
   download('roundclose-policy-comparison-'+comparison.comparisonSha256.slice(0,10)+'.json',packet);
  });
  for(const id of ['#policy-input','#policy-import','#policy-fiction','#policy-demo-approved','#policy-demo-3gry','#policy-demo-timeout','#policy-observation'])q(id).disabled=false;
- for(const name of ['sbwd','jdbs']){
+ for(const name of ['sbwd','jdbs','o3e3']){
   if(!recorded[name])continue;
   q('#policy-demo-'+name).disabled=false;
   if(doc.defaultView?.location?.hash==='#'+name)loadRecorded(name,false);

@@ -2,7 +2,7 @@
 
 Choose this option for a new three-recipient round when the committee has yet to decide the second award. The other two recipients can collect during a disagreement. Voting is public. A reviewer who wants to abstain can leave without voting.
 
-The split-vote workflow has been exercised offline. SBWD and JDBS are separate Testnet rounds with matching votes. Neither demonstrates a tie, independent human participation or signing by a recipient.
+In [O3E3](https://roundclose.dolepee.com/evidence/o3e3/), two clear payments went through at 1–1. Reviewer C broke the tie and two separate claims paid the bonuses. One operator switched accounts in the same browser profile for the sponsor and three reviewers. A fresh browser reopened the saved file. C signed in the original profile. No recipient signed. SBWD and JDBS are separate rounds with matching votes.
 
 ## Before funding
 

@@ -65,9 +65,23 @@ function jdbsPairs(record = require('./round-jdbs-build.cjs').assets()) {
   return pairs;
 }
 
-function assets(code, sbwd, jdbs) {
+// Separate the two clear transfers, the deciding vote and the bonus claims.
+// An observed accounting change alone cannot prove transaction order.
+function o3e3Pairs(record = require('./round-o3e3-build.cjs').assets()) {
+  const read = key => C.parseReport(record.files.get('after-'+key+'.json'));
+  const split = read('split'), clear = read('clear-awards'), vote = read('tie-break'), bonuses = read('bonuses');
+  const pairs = {
+    'o3e3-split': {label:'O3E3 · During the tie',earlier:split,later:clear,evidenceHref:'/evidence/o3e3/#action-5'},
+    'o3e3-vote': {label:'O3E3 · Deciding vote',earlier:clear,later:vote,evidenceHref:'/evidence/o3e3/#action-7'},
+    'o3e3-bonuses': {label:'O3E3 · Both bonuses',earlier:vote,later:bonuses,evidenceHref:'/evidence/o3e3/#action-8'}
+  };
+  for (const pair of Object.values(pairs)) C.compareReports(pair.earlier,pair.later);
+  return pairs;
+}
+
+function assets(code, sbwd, jdbs, o3e3) {
   const V = require('./product-view.cjs'), view = require('./operator-state-change-view.cjs');
-  const pair = retainedPair(), examples = {...jdbsPairs(jdbs),...sbwdPairs(sbwd)};
+  const pair = retainedPair(), examples = {...o3e3Pairs(o3e3),...jdbsPairs(jdbs),...sbwdPairs(sbwd)};
   const source = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
   const modules = new Map();
   for (const name of ['buffer', 'base64-js', 'ieee754', 'node:crypto', '@stellar/stellar-sdk',
@@ -97,7 +111,7 @@ function assets(code, sbwd, jdbs) {
     ['compare/change.css', source('operator-state-change.css')]]);
 }
 
-module.exports = {assets, retainedPair, sbwdPairs, jdbsPairs};
+module.exports = {assets, retainedPair, sbwdPairs, jdbsPairs, o3e3Pairs};
 
 if (require.main === module) {
   try {

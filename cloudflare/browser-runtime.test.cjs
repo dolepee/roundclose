@@ -19,9 +19,13 @@ test('actual shipped browser SDK + reader replay exact public state, wrong code 
 });
 test('static dist explicit only, CSP forms cannot POST, no private/raw paths',()=>{
  const files=[];function rec(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())rec(p);else files.push(path.relative(dist,p));}}rec(dist);
+ const o3e3=['creation','funding','a-vote','split','first-clear','clear-awards','tie-break','first-bonus','bonuses'];
+ if(require('../evidence/o3e3/receipt-index.json').closed)o3e3.push('close');
  const jdbs=['creation','funding','first-claim','clear-awards','first-vote','votes','bonus'];
  if(require('../evidence/jdbs/receipt-index.json').closed)jdbs.push('close');
- assert.deepEqual(files.sort(),['evidence/jdbs/index.html',...jdbs.map(k=>'reports/jdbs/after-'+k+'.json'),
+ assert.deepEqual(files.sort(),['evidence/o3e3/index.html',...o3e3.map(k=>'reports/o3e3/after-'+k+'.json'),
+  'reports/o3e3/receipt-index.json','reports/o3e3/intended-policy.json','reports/o3e3/notice-1.json','reports/o3e3/notice-2.json','reports/o3e3/notice-3.json',
+  'evidence/jdbs/index.html',...jdbs.map(k=>'reports/jdbs/after-'+k+'.json'),
   'reports/jdbs/receipt-index.json','reports/jdbs/intended-policy.json','reports/jdbs/notice-1.json','reports/jdbs/notice-2.json','reports/jdbs/notice-3.json',
   'evidence/sbwd/index.html','reports/sbwd/after-awards.json','reports/sbwd/after-close.json','reports/sbwd/after-votes.json','reports/sbwd/intended-policy.json','reports/sbwd/notice-1.json','reports/sbwd/notice-2.json','reports/sbwd/notice-3.json','reports/sbwd/receipt-index.json',
   'round/index.html','round/flow.css','round/flow.js','evidence/3gry/index.html','reports/3gry/accounting.csv','reports/3gry/after-awards.json','reports/3gry/after-close.json','reports/3gry/after-funding.json','reports/3gry/comparison.json','reports/3gry/horizon-observation-20261228.json','reports/3gry/intended-policy.json','reports/3gry/notice-1.json','reports/3gry/notice-2.json','reports/3gry/notice-3.json','reports/3gry/receipt-index.json','404.html','LICENSES.txt','compare/index.html','compare/change.css','compare/change.js','_headers','evidence/index.html','favicon.svg','guide/index.html','index.html','inspect/index.html','policy/index.html','product.css','proof/recorded-timeout/index.html','reports/rcusd-dec18/horizon-effects-observation-20261228.json','reports/sbr7q-reconciliation.csv','reports/sbr7q-reconciliation.json','roundclose-browser.js','stellar-sdk.min.js','workspace/index.html','award/index.html','award/notice.css',...['CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6440875','CC7HYETPFLOEH7ARD46Q2CVXA6YLFHSXM4UHED53ISKCAVFBV6QSBR7Q/6450534','CBDZTTTNPIRMOZMV3SQ4YTCXMCPVC5QKBPMUYIM4LTQL3VAMBVCPITOT/6458528'].flatMap(r=>[1,2,3].flatMap(i=>['index.html','notice.json'].map(f=>'award/'+r+'/'+i+'/'+f)))].sort());

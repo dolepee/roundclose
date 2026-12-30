@@ -104,7 +104,7 @@ function page(retained, examples = {}) {
   const c = C.compareReports(retained.earlier, retained.later);
   return '<section class="pagehead"><div><p class="eyebrow">Grant operations · Read only</p>' +
     '<h1>Compare settlement reports</h1><p>See who was paid, what remained eligible and how much returned to the sponsor between two observations of one round.</p></div></section>' +
-    (Object.keys(examples).length ? '<section class="panel" id="change-presets" hidden aria-label="Recorded settlement comparisons"><h2>Choose a recorded comparison</h2><p>JDBS shows rejection and a bonus payment. SBWD shows approval. SBR7Q is a separate historical round. These comparisons run on this device.</p><div class="actions">' +
+    (Object.keys(examples).length ? '<section class="panel" id="change-presets" hidden aria-label="Recorded settlement comparisons"><h2>Choose a recorded comparison</h2><p>O3E3 shows payments during a tie, the deciding vote and both bonuses. JDBS shows rejection and a bonus payment. SBWD shows approval. SBR7Q is a separate historical round. These comparisons run on this device.</p><div class="actions">' +
     [['sbr7q','SBR7Q · Historical close'],...Object.entries(examples).map(([key,value])=>[key,value.label])].map(([key,label])=>'<button class="button secondary" id="change-preset-'+esc(key)+'" type="button" aria-pressed="'+(key==='sbr7q')+'">'+esc(label)+'</button>').join('')+
     '</div></section>' : '') +
     '<details class="panel" id="change-import" hidden><summary>Compare my two reports</summary>' +
@@ -113,7 +113,7 @@ function page(retained, examples = {}) {
     '<label>Later state report<input id="change-b" type="file" aria-describedby="change-help" accept=".json,application/json"></label></div>' +
     '<div class="actions"><button class="button primary" id="change-compare" type="button" disabled>Compare reports</button>' +
     '<button class="button secondary" id="change-example" type="button">Restore recorded example</button></div></details>' +
-    '<noscript><p>The historical SBR7Q comparison is available below. Enable JavaScript for additional comparisons and JSON exports. You can still open the <a href="/evidence/jdbs/">JDBS rejection</a> and <a href="/evidence/sbwd/">SBWD approval</a> records.</p></noscript>' +
+    '<noscript><p>The historical SBR7Q comparison is available below. Enable JavaScript for additional comparisons and JSON exports. You can still open the <a href="/evidence/o3e3/">O3E3 split</a>, <a href="/evidence/jdbs/">JDBS rejection</a> and <a href="/evidence/sbwd/">SBWD approval</a> records.</p></noscript>' +
     '<p role="status" id="change-status" tabindex="-1"></p><div id="change-results">' +
     result(c, retained.close) + '</div>';
 }

@@ -1,0 +1,14 @@
+{
+  "after-a-vote.json": "9f6e166a4295ed6818647784787d1d6545b54ea03d7561c408c224c833b34ab6",
+  "after-bonuses.json": "55a19f67b40320c912b17256c846209ac0b55f9d977ee6ac608740bd8e93c70d",
+  "after-clear-awards.json": "d55d97f92f372e0c238fb1d2d93bfc71ceef8e9da0311082983d61625d418de6",
+  "after-close.json": "421d8ce764edaa9970be70220f5a6999f8cd6eb616673491cef29aa213da9898",
+  "after-creation.json": "5a7af1ea5a96fa0bbbabb6c0d8f450dd34e0fef7fb5fbf6aa9fcac6f3730f9c7",
+  "after-first-bonus.json": "14b6e7e30e11a965255c2d02eab7a54af5c022e9e6c0095678a7a62c52de5257",
+  "after-first-clear.json": "463c5f57fedf1cb6b5606bddb344ca2515371bdebb723b4e1c91e17fd28bfb9c",
+  "after-funding.json": "8c3db8667eb4daf8ee6f43b03dace6ffd80b5282a05b5a0cbbf3331ef374f646",
+  "after-split.json": "c3093f56793c4299cbd1369a82322f5727e882b30e466fd728930814ef10cd86",
+  "after-tie-break.json": "58d08b269553fa3e5a296686daa729beb01911fb893ad51ba97533176d0a62cb",
+  "intended-policy.json": "653b97a49665f5fc5d03d97926e55cefe8d88df8035f1ca70e6bd4e6e6af0d22",
+  "receipt-index.json": "226dac416f782b1be572192ba280507ad1dc36bb33c852792f585dcfb997d3cd"
+}
