@@ -12,7 +12,7 @@ function page(shell){
    <p class="eyebrow">Stellar Testnet · Three recipients</p>
    <h1>Run a round</h1>
    <p>Create a grant pool or pick up the next step from a teammate. Review the fee payer, amount and destination before signing.</p>
-   <p class="rc-scope"><strong>Three recipients, one held award.</strong> The first and third recipients can claim after funding. Two matching votes decide what happens to the second award. See the <a href="/evidence/jdbs/">JDBS rejection and bonus</a> or the <a href="/evidence/sbwd/">SBWD approval</a>. The sequence with both bonuses claimed has offline coverage only. <a href="/workspace/#policy-comparison">Compare caps before funding</a>.</p>
+   <p class="rc-scope"><strong>Three recipients, one held award.</strong> The first and third recipients can claim after funding. Two matching votes decide what happens to the second award. See the <a href="/evidence/jdbs/">JDBS rejection and bonus</a> or the <a href="/evidence/sbwd/">SBWD approval</a>. The nine-step preset with both bonuses claimed has offline coverage only. In Independent review, <a href="/evidence/o3e3/">O3E3 shows a tied vote and both bonuses</a>. <a href="/workspace/#policy-comparison">Compare caps before funding</a>.</p>
   </div>
   <p id="rc-mode" class="rc-note">File review only. Wallet and Testnet actions are off here. Use the official RoundClose round page in a browser with JavaScript and user activation support.</p>
   <noscript><p class="rc-note">Enable JavaScript to open local files. You can still <a href="/evidence/sbwd/">follow SBWD on the public site</a> or <a href="/evidence/3gry/">read the earlier 3GRY settlement</a>.</p></noscript>

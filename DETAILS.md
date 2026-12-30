@@ -31,7 +31,7 @@ The historical Giveth source inspires a 16-award practice round with 50 units, a
 
 The practice example uses fictional identities and exact integer arithmetic with 10,000,000 internal units per practice unit. Those units are chosen for this example, not independently verified on-chain token precision. For an actual verified native XLM amount, one XLM is 10,000,000 stroops. For unverified assets, the comparison shows practice units alongside raw integer base amounts, not verified token amounts; do not label the fictional asset as XLM, RCUSD, USDGLO or official USDC.
 
-This pre-funding comparison is distinct from [Compare settlement reports](https://roundclose.dolepee.com/compare/), which compares observed accounting for the same round, and the [intended policy check](#check-the-intended-policy), which compares a selected policy to an observation. The public three-recipient wallet guide has two recorded Stellar Testnet outcomes. [SBWD](#check-the-public-round) shows approval. [JDBS](#check-the-rejection-and-bonus) shows rejection, one bonus claimed and the unclaimed bonus returned to the sponsor. The nine-step case where both recipients claim their bonuses has offline coverage only. The browser Workspace comparison does not create a separate export; existing plan JSON continues to represent the selected, validated terms. The default local HTTP route does not offer this static-site feature. The historical RCUSD rejection record is not a live result from this practice comparison.
+This pre-funding comparison is distinct from [Compare settlement reports](https://roundclose.dolepee.com/compare/), which compares observed accounting for the same round, and the [intended policy check](#check-the-intended-policy), which compares a selected policy to an observation. The public three-recipient workflow has three recorded Testnet examples. [O3E3](#check-a-split-vote) shows a 1–1 tie with two clear claims before the deciding vote. [SBWD](#check-the-public-round) shows approval. [JDBS](#check-the-rejection-and-bonus) shows rejection, one bonus claimed and the unclaimed bonus returned to the sponsor. The separate nine-step preset for matching rejections with both bonuses claimed has offline coverage only. The browser Workspace comparison does not create a separate export; existing plan JSON continues to represent the selected, validated terms. The default local HTTP route does not offer this static-site feature. The historical RCUSD rejection record is not a live result from this practice comparison.
 
 ## Genuine Testnet proof
 
@@ -77,6 +77,8 @@ Use the [canonical round page](https://roundclose.dolepee.com/round/) with a Tes
 
 For new participants, follow [Stellar's official Varial Testnet setup guide](https://developers.stellar.org/docs/build/guides/freighter/connect-testnet). The guide links the extension and describes switching networks and obtaining free test XLM. All seven role accounts must already exist on Testnet; actual fee payers need sufficient available test XLM, and the sponsor needs the full pool plus fees. Use dedicated test accounts; do not import mainnet funds or share recovery phrases. RoundClose does not provision accounts, custody keys or fund wallets.
 
+**If a tie is possible**, start a new plan in [Independent review](docs/independent-review.md). A and B each choose a vote. If they split, A can relay the two clear awards and C can break the tie. Existing fixed sequences keep their original order. Files cannot switch between modes.
+
 ### Prepare the plan
 
 The sponsor enters three distinct reviewers and three recipients in [Workspace](https://roundclose.dolepee.com/workspace/). Expand **Role addresses, asset and ledger cutoffs**, select **Use native test XLM** and hold the second award. Use a different existing Testnet account for each of the seven roles. Select **Validate and update draft**, then expand **Save or reopen a practice plan** and choose **Download plan JSON**. Keep it private if it includes personal names.
@@ -101,7 +103,7 @@ The contract lets other eligible callers relay fixed payments. This guided path 
 
 ### Rejection sequences
 
-Both sequences use the same contract as approval. The planned order coordinates teammates. It cannot require a rejection, prevent a claim or change a beneficiary. Reviewers who disagree should stop. If a valid action outside the planned order occurs, use [Inspect](https://roundclose.dolepee.com/inspect/) to check the current state.
+Both fixed rejection sequences use the same contract as approval. The planned order coordinates teammates. It cannot require a rejection, prevent a claim or change a beneficiary. Reviewers who disagree in either fixed sequence should stop. For a new round with open voting, choose [Independent review](docs/independent-review.md) at setup. If a valid action outside the planned order occurs, use [Inspect](https://roundclose.dolepee.com/inspect/) to check the current state.
 
 **Worked example.** A sponsor funds 0.9 test XLM. The awards are 0.4, 0.3 held and 0.2. The per-recipient cap is 0.5. Recipients 1 and 3 collect their clear amounts, in that order. Reviewer A and then B reject the hold. Neither vote moves funds. Recipient 2 receives zero. Recipient 1 has only 0.1 of cap room, so 0.2 of the held amount goes to recipient 3 as a bonus. The guide requires two positive bonuses. The recipient or reviewer A can pay each claim fee. Each recipient’s chosen fee payer also handles that recipient’s bonus.
 
@@ -125,6 +127,22 @@ Recipient 1 can claim through the cutoff. Only a later close can return the uncl
 The round page uses Stellar Testnet RPC and a Horizon header for the same ledger. It checks the pinned contract code, native asset, accounts, policy, balance and previous receipts. Funding requires code and instance lifetimes through the claim cutoff plus 120,960 ledgers. Either lifetime being unknown or short blocks funding. A changed account, unavailable provider or stale observation can stop review. The browser does not extend storage automatically.
 
 New round-page state reports use version 2 and identify the Testnet RPC reader. Older version 1 files retain the original fixed Gateway text, including the documented 3GRY exception. Importing either version verifies accounting consistency only. A file cannot establish its origin, current eligibility, ledger-entry inclusion or control of a wallet.
+
+## Check a split vote
+
+[O3E3](https://roundclose.dolepee.com/evidence/o3e3/) used the [published independent review workflow](https://github.com/dolepee/roundclose/tree/b9d1ee016a4b4be38ee54ca43a1e512ca4f3b994) on Stellar Testnet with Varial. One operator used the same Chrome profile for the sponsor and three different reviewer accounts. The sponsor signed only creation and funding. Reviewer A relayed all four claims. Recipients did not sign.
+
+1. [During the tie](https://roundclose.dolepee.com/compare/#change-preset-o3e3-split) the tally stayed 1–1. DJBF received 0.4 and RTIM received 0.2 test XLM. EREN’s disputed 0.3 remained in the pool.
+2. [C’s rejection](https://roundclose.dolepee.com/compare/#change-preset-o3e3-vote) made two rejections. Paid stayed at 0.6. The [original policy](evidence/o3e3/intended-policy.json) capped DJBF at 0.5. That left room for a 0.1 bonus. RTIM became eligible for the other 0.2. The vote itself transferred zero.
+3. [Two bonus claims](https://roundclose.dolepee.com/compare/#change-preset-o3e3-bonuses) took DJBF to 0.5 and RTIM to 0.4. EREN received zero. The [report at ledger 6,518,038](evidence/o3e3/after-close.json) shows 0.9 paid and zero refunded or remaining. [A closed the empty pool at ledger 6,518,036](https://horizon-testnet.stellar.org/transactions/ac32352b9a3d2884e4474d1ac584bbc3dad2c4c81f43adccebeb0a014f09f586).
+
+The [transaction index](evidence/o3e3/receipt-index.json) lists the source accounts, fee charges and transaction hashes in order. A report captures a later balance check. Use the individual receipts for transaction times. To check the deciding vote offline, export its comparison and run the following command with the downloaded file as the last argument.
+
+```sh
+node app/operator-state-change-build.cjs --verify evidence/o3e3/after-clear-awards.json evidence/o3e3/after-tie-break.json changes.json
+```
+
+This comparison checks consistency with the supplied reports. It cannot establish whose hands controlled the wallets or prove ledger inclusion.
 
 ## Check the rejection and bonus
 
@@ -386,7 +404,7 @@ It used SDK 17.5.0 and native fetch with an existing historical dependency insta
 
 ## Recorded network fees
 
-The table covers fees charged from contract creation through close in four recorded native XLM rounds on Stellar Testnet. Post-funding fees include claims, votes and close. The pool is the grant budget. Fees are separate. These totals exclude original WASM upload and provisioning of role accounts. Practice, unsigned estimates and the older issued RCUSD example are outside this table.
+The table covers fees charged from contract creation through close in five recorded native XLM rounds on Stellar Testnet. Post-funding fees include claims, votes and close. The pool is the grant budget. Fees are separate. These totals exclude original WASM upload and provisioning of role accounts. Practice, unsigned estimates and the older issued RCUSD example are outside this table.
 
 | Recorded round | Committed test XLM | Creation fee (test XLM) | Funding fee (test XLM) | Post-funding fees (test XLM) | Total fees (test XLM) |
 |---|---:|---:|---:|---:|---:|
@@ -394,8 +412,11 @@ The table covers fees charged from contract creation through close in four recor
 | [3GRY — 28 Dec](evidence/3gry/receipt-index.json) | 0.9 | 1.1633212 | 0.0154690 | 0.0031934 | **1.1819836** |
 | [SBWD · Public site](evidence/sbwd/receipt-index.json) | 0.9 | 0.2023572 | 0.015665 | 0.0031934 | **0.2212156** |
 | [JDBS · Public site](evidence/jdbs/receipt-index.json) | 0.9 | 0.2866065 | 0.0145544 | 0.0039963 | **0.3051572** |
+| [O3E3 · Public site](evidence/o3e3/receipt-index.json) | 0.9 | 0.2679753 | 0.0168784 | 0.004752 | **0.2896057** |
 
-The three approvals each used seven transactions. JDBS records 8. **3GRY was the outlier.** Creation alone cost 1.1633212 test XLM, more than the 0.9 test XLM pool. The receipts record the charge but do not establish why it was higher. These observations establish no general cost advantage or mainnet price. Check a fresh estimate, both storage lifetimes and each account’s budget.
+The three approvals each used seven transactions. JDBS records 8 and O3E3 records 10. **3GRY was the outlier.** Creation alone cost 1.1633212 test XLM, more than the 0.9 test XLM pool. The receipts record the charge but do not establish why it was higher. These observations establish no general cost advantage or mainnet price. Check a fresh estimate, both storage lifetimes and each account’s budget.
+
+In the limits below, the guide refers to the original fixed sequences. The separate [Independent review mode](#check-a-split-vote) supports a tie for a new round.
 
 ## What is not claimed
 
