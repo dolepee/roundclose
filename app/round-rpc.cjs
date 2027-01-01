@@ -98,7 +98,7 @@ function createTransport({request,observation,now,monotonic,statements}){
  }
  async function read(session,guard,estimate=false){
   const {plan,round,completed}=session;
-  const context=plan.path==='independent'?{plan,round,completed,session}:{plan,round,completed};
+  const context={plan,round,completed,session};
   const keys=observation.keys(context);
   must(Array.isArray(keys)&&keys.length===12&&new Set(keys).size===12&&keys.every(base64),'LEDGER_KEYS');
   const q=series(guard),networkRaw=await q.network();

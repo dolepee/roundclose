@@ -9,6 +9,7 @@ const {canonicalPolicy,NATIVE}=require('./organizer-policy-artifact.cjs');
 const {deterministicRejectedBonus}=require('./operator-model.cjs');
 const {accounting}=require('./round-accounting.cjs');
 const {isReviewedPlan}=require('./organizer-round-intake.cjs');
+const {canEnd,closeAt}=require('./round-deadline.cjs');
 const WASM='23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
 const limit=1_000_000;
 const hex=b=>Buffer.from(b?.value??b).toString('hex');
@@ -125,6 +126,19 @@ function terms(plan,round){
     return {ordinal:i,stage,method,index,source,destination,amount,claim,vote,through,after,state};
   });
   return {p,pool,round,keys:keys(round),rows,bonus,reject,digest:plan.policyDigest,planningLedger:plan.planningLedger};
+}
+// A shortened history has exactly one terminal close, never fabricated
+// successful ballots or claims. Re-derive the residual from the validated
+// prefix independently of the transfer records and the proposed close.
+function deadlineStep(plan,r,ordinal){
+  const step=closeAt(plan,ordinal),prior=r.rows[ordinal-1].state;
+  const amount=r.pool-BigInt(prior.total_paid)-BigInt(prior.total_refunded);
+  const expired=prior.decision[0]==='Pending',destination=amount>0n?r.p.sponsor:null;
+  check(prior.funded&&!prior.closed&&prior.total_refunded==='0'&&amount>=0n&&
+    step.actor===r.p.reviewers[0]&&step.destination===destination&&step.amountStroops===String(amount),'RESIDUAL');
+  const state={...prior,closed:true,decision:expired?['Expired']:prior.decision,
+    tranche_expired:expired,total_refunded:String(amount)};
+  return {...r.rows.at(-1),ordinal,amount,destination,state};
 }
 const policyTypes={asset:'scvAddress',baseline:'scvVec',claim_end:'scvU32',decision_end:'scvU32',
   dispute:'scvU32',recipient_cap:'scvU64',recipients:'scvVec',reviewers:'scvVec',sponsor:'scvAddress'};
@@ -371,6 +385,9 @@ function writes(edits,r,s,ledger,last,sourceEntry){
 // a candidate selector only. The existing checks below still verify the entire
 // signed call, source, authorization, results, account edits and storage chain.
 const independentProofs=new WeakSet();
+// These values are derived only after successful full replay. Keep them off
+// the public v1 export so an older proof reproduces byte-for-byte.
+const fixedWrites=new WeakMap();
 function independentTerms(plan,round){
   // The independent constructor is bundled only for the round workflow.
   const rules=require('./round-independent.cjs');
@@ -437,14 +454,21 @@ function verifyReceiptPrefix(input){
     const r=independent?independentTerms(plan,round):terms(plan,round),seen=new Set(),sequences=new Map(),stages=[];
     check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=(independent?10:r.rows.length)&&
       Reflect.ownKeys(rawReceipts).length===rawReceipts.length+1,'PREFIX_LENGTH');
-    let last=null,total=0n;
+    let last=null,total=0n,lastState;
     for(let i=0;i<rawReceipts.length;i++){
       ordinal=i;
       const raw=Object.getOwnPropertyDescriptor(rawReceipts,String(i))?.value;
       check(typeof raw==='string'&&raw.length>0&&raw.length<=limit,'RAW_RECEIPT');
       const q=parseReceipt(raw),at=timestamp(q.createdAt);
-      const decoded=independent?readXdr(xdr.TransactionEnvelope,q.envelopeXdr):null;
-      const s=independent?independentStep(plan,r,i,q,decoded):r.rows[i];
+      // A planned vote or claim can never be valid after claim_end. In
+      // that one final slot require the actual signed no-argument close.
+      const deadline=!independent&&i===rawReceipts.length-1&&canEnd(plan,i)&&q.ledger>r.p.claim_end;
+      const decoded=independent||deadline?readXdr(xdr.TransactionEnvelope,q.envelopeXdr):null;
+      if(deadline){
+        const inv=decoded.v1?.tx.operations[0]?.body.invokeHostFunctionOp?.hostFunction.invokeContract;
+        check(inv&&hex(inv.functionName.bytes)===hex(Buffer.from('close')),'LEDGER_WINDOW');
+      }
+      const s=independent?independentStep(plan,r,i,q,decoded):deadline?deadlineStep(plan,r,i):r.rows[i];
       check(timestamp(q.oldestLedgerCloseTime)<=at&&timestamp(q.latestLedgerCloseTime)>=at&&
         q.ledger>=r.planningLedger&&(s.after===null||q.ledger>s.after)&&
         (s.through===null||q.ledger<=s.through),'LEDGER_WINDOW');
@@ -455,6 +479,7 @@ function verifyReceiptPrefix(input){
       seen.add(q.txHash);sequences.set(s.source,tx.seqNum);
       const {edits,charged,sourceEntry}=effect(q,r,s,tx);
       last={ledger:q.ledger,at,order:q.applicationOrder,...writes(edits,r,s,q.ledger,last,sourceEntry)};
+      lastState=s.state;
       total+=charged;
       stages.push({ordinal:i,stage:s.stage,method:s.method,index:s.index,source:s.source,
         destination:s.destination,amountStroops:String(s.amount),feeChargedStroops:String(charged),
@@ -478,7 +503,9 @@ function verifyReceiptPrefix(input){
       proof.state=r.state;
       proof.remainingStroops=String(last.remaining);
       independentProofs.add(proof);
-    }
+    }else fixedWrites.set(proof,freeze({instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger,
+      sequences:Object.fromEntries(Array.from(sequences,([id,n])=>[id,String(n)])),
+      state:lastState,remainingStroops:String(last.remaining)}));
     return freeze(proof);
   }catch(error){
     // Do not propagate decoder messages, uploaded fields, identities or wire data.
@@ -486,4 +513,5 @@ function verifyReceiptPrefix(input){
     throw Error('Receipt review stopped'+(ordinal===-1?'':' at step '+(ordinal+1))+' ('+code+').');
   }
 }
-module.exports=Object.freeze({verifyReceiptPrefix,isIndependentProof:proof=>independentProofs.has(proof)});
+module.exports=Object.freeze({verifyReceiptPrefix,isIndependentProof:proof=>independentProofs.has(proof),
+  fixedWritesFor:proof=>fixedWrites.get(proof)});

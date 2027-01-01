@@ -11,6 +11,8 @@ const {NATIVE, createArtifact} = require('./organizer-policy-artifact.cjs');
 const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {accounting} = require('./round-accounting.cjs');
 const independent = require('./independent-wire.cjs');
+const {canEnd,closeAt,recordedSteps,shortened} = require('./round-deadline.cjs');
+const {fixedWritesFor} = require('./organizer-round-receipts.cjs');
 
 const WASM = '23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2';
 const MAX = (1n << 63n) - 1n;
@@ -257,7 +259,17 @@ function context(plan, round, completed, session) {
   need(H(policySc.toXDR()) === plan.policyDigest, 'POLICY_DIGEST');
   need(StrKey.isValidContract(round) && round !== NATIVE && new Address(round).toString() === round, 'ROUND');
   if (!v3) verifyStages(plan, p, bonuses, reject);
-  const stages = v3 ? replay.history : plan.stages;
+  let stages = v3 ? replay.history : plan.stages;
+  if (!v3 && session) {
+    need(session.plan === plan && session.round === round && Object.is(session.completed,completed), 'OTHER_ROUND');
+    if (shortened(plan,session.proof?.stages)) {
+      const proof = session.proof;
+      need(fixedWritesFor(proof)?.state.closed && proof.count === completed && !session.pending &&
+        proof.round === round && proof.reviewSha256 === plan.reviewSha256 &&
+        proof.policyDigest === plan.policyDigest, 'RECEIPTS');
+      stages = recordedSteps(plan,proof.stages);
+    }
+  }
   need(Number.isSafeInteger(completed) && !Object.is(completed, -0) && completed >= 0 &&
     completed <= stages.length, 'COMPLETED');
   const roster = [p.sponsor,...p.recipients,...p.reviewers], k = roundKeys(round);
@@ -344,13 +356,17 @@ function projectAccount(id, entry, baseReserve) {
     spendableStroops:String(spendable), creditRoom:String(credit), modifiedLedger:entry.row.lastModifiedLedgerSeq};
 }
 
-function accountsFor(ctx, rows, baseReserve) {
+function accountsFor(ctx, rows, baseReserve, ledger) {
   const {p, plan, roster, completed, bonuses} = ctx;
   const accounts = roster.map(id => projectAccount(id, rows.get(accountKey(id)), baseReserve));
   const byId = new Map(accounts.map(a => [a.id, a]));
   // Fee payer and recipient need not be the same. A passive recipient may even
   // have a disabled master key. Verify the actors required on this planned path.
-  const next = ctx.replay ? ctx.session.selection : plan.stages[completed];
+  // After the cutoff a missed step cannot execute. Check the close payer
+  // and the fixed sponsor instead of requiring the expired action's payer.
+  const next = ctx.replay ? ctx.session.selection :
+    ctx.stages[completed] && canEnd(plan,completed) && ledger > p.claim_end ?
+      closeAt(plan,completed) : ctx.stages[completed];
   const actors = completed < 2 ? (ctx.replay ? [p.sponsor,...p.reviewers] : plan.stages.map(t => t.actor)) :
     next ? [next.actor] : [];
   need(actors.every(id => byId.get(id)?.masterMeetsThreshold), 'ACTOR_THRESHOLD');
@@ -385,11 +401,11 @@ function nativeAsset(entry) {
     [vector([sym('AssetInfo')]), vector([sym('Native')])]
   ], 'NATIVE_IDENTITY');
 }
-function stateAt({p, plan, bonuses, completed:n, reject}) {
+function stateAt({p, stages, bonuses, completed:n, reject}) {
   // Only use methods and indices after independent verification of the call
   // sequence. The actual monetary totals come from the policy and allocation.
   let approvals = 0, rejections = 0, base = 0, tranche = 0, closed = false, funded = false;
-  for (const {method,index} of plan.stages.slice(0,n)) {
+  for (const {method,index} of stages.slice(0,n)) {
     if (method === 'fund') funded = true;
     if (method === 'approve') approvals |= 1 << index;
     if (method === 'reject') rejections |= 1 << index;
@@ -399,12 +415,13 @@ function stateAt({p, plan, bonuses, completed:n, reject}) {
   }
   const paid = (values, mask) => values.reduce((total, value, i) =>
     total + ((mask & (1 << i)) ? BigInt(value) : 0n), 0n);
+  const expired = closed && rejections !== 3 && approvals !== 3;
   return {
     approvals, base_paid:base, closed,
-    decision:[rejections === 3 ? 'Rejected' : approvals === 3 ? 'Approved' : 'Pending'], funded,
+    decision:[rejections === 3 ? 'Rejected' : approvals === 3 ? 'Approved' : expired ? 'Expired' : 'Pending'], funded,
     rejections,
     total_paid:String(paid(p.baseline,base) + paid(reject ? bonuses : p.baseline,tranche)),
-    total_refunded:closed ? plan.conditionalRefundStroops : '0', tranche_expired:false, tranche_paid:tranche
+    total_refunded:closed ? stages[n-1].amountStroops : '0', tranche_expired:expired, tranche_paid:tranche
   };
 }
 function stateSc(s) {
@@ -476,7 +493,7 @@ function inspect({plan,round,completed,session,networkRaw,batchRaw,checkpointRaw
       network:Networks.TESTNET, protocolVersion:30, wasmHash:WASM, asset:NATIVE,
       ledger, hash, closedAtMs, checkedAtMs:nowMs, checkpointLedger:ledger,
       baseReserveStroops:String(baseReserve), requiredUntil:plan.requiredLiveUntil, ...storage,
-      accounts:accountsFor(ctx,rows,baseReserve), ...readState(ctx,rows),
+      accounts:accountsFor(ctx,rows,baseReserve,ledger), ...readState(ctx,rows),
       priorInstanceAbsenceProven:false, receiptProvenanceVerified:false,
       ledgerEntryInclusionProven:false, independentOperatorsVerified:false, ownershipVerified:false,
       currentAuthority:false, paymentAuthority:false, maySign:false, maySend:false

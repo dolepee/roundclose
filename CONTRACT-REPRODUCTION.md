@@ -8,6 +8,14 @@ The previously observed deployed WASM code hash for the native-XLM ordinary roun
 
 It is the SHA256 of the deployed WASM byte sequence, independently checked against the recorded constructor and contract storage in the historical Testnet funding evidence. Contract CAHY6X2GIWMQW5MCMFLRZJWR2S2DOX4HNDTN5KWJ5CHSBHEBLPS46SHT. This file is not proof that the current source has freshly rebuilt into that precise byte sequence. The original export did not identify the exact compiler patch. A later independent review of the retained SBR7Q deployed WASM code at ledger 6450534 identified its embedded compiler metadata as `1.96.0` and SDK metadata as `25.1.0#86c50a1ea4f87b40add3064ff9df95c7553565c5`. This identifies the reported compiler and SDK versions, not the complete historical build environment.
 
+## Matching Linux rebuild on 1 January 2027
+
+Four clean Linux x86-64 builds from the pinned source matched every byte of the retained 26,671-byte Testnet module. The first two used separate build directories. The other two checked the offline package and the smaller [reproduction instructions](tools/reproduce-observed/README.md). All four ran locally under one operator.
+
+The comparison decoded the saved Testnet contract code entry at ledger 6,371,864, checked its key and code hash, and compared its bytes with the fresh outputs. The method uses a pinned Rust 1.96.0 compiler, the `wasm32v1-none` target, Soroban SDK 25.1.0 and the locked crate archives. The observed code supplies a 65-byte Cargo path prefix for Rust path remapping. The reference file stays outside the offline compiler container. The build uses four files from the checked contract project and compares the compiler's unedited output to the reference.
+
+The rebuilt module passed all five unchanged local Soroban host tests. The four Rust payout math tests also passed. This establishes a matching recipe under these conditions. It does not authenticate the historical builder or prove that the recorded ledger included a particular entry. There is no independent build attestation. The earlier differing results and the export-time flags are preserved below.
+
 ## 1. Verify source and lockfile integrity
 
 From the root of the extracted source archive, verify the source manifest (GNU sha256sum):

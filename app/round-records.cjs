@@ -44,7 +44,7 @@ function createRecords(deps,mode=MODE){
   if(independent)need(canOpen(mode),'INDEPENDENT_DISABLED');
   return storage.getItem(independent?LAST:LEGACY_LAST);
  };
- const result={start,reopen,load,remember,last};
+ const result={start,reopen,load,remember,last,reviewClose:old.reviewClose};
  for(const method of ['assertSession','assertCurrent','serialize','save','original','markSent',
   'append','expireNeverSent','guidance','select','reconcile']){
   result[method]=(session,...args)=>{

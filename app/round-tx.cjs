@@ -13,6 +13,8 @@ const {keys, strictJson} = require('./public-native-round-readonly.cjs');
 const independent = require('./independent-wire.cjs');
 const {compare,available} = require('./round-match.cjs');
 const {isObservation} = require('./round-observe.cjs');
+const {isDeadlineReview} = require('./round-recovery.cjs');
+const {currentStep} = require('./round-deadline.cjs');
 
 const network = Networks.TESTNET;
 const issued = new WeakSet();
@@ -149,7 +151,20 @@ function intentOf({plan, saltHex, ordinal, ledger, sequence, nowMs, session, obs
     check(!independent.isIndependent(session?.plan) && !observation?.roundIdentitySha256, 'REVIEW_REQUIRED');
     checkSchedule(plan);
     check(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < plan.stages.length && !Object.is(ordinal, -0), 'STEP');
-    step = plan.stages[ordinal];
+    if (session?.deadlineClose) {
+      check(isDeadlineReview(session) && session.plan === plan && session.round === round &&
+        session.saltHex === saltHex && session.completed === ordinal && !session.pending, 'ORIGINAL_ONLY');
+      check(isObservation(observation) && observation.ledger === ledger, 'OBSERVATION');
+      compare(session,observation,nowMs,isObservation);
+      check(available(session,observation).sequence === sequence, 'SEQUENCE');
+      step = currentStep(session);
+      check(step?.method === 'close' && step.allowed.after === plan.claimThrough, 'STEP_TERMS');
+      binding = {deadlineClose:true,instanceHash:observation.instanceHash,
+        ledgerHash:observation.hash,entrySetSha256:observation.entrySetSha256};
+    } else {
+      check(!session?.pending && session?.proof?.stages?.at(-1)?.method !== 'close', 'ORIGINAL_ONLY');
+      step = plan.stages[ordinal];
+    }
   }
   const {after, through} = step.allowed;
   check(Number.isSafeInteger(ledger) && ledger > 0 && ledger >= plan.planningLedger &&
@@ -312,14 +327,14 @@ function assemble(input) {
   const {simulationRaw, feeCapStroops, creationReview = null} = input;
   const sim = simulation(simulationRaw, intent, op);
   const feeStroops = budget(intent, feeCapStroops, creationReview, sim.minResourceFee);
-  if (intent.historySha256) available(session,observation,feeStroops);
+  if (intent.historySha256 || intent.deadlineClose) available(session,observation,feeStroops);
   resources(intent, decode(xdr.SorobanTransactionData, sim.transactionData), BigInt(sim.minResourceFee));
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const wire = verifyBody(prepared, intent, op, sim, feeStroops);
   const quote = Object.freeze({...intent, ...wire, feeStroops, feeCapStroops,
     resourceFeeStroops:sim.minResourceFee, simulationSha256:digest(Buffer.from(simulationRaw))});
   issued.add(quote);
-  if (intent.historySha256) selections.set(quote,session);
+  if (intent.historySha256 || intent.deadlineClose) selections.set(quote,session);
   return quote;
 }
 
@@ -328,6 +343,12 @@ function isQuote(quote,session) {
   if (session === undefined) return true;
   if (!selections.has(quote)) return !independent.isIndependent(session?.plan);
   const original = selections.get(quote);
+  if (quote.deadlineClose) {
+    if (session === original) return isDeadlineReview(session);
+    const pending = session?.pending;
+    return pending?.deadlineClose === true && !pending.sent && pending.txHash === quote.txHash &&
+      session.deadlineClose === original.deadlineClose && session.proof === original.proof;
+  }
   if (session === original) return true;
   // A local reservation wraps the same selection. A second choice, even
   // of the same ballot, and a reloaded pending record require fresh review.

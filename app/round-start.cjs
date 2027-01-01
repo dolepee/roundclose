@@ -4,6 +4,7 @@ const model=require('./product-model.cjs');
 const {fromManifest,checkRole}=require('./organizer-policy-artifact.cjs');
 const {reviewPlan}=require('./organizer-round-intake.cjs');
 const {isIndependent,reviewIndependent}=require('./round-independent.cjs');
+const {currentStep}=require('./round-deadline.cjs');
 const {scope}=require('./role-address-proof.cjs');
 const {randomBytes}=require('node:crypto');
 const F=Object.freeze;
@@ -34,7 +35,7 @@ function proposeDates(draft,anchor){
 }
 function salt(){return randomBytes(32).toString('hex')}
 function expectedRole(session){
- const s=isIndependent(session.plan)?session.selection:session.plan.stages[session.completed];
+ const s=isIndependent(session.plan)?session.selection:currentStep(session);
  requireThat(s&&s.feePayer===s.actor,'STEP');
  const raw=session.inputs.artifactRaw;
  const r=checkRole(raw,s.actor);

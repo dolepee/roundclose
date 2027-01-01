@@ -45,6 +45,8 @@ For each step the fee payer selects **Check Varial access**, connects only if wi
 
 In these preset guides, a different vote, an extra claim or a state mismatch stops the guide. Confirm the contract address separately at handoff. For rejection, also compare the sequence code through a separate channel. The [organizer checklist](docs/organizer-readiness.md) and [wallet guide](DETAILS.md#three-recipient-wallet-workflow) explain the requirements. Only the canonical round page offers transaction actions. The public address check on the policy page is separate.
 
+**Missed a preset vote or claim?** Resolve any pending transaction first. After the claim cutoff, [check the balance and review closing the round](DETAILS.md#missed-preset-steps). Only the original sponsor can receive the remainder.
+
 **When reviewers might disagree.** Choose **Independent review** for a new plan. A votes first, then B. C votes only on a tie. Leaving without voting keeps the same reviewer next. Confirm before funding that A can relay every claim and close the round. [O3E3](https://roundclose.dolepee.com/evidence/o3e3/) used this mode on Testnet. One operator used four accounts in a single browser profile. Existing round files keep their original guide.
 
 One operator controlled the sponsor and both voting accounts in SBWD and [JDBS](https://github.com/dolepee/roundclose/commit/106b88a1b66f297d21b70cf54a7aa8d56ee3c398). Reviewer A paid the claim fees. No recipient signed a claim. The [earlier 3GRY settlement](https://roundclose.dolepee.com/evidence/3gry/) used a separate private interface. [SBWD](https://roundclose.dolepee.com/evidence/sbwd/) used the [published version of the page](https://github.com/dolepee/roundclose/tree/2d94e4cdc4216579b9d6f4c8f86b4589229a1105).
@@ -113,7 +115,7 @@ For the archived SBR7Q proof, run `npm run verify:packet -- --verify path/to/sbr
 ## Contract and native action code
 
 - [Detailed product and verification guide](DETAILS.md): complete workflows, receipt table, policy checks, manual inspection, proof boundaries and commands.
-- [Soroban source](baseline/src/lib.rs) and [contract reproduction](CONTRACT-REPRODUCTION.md): the exact retained deployed WASM passed five native harness tests; freshly rebuilt WASM passes bounded behavior tests but does **not** match deployed bytes.
+- The [Soroban source](baseline/src/lib.rs) reproduced all 26,671 recorded WASM bytes with a pinned Linux build. The fresh module passed five local host tests. Earlier Mac builds differed. [Results and limits](CONTRACT-REPRODUCTION.md) · [Repeat the comparison](tools/reproduce-observed/README.md).
 - [Real grant benchmark](docs/giveth-settlement-benchmark.md) and [organizer readiness](docs/organizer-readiness.md): source-backed use case, suitability boundaries and operational risks.
 - [Genuine development history](HISTORY-IMPORT.md): imported and sanitized actual source history; reconstructed commit IDs differ.
 
