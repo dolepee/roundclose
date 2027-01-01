@@ -403,7 +403,12 @@ function independentTerms(plan,round){
 function independentStep(plan,r,ordinal,q,decoded){
   const host=decoded.v1.tx.operations[0].body.invokeHostFunctionOp.hostFunction;
   const candidates=r.rules.choices(plan,r.state,ordinal,q.ledger);
+  // Multiple committee members can submit the same method and arguments.
+  // The verified source, never a handoff label, distinguishes the fee payer.
+  const source=decoded.v1.tx.sourceAccount;
+  const caller=r.rules.isCommittee(plan)?StrKey.encodeEd25519PublicKey(source.ed25519.value):null;
   const selected=candidates.find(s=>{
+    if(caller!==null&&s.actor!==caller)return false;
     if(s.method==='deploy')return host.type==='hostFunctionTypeCreateContractV2';
     if(host.type!=='hostFunctionTypeInvokeContract')return false;
     const inv=host.invokeContract;
@@ -450,7 +455,8 @@ function verifyReceiptPrefix(input){
   try{
     exact(input,['plan','round','rawReceipts'],'INPUT');
     const {plan,round,rawReceipts}=input;
-    const independent=plan?.schema==='roundclose/organizer-round-intake/v3';
+    const committee=plan?.schema==='roundclose/organizer-round-intake/v4';
+    const independent=committee||plan?.schema==='roundclose/organizer-round-intake/v3';
     const r=independent?independentTerms(plan,round):terms(plan,round),seen=new Set(),sequences=new Map(),stages=[];
     check(Array.isArray(rawReceipts)&&rawReceipts.length>=1&&rawReceipts.length<=(independent?10:r.rows.length)&&
       Reflect.ownKeys(rawReceipts).length===rawReceipts.length+1,'PREFIX_LENGTH');
@@ -487,7 +493,7 @@ function verifyReceiptPrefix(input){
         closedAtUtc:new Date(at*1000).toISOString(),rawSha256:H(raw),
         ...(independent?independentRecord(plan,r,s,q,tx,last):{})});
     }
-    const proof={schema:independent?'roundclose/organizer-receipt-prefix/v3':'roundclose/organizer-receipt-prefix/v1',
+    const proof={schema:committee?'roundclose/organizer-receipt-prefix/v4':independent?'roundclose/organizer-receipt-prefix/v3':'roundclose/organizer-receipt-prefix/v1',
       scope:'Offline replay of supplied Testnet receipts. Source signatures cover transaction bodies. Results, fees and ledger times come from the supplied records. Ledger inclusion and current state remain unverified.',
       network:'Stellar Testnet',round,policyDigest:r.digest,reviewSha256:plan.reviewSha256,
       ...(r.reject||independent?{instanceHash:last.instanceHash,balanceModifiedLedger:last.balanceModifiedLedger}:{}),

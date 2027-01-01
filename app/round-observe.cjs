@@ -11,6 +11,7 @@ const {NATIVE, createArtifact} = require('./organizer-policy-artifact.cjs');
 const {isReviewedPlan} = require('./organizer-round-intake.cjs');
 const {accounting} = require('./round-accounting.cjs');
 const independent = require('./independent-wire.cjs');
+const {isCommittee} = require('./round-independent.cjs');
 const {canEnd,closeAt,recordedSteps,shortened} = require('./round-deadline.cjs');
 const {fixedWritesFor} = require('./organizer-round-receipts.cjs');
 
@@ -247,7 +248,10 @@ function context(plan, round, completed, session) {
     p.recipients.length === 3 && p.dispute === 1 &&
     (v3 ? bonuses.every((b,i) => b === plan.bonusStroops[i]) :
       Object.is(plan.unclaimedIndex, unclaimed) && plan.conditionalRefundStroops === refund) &&
-    (!(reject || v3) || (BigInt(bonuses[0]) > 0n && bonuses[1] === '0' && BigInt(bonuses[2]) > 0n)) &&
+    (!(reject || v3) || (bonuses[1] === '0' &&
+      BigInt(bonuses[0])+BigInt(bonuses[2]) === BigInt(p.baseline[1]) &&
+      [0,2].every(i => BigInt(bonuses[i]) >= (isCommittee(plan) ? 0n : 1n) &&
+        BigInt(bonuses[i])+BigInt(p.baseline[i]) <= BigInt(p.recipient_cap)))) &&
     plan.poolStroops === artifact.branches.pool &&
     BigInt(plan.poolStroops) <= MAX && plan.capStroops === p.recipient_cap &&
     u32(plan.planningLedger) && plan.planningLedger < p.decision_end &&

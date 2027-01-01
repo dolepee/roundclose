@@ -29,7 +29,7 @@ function unpack(raw,round,{path,claimModes}){
   need(Buffer.byteLength(raw,'utf8')<=LIMITS.receipt,'Each original receipt must be at most 1 MB.');
   return [raw];
  }
- need(object.schema!=='roundclose/round-handoff/v3',
+ need(!['roundclose/round-handoff/v3','roundclose/round-handoff/v4'].includes(object.schema),
   'Open an independent review file on Run a round. It includes its own receipt history.');
  const v2=path!==undefined;
  need(object.schema==='roundclose/recorded-receipt-files/'+(v2?'v2':'v1'),

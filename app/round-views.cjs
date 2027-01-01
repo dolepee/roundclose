@@ -9,7 +9,8 @@ const approvalNames=['Create the round','Fund the pool','Release the first award
 const label=x=>x===null?'None':x.toLocaleString('en-US');
 const xlm=n=>format(n)+' test XLM';
 const utc=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')+' UTC';
-const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):s.role==='reviewer'?'Reviewer '+['A','B','C'][s.index]:'Reviewer A';
+const role=s=>s.ordinal<2?'Sponsor':s.role==='recipient'?'Recipient '+(s.index+1):
+ 'Reviewer '+['A','B','C'][s.role==='reviewer'?s.index:s.relayIndex??0];
 const describe=s=>s.amountStroops==='0'?'No transfer':xlm(s.amountStroops);
 const short=a=>a.slice(0,5)+'…'+a.slice(-5);
 function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCreate,on}){

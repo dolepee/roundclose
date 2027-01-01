@@ -3,7 +3,7 @@
 // Only a replayed, immutable prefix can drive the independent transaction
 // codec. There is no stage counter shortcut for a decision or for closing.
 const {createHash} = require('node:crypto');
-const {isIndependent:issuedPlan, initialState, choices, transition, roundIdentitySha256, historySha256} =
+const {isIndependent:issuedPlan, isCommittee, initialState, choices, transition, roundIdentitySha256, historySha256} =
   require('./round-independent.cjs');
 const {isIndependentProof} = require('./organizer-round-receipts.cjs');
 const {NATIVE, branches} = require('./organizer-policy-artifact.cjs');
@@ -14,11 +14,12 @@ const requireThat = (ok,code) => {
 };
 const checked = new WeakMap();
 
-// A copied or unverified v3 plan must never enter a legacy branch merely
+// A copied or unverified independent plan must never enter a legacy branch merely
 // because it lost the constructor's in-memory identity.
 function isIndependent(plan) {
   const issued = issuedPlan(plan);
-  if (plan?.path === 'independent' || plan?.schema === 'roundclose/organizer-round-intake/v3') {
+  if (plan?.path === 'independent' || ['roundclose/organizer-round-intake/v3',
+      'roundclose/organizer-round-intake/v4'].includes(plan?.schema)) {
     requireThat(issued, 'REVIEW_REQUIRED');
   }
   return issued;
@@ -70,8 +71,12 @@ function selected(session,ledger) {
   const deploy = method === 'deploy', fund = method === 'fund';
   requireThat(deploy === (n === 0) && fund === (n === 1) && (deploy || fund || vote || claim || close) &&
     (vote || claim ? Number.isInteger(index) && index >= 0 && index <= 2 : index === null), 'STEP');
-  const actor = vote ? p.reviewers[index] : deploy || fund ? p.sponsor : p.reviewers[0];
-  const role = vote ? 'reviewer' : claim ? 'reviewer-a-relay' : close ? 'reviewer-a-close' : 'sponsor';
+  const flexible = isCommittee(plan) && (claim || close);
+  const payer = flexible ? step.relayIndex : 0;
+  requireThat([0,1,2].includes(payer) && !Object.is(payer,-0) &&
+    (flexible || !Object.hasOwn(step,'relayIndex')), 'STEP_PAYER');
+  const actor = vote ? p.reviewers[index] : deploy || fund ? p.sponsor : p.reviewers[payer];
+  const role = vote ? 'reviewer' : claim || close ? 'reviewer-'+'abc'[payer]+(claim?'-relay':'-close') : 'sponsor';
   const authorization = vote ? 'reviewer-only' : deploy ? 'source-create-v2' :
     fund ? 'sponsor-and-native-transfer' : 'none';
   const amount = fund ? plan.poolStroops : close ?

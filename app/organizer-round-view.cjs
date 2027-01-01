@@ -176,7 +176,7 @@ function mount(document,main,source){
  const blank=()=>{
   out.replaceChildren(title('What the review checks'),
     node('p','The plan sets the sponsor, three reviewers, three fixed recipients, amounts and ledger deadlines. The fee choices never change the destination.'),
-    node('p',route.value==='approve'?'The sponsor receives a refund only if recipient 3 leaves the award unclaimed.':
+    node('p',route.value==='approve'?'In the planned approval sequence, only the third award remains unclaimed. If a vote or claim is missed, any unpaid balance returns to the original sponsor at close after the claim cutoff.':
      'Both clear awards come before the votes. Rejection splits the held award into two capped bonuses. Only an unclaimed amount can return to the sponsor.'),
     node('p','Reviewers choose how to vote. Each vote costs a network fee and moves no award funds.'),
     node('p','For another outcome or a different roster size, use the practice workspace or inspect the actual contract.','subtle'));

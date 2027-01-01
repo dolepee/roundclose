@@ -1,7 +1,7 @@
 'use strict';
 
 const {createRecovery,recoveryData}=require('./round-recovery.cjs');
-const {createIndependentRecovery,SCHEMA,LAST,LOCAL}=require('./round-independent-files.cjs');
+const {createIndependentRecovery,SCHEMA,COMMITTEE,LAST,LOCAL}=require('./round-independent-files.cjs');
 const {isIndependent}=require('./round-independent.cjs');
 const {MODE,canOpen,canStart}=require('./round-independent-mode.cjs');
 const LEGACY_LAST='roundclose/last-saved-testnet-round/v1';
@@ -19,7 +19,7 @@ function createRecords(deps,mode=MODE){
  }
  function reopen(raw){
   const schema=recoveryData.parse(raw)?.schema;
-  if(schema===SCHEMA){
+  if(schema===SCHEMA||schema===COMMITTEE){
    need(canOpen(mode),'INDEPENDENT_DISABLED');
    return pilot.reopen(raw);
   }

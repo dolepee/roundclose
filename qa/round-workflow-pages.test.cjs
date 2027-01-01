@@ -36,10 +36,10 @@ test('the public workflow and guide link directly to the existing roles and corr
   a.ok(select,control);
   const options=Array.from(select.matchAll(/<option value="([^"]+)"/g),m=>m[1]);
   const presets=['approve','reject-all','reject-residual'];
-  // Only the round page can append this fourth choice. The three originals
+  // Only the round page can append the two review modes. The three originals
   // remain in their original order with approval still the default.
   const independent=control==='rc-path'&&require('../app/round-independent-mode.cjs').MODE==='enabled';
-  a.deepEqual(options,independent?[...presets,'independent']:presets);
+  a.deepEqual(options,independent?[...presets,'independent','committee']:presets);
   a.doesNotMatch(select,/<option\b[^>]*\sselected\b/);
  }
  a.match(workspace,/Review pool/);a.match(workspace,/900 practice units · 3 recipients/);

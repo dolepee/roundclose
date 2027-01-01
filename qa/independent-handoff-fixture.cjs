@@ -4,7 +4,7 @@
 // transport is constructed. A simulated dispatch is a test counter.
 const a = require('node:assert/strict');
 const {createHash} = require('node:crypto');
-const {createIndependentRecovery, SCHEMA} = require('../app/round-independent-files.cjs');
+const {createIndependentRecovery, SCHEMA, COMMITTEE} = require('../app/round-independent-files.cjs');
 const {verifyReceiptPrefix} = require('../app/organizer-round-receipts.cjs');
 const {roundIdentitySha256,choices,initialState} = require('../app/round-independent.cjs');
 const tx = require('../app/round-tx.cjs');
@@ -32,7 +32,7 @@ function alter(raw,fields) {
 function supplied(f,n = f.rawReceipts.length) {
   const {plan,round,saltHex} = f, rawReceipts = f.rawReceipts.slice(0,n);
   const proof = verifyReceiptPrefix({plan,round,rawReceipts});
-  return seal({schema:SCHEMA,network:plan.network,path:plan.path,policy:plan.policy,
+  return seal({schema:plan.schema==='roundclose/organizer-round-intake/v4'?COMMITTEE:SCHEMA,network:plan.network,path:plan.path,policy:plan.policy,
     policyDigest:plan.policyDigest,planningLedger:plan.planningLedger,claimModes:plan.claimModes,
     saltHex,round,roundIdentitySha256:roundIdentitySha256(plan,saltHex,round),
     historySha256:proof.historySha256,rawReceipts});

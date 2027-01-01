@@ -3,7 +3,7 @@ const {Buffer}=require('buffer');
 const model=require('./product-model.cjs');
 const {fromManifest,checkRole}=require('./organizer-policy-artifact.cjs');
 const {reviewPlan}=require('./organizer-round-intake.cjs');
-const {isIndependent,reviewIndependent}=require('./round-independent.cjs');
+const {isIndependent,isCommittee,reviewIndependent}=require('./round-independent.cjs');
 const {currentStep}=require('./round-deadline.cjs');
 const {scope}=require('./role-address-proof.cjs');
 const {randomBytes}=require('node:crypto');
@@ -41,7 +41,7 @@ function expectedRole(session){
  const r=checkRole(raw,s.actor);
  const actor=scope(raw,{address:s.actor,role:r.role,index:r.index,artifactSha256:r.artifactSha256});
  const expected=s.ordinal<=1?['sponsor',null]:s.role==='recipient'?['recipient',s.index]:
-  ['reviewer',s.role==='reviewer'?s.index:0];
+  ['reviewer',s.role==='reviewer'?s.index:isCommittee(session.plan)?s.relayIndex:0];
  requireThat(actor.policy===session.plan.artifactBodySha256&&actor.account===s.actor&&
   actor.role===expected[0]&&Object.is(actor.index,expected[1]),'ACTOR_ROLE');
  return actor;

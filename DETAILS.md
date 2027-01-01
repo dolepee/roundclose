@@ -91,6 +91,16 @@ Applying new dates changes the policy digest. Share the revised policy before co
 
 **Independent review.** Confirm A will be available for every claim and close. A votes before B. Leaving without voting never passes a turn to someone else. C votes only on a tie. Save the plan and policy, select **Assign a contract address** and **Save in this browser**. Select **Check Testnet state**, then choose the action. The first round file requires a creation receipt and matching state. At each handoff send one confirmed file and share the **full contract address**, **policy digest** and **round identity** separately. Follow the [independent handoff guide](docs/independent-review.md).
 
+### Committee review
+
+Choose **Committee review** at setup if any two of the three reviewers may need to decide without the third. The guide checks the same funded roster and immutable cap. Existing presets and ordered Independent review files keep their original rules. In a private Stellar Testnet preview, B and C rejected the held award without A. C relayed both clear payments and the only bonus. One operator controlled the reviewer accounts. Recipients did not sign.
+
+1. Keep the plan and policy. Choose **Assign a contract address**, **Save in this browser** and **Check Testnet state**. The sponsor creates and then funds in separate transactions. Share the first confirmed file only after verifying the creation receipt and matching state.
+2. At every handoff, compare the full contract address, policy digest and round identity received separately. Save in the receiving browser and check the latest Testnet state. Pass a single confirmed file forward. If a transaction remains pending, check its original hash in the browser that sent it.
+3. Open the reviewer account that will pay the fee. Each reviewer can vote once. Leaving without voting leaves the ballot available until the voting deadline. Two matching votes settle the decision. During a split, the remaining voter can decide and the clear awards stay available.
+4. Each eligible payment needs a separate claim. A, B or C can relay it. For awards of 0.5, 0.1 held and 0.2 test XLM with a 0.5 cap, rejection gives the third recipient the full 0.1 bonus. The first recipient already has the maximum award and has no bonus to claim.
+5. After the claim cutoff, any reviewer can review the balance and call close. The fixed sponsor receives the remaining balance. An empty close moves no money.
+
 ### Approval sequence
 
 | Step | Who submits | Result to check |
