@@ -3,6 +3,7 @@ const {NATIVE}=require('./organizer-policy-artifact.cjs');
 const {format}=require('./product-evidence.cjs');
 const {pretty}=require('./organizer-round-progress.cjs');
 const {fromSelection}=require('./organizer-round-files.cjs');
+const {recordedSteps,shortened}=require('./round-deadline.cjs');
 const money=v=>format(v)+' test XLM';
 const ledger=v=>v.toLocaleString('en-US');
 const short=v=>v.slice(0,4)+'…'+v.slice(-4);
@@ -17,6 +18,9 @@ const statuses={
 };
 function statusText(plan,progress){
  const key=progress.next.status;
+ if(key==='WINDOW_ENDED_IN_FILES'&&progress.observation?.funded)
+  return 'A planned action missed its deadline. In Run a round, open the saved round file and check Testnet state after ledger '+
+    ledger(plan.claimThrough)+' to review closing the round. A matching state and the original receipts are required.';
  if(!plan.path)return statuses[key];
  if(key==='CLOSED_IN_FILES'&&progress.observation.refundToSponsorStroops==='0')
   return 'The close receipt and state agree. The full pool was paid to recipients. Closing moved no funds.';
@@ -35,6 +39,7 @@ function role(stage){
   stage.role==='reviewer'&&stage.index===1?'Reviewer B':'Reviewer A';
 }
 function action(stage,plan){
+ if(stage.method==='close'&&stage.ordinal<plan.stages.length-1)return 'Close after the claim cutoff';
  if(!plan.path)return names[stage.ordinal];
  if(stage.method==='claim_base')return 'Clear award · recipient '+(stage.index+1);
  if(stage.method==='reject')return stage.index===0?'First rejection vote':'Second rejection vote';
@@ -265,7 +270,9 @@ function mount(document,main,source){
    add('Pool',p.poolStroops);add('Clear 1',p.policy.baseline[0]);add('Held 2',p.policy.baseline[1]);add('Clear 3',p.policy.baseline[2]);
   }
   out.append(node('p','Amounts in test XLM · Per-recipient cap '+format(p.capStroops),'subtle'),metrics);
-  if(p.path&&q)out.append(node('p','Held award · '+q.decision+' · '+g.receiptStages.filter(s=>s.method==='reject').length+' of 2 rejection votes recorded.'));
+  const late=shortened(p,g.receiptStages);
+  if(late)out.append(node('p','Held award · '+q.decision+'. Only completed actions are shown. The earlier plan remains unchanged.'));
+  else if(p.path&&q)out.append(node('p','Held award · '+q.decision+' · '+g.receiptStages.filter(s=>s.method==='reject').length+' of 2 rejection votes recorded.'));
   if(!q||q.decision==='Pending')out.append(node('p','This is an expected sequence. Reviewers decide independently and pay a network fee to vote.','subtle'));
   const next=node('div',undefined,'round-next'),step=g.next.step;
   if(step){
@@ -304,7 +311,7 @@ function mount(document,main,source){
   files.append(fileButton('plan','Save original plan',record.manifestRaw,revision,record),fileButton('policy','Save intended policy',record.artifactRaw,revision,record));roster.append(files);
   out.append(roster);
   const list=node('ol',undefined,'round-steps');
-  for(const s of p.stages){
+  for(const s of recordedSteps(p,g.receiptStages)){
    const row=node('li'),line=node('details'),summary=node('summary'),r=g.receiptStages[s.ordinal],j=s.ordinal+1;
    const dst=s.method==='fund'?g.round:s.destination;
    summary.append(node('span',j+'. '+action(s,p)),node('small',r?'Recorded':step&&s.ordinal===step.ordinal?'Next in plan':'Planned'));
@@ -320,7 +327,7 @@ function mount(document,main,source){
    }
    row.append(line);list.append(row);
   }
-  out.append(node('h3',p.path?'Rejection sequence':'Approval sequence'),list);
+  out.append(node('h3',late?'Recorded actions':p.path?'Rejection sequence':'Approval sequence'),list);
   go(heading);
  }
  check.addEventListener('click',async e=>{

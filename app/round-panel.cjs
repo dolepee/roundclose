@@ -63,6 +63,7 @@ const hints=Object.freeze({
  STALE_REVIEW:'This review changed. Only the selected original can be checked.',
  PLAN_AHEAD:'The plan starts after the observed ledger. Check the dates before creating the round.',
  WAIT_FOR_CLAIM_END:'Wait for a verified ledger after the claim cutoff, then recheck the unclaimed balance.',
+ REFUND_CHANGED:'The unclaimed amount or refund destination changed. Check the latest round file and Testnet state.',
  REVIEW_ENDED:'There is too little time to review this action before the cutoff.',
  CUTOFF:'This step cannot run at the observed ledger. Check the decision and claim deadlines.',
  LOW_BALANCE:'The fee payer lacks spendable test XLM after reserves, liabilities and the planned payment.',
@@ -173,7 +174,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  }
  function clearTransient(message){
   const v=flow.snapshot();
-  if(!busy&&!v.identity&&!v.quote&&!v.signed&&!proposal&&!(isIndependent(v.session?.plan)&&v.observation))return;
+  if(!busy&&!v.identity&&!v.quote&&!v.signed&&!proposal&&!v.session?.deadlineClose&&!(isIndependent(v.session?.plan)&&v.observation))return;
   cycle++;flow.invalidate();proposal=null;
   if(!busy)show();
   notify(message,true);
@@ -215,7 +216,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  async function act(id,e){
   if(!e.isTrusted||busy||!visible())return;
   clearMarked();
-  if(guards.has(id)&&(!enabled(id)||w.navigator.userActivation?.isActive!==true)){
+  if((guards.has(id)||id==='review-close')&&(!enabled(id==='review-close'?'access':id)||w.navigator.userActivation?.isActive!==true)){
    if(isIndependent(flow.snapshot().session?.plan))clearTransient('');
    notify('This browser could not confirm your click in the active round tab. No request was started.',true,true);
    return;
@@ -290,6 +291,9 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
     const pick=v.options?.find(t=>'pick-'+t.method+(t.index===null?'':'-'+t.index)===id);
     must(isIndependent(s?.plan)&&(id==='reselect'||pick),'INELIGIBLE_ACTION');
     flow.choose(pick?.actionKey??null);
+   }else if(id==='review-close'){
+    await flow.reviewClose();
+    message='Review the remaining amount and fixed sponsor address. No wallet request was made.';
    }else if(id==='access'||id==='connect'){
     const state=await flow.access(id==='connect');
     message=state==='match'?'Fee payer address matched. No transaction has been signed.':'Varial needs your permission to share this address.';
@@ -332,7 +336,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
     message+=' Varial was not asked to sign. Check wallet access and request a fresh estimate.';
    }
    if(id==='lookup'&&x.outcome==='RECEIPT')message='The original receipt is saved. A separate state check is still needed.';
-   update=!invalidField&&(guards.has(id)||id.startsWith('pick-')||id==='reselect'||!!x.saved&&id==='persist');
+   update=!invalidField&&(guards.has(id)||id==='review-close'||id.startsWith('pick-')||id==='reselect'||!!x.saved&&id==='persist');
   }finally{
    busy=false;app.inert=false;app.removeAttribute('aria-busy');
    if(target.isConnected)target.disabled=false;
@@ -340,7 +344,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
    else{
     if(update)show();
     if(message){
-     const key=isIndependent(flow.snapshot().session?.plan)&&['lookup','check-state','persist'].includes(id)?'phase':
+     const key=id==='review-close'||isIndependent(flow.snapshot().session?.plan)&&['lookup','check-state','persist'].includes(id)?'phase':
       ['quote','sign'].includes(id)?'transaction':
       ['persist','access','connect'].includes(id)?'wallet-heading':
       ['send','retire'].includes(id)?'lookup':null;
@@ -379,7 +383,8 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   }
  });
  for(const event of ['hashchange','popstate'])w.addEventListener(event,()=>{
-  if(!isIndependent(flow.snapshot().session?.plan))return;
+  const s=flow.snapshot().session;
+  if(!isIndependent(s?.plan)&&!s?.deadlineClose)return;
   clearTransient('Review cleared after navigation. Reopen the round page directly to continue.');
   refreshMode();if(!busy)show();
  });

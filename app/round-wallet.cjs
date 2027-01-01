@@ -4,6 +4,7 @@
 const {Networks}=require('@stellar/stellar-sdk');
 const {expectedRole}=require('./round-start.cjs');
 const {isIndependent,selected}=require('./independent-wire.cjs');
+const {currentStep}=require('./round-deadline.cjs');
 const F=Object.freeze;
 const required=F(['isConnected','isAllowed','requestAccess','getNetwork','getAddress','signTransaction']);
 const must=(x,c)=>{if(!x)throw Error(c)};
@@ -67,6 +68,12 @@ function createWallet({provider}){
     s.pending.feeStroops===q.feeStroops&&s.pending.sequence===q.sequence&&q.method===step.method&&
     Object.is(q.index,step.index)&&q.role===step.role&&Object.entries(binding).every(([k,v])=>Object.is(q[k],v)),
     'SIGNED_SCOPE');
+  }else if(s.pending.deadlineClose||q.deadlineClose){
+   const step=currentStep(s);
+   must(s.deadlineClose&&s.pending.deadlineClose===true&&q.deadlineClose===true&&
+    q.method==='close'&&q.index===null&&q.role===step.role&&q.actor===step.actor&&
+    q.destination===step.destination&&q.amountStroops===step.amountStroops&&
+    q.feeStroops===s.pending.feeStroops&&q.sequence===s.pending.sequence,'SIGNED_SCOPE');
   }
   used.add(q);
   await v.verify();

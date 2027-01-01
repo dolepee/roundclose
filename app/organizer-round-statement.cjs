@@ -5,6 +5,7 @@ const {createHash}=require('node:crypto');
 const {reviewProgress}=require('./organizer-round-progress.cjs');
 const {format,receiptUrl}=require('./product-evidence.cjs');
 const {branches}=require('./organizer-policy-artifact.cjs');
+const {shortened,recordedSteps}=require('./round-deadline.cjs');
 const digest=s=>createHash('sha256').update(s).digest('base64');
 const ledger=n=>n.toLocaleString('en-US');
 const time=t=>{guard(new Date(t).toISOString()===t);return t.slice(0,10)+' · '+t.slice(11,19)+' UTC'};
@@ -79,7 +80,7 @@ footer{margin-top:20px;border-top:1px solid #cccebf;font-size:.92rem;color:#4359
 @media print{body{font-size:10pt;background:white}main{width:100%;padding:0}dl{background:none;border:1px solid;padding:10px}dt,dd{color:inherit}dd{font-size:13pt}#finder,article a,noscript{display:none}article.matched{background:none;outline:none}article,.address{padding:8px 0}h2,h3{break-after:avoid}code{font-size:9pt}h1{font-size:19pt}h2{font-size:13pt}}`;
 function render({plan:p,progress:g}){
  const q=g.observation,v=g.receiptStages,n=g.receiptCount;
- const length=p.stages.length;
+ const steps=recordedSteps(p,v),late=shortened(p,v),length=steps.length;
  guard(q&&n===v.length&&n>0&&n<=length&&q.round===g.round&&mask.test(q.round)&&Number.isSafeInteger(q.ledger)&&q.closed===(n===length)&&
     g.network==='Stellar Testnet'&&g.offlineOnly&&g.liveStateVerified===false&&g.maySend===false&&
     pin.test(g.progressSha256)&&mask.test(g.round));
@@ -87,16 +88,17 @@ function render({plan:p,progress:g}){
  const roles=[p.policy.sponsor,...p.policy.reviewers,...p.policy.recipients];
  const names=['Sponsor','Reviewer A','Reviewer B','Reviewer C','Recipient 1','Recipient 2','Recipient 3'];
  const who=a=>{const i=roles.indexOf(a);guard(i>=0);return names[i]+' · '+a.slice(-4)};
- const action=p.path?p.stages.map(s=>{
+ const action=p.path?steps.map(s=>{
   if(s.method==='claim_base')return 'Clear award for recipient '+(s.index+1);
   if(s.method==='claim_tranche')return 'Rejection bonus for recipient '+(s.index+1);
   if(s.method==='reject')return s.index===0?'First rejection':'Second rejection';
   if(s.method==='close')return s.amountStroops==='0'?'Closed with no transfer':'Unclaimed bonus returned';
   return s.method==='deploy'?'Round created':'Pool funded';
  }):['Round created','Pool funded','Clear award','First approval','Second approval','Held award','Unclaimed balance returned'];
+ if(late)action[n-1]='Closed after the claim cutoff';
  const fees=new Map(),seen=new Set();
  const html=v.map((s,i)=>{
-  guard(new Date(s.closedAtUtc).toISOString()===s.closedAtUtc&&i===s.ordinal&&!seen.has(s.txHash)&&s.ledger<=q.ledger&&p.stages[i].feePayer===s.source);
+  guard(new Date(s.closedAtUtc).toISOString()===s.closedAtUtc&&i===s.ordinal&&!seen.has(s.txHash)&&s.ledger<=q.ledger&&steps[i].feePayer===s.source);
   seen.add(s.txHash);fees.set(s.source,(fees.get(s.source)||0n)+BigInt(s.feeChargedStroops));
   let impact;
   if(i===0)impact='The contract was created. No pool transfer.';
@@ -106,7 +108,8 @@ function render({plan:p,progress:g}){
   if(s.method==='close'){
    if(s.amountStroops==='0')impact='All eligible amounts had been claimed. No transfer.';
    else impact=money(s.amountStroops)+' back to '+who(s.destination)+'. '+
-    (p.path?'The first recipient’s unclaimed bonus returned to the sponsor.':'Recipient 3 received zero.');
+    (late?'The unclaimed balance returned to the fixed sponsor.':
+     p.path?'The first recipient’s unclaimed bonus returned to the sponsor.':'Recipient 3 received zero.');
   }
   guard(impact);
   return '<article id="step-'+(i+1)+'" tabindex="-1"><h3>'+(i+1)+'. '+action[i]+'</h3>'+
@@ -140,7 +143,11 @@ function render({plan:p,progress:g}){
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">'+
   '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>RoundClose · '+label(g.round)+' · Ledger '+ledger(q.ledger)+'</title>'+
   '<style>'+css+'</style></head><body><main><header><strong>RoundClose</strong><span>Stellar Testnet · Saved statement</span></header>'+
-  '<h1>'+headline+'</h1><p>'+note+'</p><p class="date">Observation at ledger '+ledger(q.ledger)+' · '+time(q.closedAt)+'</p>'+
+  '<h1>'+headline+'</h1><p>'+note+'</p>'+
+  (late?'<p>The round closed before all planned actions took place. '+
+    (q.decision==='Expired'?'The held award expired without two matching votes.':
+     'The decision was '+q.decision+'. Only completed claims count as payments.')+'</p>':'')+
+  '<p class="date">Observation at ledger '+ledger(q.ledger)+' · '+time(q.closedAt)+'</p>'+
   '<dl aria-label="Amounts in test XLM">'+summary+'</dl><p>Amounts in test XLM. Fees are separate.</p>'+
   '<p class="aside">Contract</p>'+id(g.round)+
   '<section id="finder" hidden><label for="hash">Did my transaction appear here?</label>'+
@@ -148,7 +155,7 @@ function render({plan:p,progress:g}){
   '<div class="controls"><input id="hash" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="hint" placeholder="64-character hash" maxlength="130"><button id="lookup" type="button">Check hash</button><button id="clear" type="button">Clear</button></div>'+
   '<div id="result" role="status" aria-live="polite" aria-atomic="true"></div></section><noscript><p>Use your browser’s Find command with a full transaction hash. A missing hash leaves the outcome unknown. Do not resend.</p></noscript>'+
   '<h2>Awards by recipient</h2>'+rows+'<h2>Fees by account</h2><p>'+money(g.reportedFeesStroops)+' in reported network fees. A fee payer can release an award to a different account.</p>'+later+accounts+
-  '<h2>Recorded actions · '+n+' of '+length+'</h2><p class="aside">Receipt links open Horizon in a new tab and need an internet connection. Testnet records may expire.</p>'+html+
+  '<h2>Recorded actions · '+n+(late?'':' of '+length)+'</h2><p class="aside">Receipt links open Horizon in a new tab and need an internet connection. Testnet records may expire.</p>'+html+
   '<footer><p>This statement summarizes the supplied receipts and state report. It cannot verify ledger inclusion, current eligibility or control of any account. Check the original hash and current contract state independently before acting.</p>'+
   '<p>Progress record digest (SHA-256)</p>'+id(g.progressSha256)+'<p>State report digest (SHA-256)</p>'+id(q.stateReportSha256)+'</footer></main><script>'+client+'<'+ '/script></body></html>\n';
 }

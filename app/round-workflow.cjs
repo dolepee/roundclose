@@ -6,6 +6,7 @@ const {compare,available,checkQuote,recheck}=require('./round-match.cjs');
 const {isIndependent,choices,initialState}=require('./round-independent.cjs');
 const {MODE,canAct,canOpen}=require('./round-independent-mode.cjs');
 const {ceiling}=require('./round-start.cjs');
+const {currentStep,canEnd}=require('./round-deadline.cjs');
 const F=Object.freeze;
 const need=(x,k)=>{if(!x)throw Error(k)};
 // A request crossing a ledger boundary may produce a newer RPC tip than
@@ -36,11 +37,18 @@ function pauseBeforeRead(ms,signal){
 }
 function createWorkflow({tx,observation,records,transport,wallet,lock,now,monotonic,enabled,mode=MODE}){
  let session=null,saved=false,run=null,revision=0,ticket=null,identity=null,wire=null;
- let seen=null,outcome=null,canRetire=false;
+ let seen=null,outcome=null,canRetire=false,needsFreshState=false;
  function clearReview(){ticket=null;identity=null;wire=null;}
  const pilot=()=>isIndependent(session?.plan);
  function clearChoice(){
-  if(!pilot())return;
+  if(!pilot()){
+   if(session?.deadlineClose&&!session.pending){
+    try{session=records.reviewClose(session,null);}
+    catch{session=null;saved=false;outcome=null;}
+    needsFreshState=true;
+   }
+   return;
+  }
   seen=null;
   if(!session.pending&&session.selection){
    // Another tab can replace a record while the original review is open.
@@ -54,13 +62,16 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   if(run)run.cancel.abort();
   clearChoice();
  }
- function forget(){invalidate();session=null;saved=false;seen=null;outcome=null;}
+ function forget(){invalidate();session=null;saved=false;seen=null;outcome=null;needsFreshState=false;}
  function select(s,local=false){
   need(!run,'BUSY');
   if(isIndependent(s?.plan)){
    need(canOpen(mode)&&(!s.selection||s.pending&&local),'RECOVERY_SELECTION');
    records.assertSession(s);
-  }else records.serialize(s);
+  }else{
+   need(!s?.deadlineClose||s.pending,'RECOVERY_SELECTION');
+   records.serialize(s);
+  }
   if(local)records.assertCurrent(s);
   forget();session=s;saved=local;
  }
@@ -86,7 +97,8 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   }catch(e){clearChoice();throw e;}
  }
  function snapshot(){
-  return F({session,saved,busy:!!run,identity,observation:seen,quote:ticket?.quote??null,
+  return F({session,saved,busy:!!run,identity,observation:needsFreshState?null:seen,
+   ...(needsFreshState?{needsFreshState:true}:{}),quote:ticket?.quote??null,
    signed:wire!==null,outcome,canRetire,revision,...(pilot()?{options:options(),mode}:{})});
  }
  function active(){return run?.cancel.signal??null}
@@ -145,20 +157,25 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
  }
  async function read(guard){
   const current=session;
+  // Keep the last ledger as a rollback guard. If the new check fails,
+  // its predecessor can no longer be selected as a close observation.
+  const fixed=canEnd(current.plan,current.completed);
+  if(fixed)needsFreshState=true;
   const x=await transport.read(current,guard,activeAction()==='quote');
   const at=guard();
   need(session===current,'CHANGED');
   compare(current,x,at,observation.isObservation);
   if(seen&&seen.round===session.round)need(x.ledger>=seen.ledger&&
    (x.ledger===seen.ledger?x.hash===seen.hash:x.closedAtMs>seen.closedAtMs),'STALE_LEDGER');
-  if(pilot()&&seen?.ledger===x.ledger)need(seen.entrySetSha256===x.entrySetSha256,'STATE_CHANGED');
-  seen=x;
+  if((pilot()||fixed)&&seen?.ledger===x.ledger)need(seen.entrySetSha256===x.entrySetSha256,'STATE_CHANGED');
+  seen=x;needsFreshState=false;
   return x;
  }
  async function checkState(){
   return action({stored:false,capability:'check-state'},async guard=>{
    clearReview();
    if(saved)records.assertCurrent(session);
+   if(session.deadlineClose&&!session.pending)clearChoice();
    if(pilot()){
     need(!session.pending,'ORIGINAL_ONLY');
     if(session.selection)session=records.select(session,null);
@@ -170,11 +187,30 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    return x;
   });
  }
+ // A new user gesture chooses close only from the current matched state.
+ // This does not contact the wallet, reserve a hash or edit the saved plan.
+ async function reviewClose(){
+  return action({online:false},guard=>{
+   need(!pilot()&&!session.pending&&!session.deadlineClose&&!ticket&&
+    canEnd(session.plan,session.completed)&&currentStep(session),'ORIGINAL_ONLY');
+   need(seen&&!needsFreshState&&outcome!=='RECEIPT','STATE_REQUIRED');
+   clearReview();canRetire=false;
+   needsFreshState=true;
+   session=records.reviewClose(session,seen,guard());
+   needsFreshState=false;
+   return session.deadlineClose;
+  });
+ }
  function actionable(){
   if(pilot()){
    need(!session.pending&&!session.proof?.state.closed,'ORIGINAL_ONLY');
    need(session.selection&&session.reconciled&&seen,'STATE_REQUIRED');
-  }else need(session&&!session.pending&&session.completed<session.plan.stages.length,'ORIGINAL_ONLY');
+  }else{
+   need(session&&!session.pending&&currentStep(session),'ORIGINAL_ONLY');
+   need(!needsFreshState,'STATE_REQUIRED');
+   if(!session.deadlineClose&&seen&&canEnd(session.plan,session.completed))
+    need(seen.ledger<currentStep(session).allowed.through,'REVIEW_ENDED');
+  }
  }
  async function access(connect=false){
   return action({capability:connect?'connect':'access'},async guard=>{
@@ -195,7 +231,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
    await wallet.verify(s,guard);
    const first=await read(guard),actor=available(s,first);
    const input=F({plan:s.plan,saltHex:s.saltHex,ordinal:n,ledger:first.ledger,
-    sequence:actor.sequence,nowMs:guard(),...(pilot()?{session:s,observation:first}:{})});
+    sequence:actor.sequence,nowMs:guard(),...(pilot()||s.deadlineClose?{session:s,observation:first}:{})});
    const unsigned=tx.prepare(input);
    const simulationRaw=await transport.simulate(unsigned,guard);
    guard();
@@ -308,7 +344,7 @@ function createWorkflow({tx,observation,records,transport,wallet,lock,now,monoto
   try{review(ticket.quote,now(),ticket.first);return false}
   catch{invalidate();return true}
  }
- return F({select,choose,snapshot,forget,invalidate,active,activeAction,persist,clock,checkState,access,estimate,
+ return F({select,choose,reviewClose,snapshot,forget,invalidate,active,activeAction,persist,clock,checkState,access,estimate,
   sign,send,lookup,retire,checkExpiry});
 }
 module.exports=F({createWorkflow,readDelay,pauseBeforeRead});

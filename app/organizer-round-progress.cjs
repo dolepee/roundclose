@@ -57,7 +57,7 @@ function observe(plan,artifactRaw,history){
   stop('RECEIPT_MISMATCH',match?'Receipt '+match[1]+' does not match this sequence. Check the contract, order, fee payers and original records.':
     'Choose 1 to '+plan.stages.length+' original successful Testnet transaction records starting with creation. Check the contract address.');
  }
- const k=proof.count,last=proof.stages.at(-1),closed=k===plan.stages.length,funded=k>1;
+ const k=proof.count,last=proof.stages.at(-1),closed=last.method==='close',funded=k>1;
  const at=Date.parse(last.closedAtUtc),when=Date.parse(q.closedAt);
  need(CHECKSUM.test(q.headerHash)&&q.ledger>=last.ledger&&Number.isSafeInteger(when)&&
       (q.ledger===last.ledger?when===at:when>at),'OLDER_REPORT',
@@ -75,19 +75,21 @@ function observe(plan,artifactRaw,history){
    else trancheMask|=1<<r.index;
   }
  }
- const decision=rejections===3?'Rejected':approvals===3?'Approved':'Pending';
+ const decision=rejections===3?'Rejected':approvals===3?'Approved':closed?'Expired':'Pending';
  const paidTotal=String(paid.reduce((a,b)=>a+b,0n));
- const refund=closed?plan.conditionalRefundStroops:'0';
+ const refund=closed?last.amountStroops:'0';
+ const owed=decision==='Rejected'?Policy.branches(plan.policy).rows.map(row=>row.rejection):plan.policy.baseline;
+ const attributed=paid.map((v,i)=>closed?String(BigInt(owed[i])-v):'0');
  const committed=funded?plan.poolStroops:'0';
  const remaining=String(BigInt(committed)-BigInt(paidTotal)-BigInt(refund));
  const s=q.state,t=q.totals;
  need(s.funded===funded&&s.closed===closed&&s.approvals===approvals&&s.rejections===rejections&&
-  J(s.decision)===J([decision])&&s.tranche_expired===false&&
+  J(s.decision)===J([decision])&&s.tranche_expired===(decision==='Expired')&&
   s.base_paid===baseMask&&s.tranche_paid===trancheMask&&s.total_paid===paidTotal&&s.total_refunded===refund&&
   t.committedPoolStroops===committed&&t.paidStroops===paidTotal&&t.sponsorRefundStroops===refund&&
   t.remainingCommittedStroops===remaining&&
   q.rows.length===3&&q.rows.every((r,i)=>r.index===i&&r.recipient===plan.policy.recipients[i]&&
-   r.paidStroops===String(paid[i])&&r.sponsorRefundAttributionStroops===(i===plan.unclaimedIndex?refund:'0')),'STATE_MISMATCH',
+   r.paidStroops===String(paid[i])&&r.sponsorRefundAttributionStroops===attributed[i]),'STATE_MISMATCH',
   'The report and receipts disagree about funding, votes, awards or refunds. Check for missing or later activity.');
  return {proof,summary:{source:'user-supplied-state-report',round,ledger:q.ledger,headerHash:q.headerHash,
    closedAt:q.closedAt,stateReportSha256:q.reportSha256,stateFileSha256:H(reportRaw),comparisonPacketSha256:packet.packetSha256,
@@ -100,7 +102,7 @@ function observe(plan,artifactRaw,history){
 }
 function next(plan,proof,summary,legacyBoundary=false){
  const n=proof?.count??0;
- if(n===plan.stages.length)return {status:'CLOSED_IN_FILES',step:null};
+ if(summary?.closed)return {status:'CLOSED_IN_FILES',step:null};
  const s=plan.stages[n];
  let status=n===0?'PLAN_ONLY':'CHECK_CURRENT_STATE';
  // A later state can still agree with the receipts after a deadline.

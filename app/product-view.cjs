@@ -361,6 +361,7 @@ function guide(walletFixture=false,liveInspector=false,hosted=false,staticPages=
    <p><strong>Approval.</strong> The first recipient collects before review. Two approvals unlock the held award. The third award returns to the sponsor only if still unclaimed at close.</p>
    <p><strong>Rejection.</strong> Both clear recipients collect before review. Two rejections unlock capped bonuses. Collect both bonuses or leave the first open until the cutoff. No transfer occurs at close if the pool is empty.</p>
    <p><strong>Independent review.</strong> A votes first, then B. If they split, C decides. Leaving without voting keeps the same reviewer next. Confirm before funding that A can relay all claims and close. Both clear awards can be paid during a tie. A different vote stops a fixed sequence. Use <a href="/inspect/">Inspect a round</a> to check the public state.</p>
+   <p><strong>Missed a preset step?</strong> After the claim cutoff, choose <strong>Check Testnet state</strong>. If the receipts match, reviewer A can review closing the funded round and returning the remaining pool to the original sponsor.</p>
    <h2>Picked up a round from your team?</h2>
    <ol class="guide-steps">
     <li>In <a href="/round/">Run a Testnet round</a>, choose <strong>Continue a round</strong>, select the latest round file and choose <strong>Open round file</strong>. No wallet is needed to read it.</li>

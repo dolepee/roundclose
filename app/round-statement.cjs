@@ -38,7 +38,12 @@ function createStatements(){
    compare(s,o,o.checkedAtMs,isObservation);
    return F({report:ref.reportRaw});
   }
-  if(!ref||s!==ref.s||!s.completed)throw Error('STATE_REQUIRED');
+  if(!ref||!s.completed||s.pending)throw Error('STATE_REQUIRED');
+  if(s!==ref.s){
+   if(!s.deadlineClose||s.plan!==ref.s.plan||s.proof!==ref.s.proof||s.rawReceipts!==ref.s.rawReceipts)
+    throw Error('STATE_REQUIRED');
+   compare(s,o,o.checkedAtMs,isObservation);
+  }
   const history={round:s.round,rawReceipts:s.rawReceipts,reportRaw:ref.reportRaw};
   const {statement,progress}=readStatement(s.inputs,history);
   return F({report:ref.reportRaw,progress:pretty(progress),statement});

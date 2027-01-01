@@ -5,6 +5,8 @@ const {TESTED_WASM}=require('./organizer-testnet-identity.cjs');
 const {isReviewedPlan}=require('./organizer-round-intake.cjs');
 const independent=require('./independent-wire.cjs');
 const {isObservation:issuedObservation}=require('./round-observe.cjs');
+const {fixedWritesFor}=require('./organizer-round-receipts.cjs');
+const {canEnd,currentStep,recordedSteps,shortened}=require('./round-deadline.cjs');
 const F=Object.freeze;
 const must=(x,c)=>{if(!x)throw Error(c)};
 const rejection=p=>p.schema==='roundclose/organizer-round-intake/v2';
@@ -17,8 +19,8 @@ const sameSelection=(s,o)=>o.round===s.round&&o.completed===s.completed&&
 
 // The receipt verifier has already checked the raw prefix. Bind its result to
 // the plan and the separately observed instance, including a zero-payment close.
-function matchWrites({plan,round,proof},o,stages){
- must(proof.instanceHash===o.instanceHash&&proof.balanceModifiedLedger===o.balanceModifiedLedger,
+function matchWrites({plan,round,proof},o,stages,writes=proof,deadline=false){
+ must(writes.instanceHash===o.instanceHash&&writes.balanceModifiedLedger===o.balanceModifiedLedger,
   'RECEIPT_WRITES');
  for(let i=0;i<proof.count;i++){
   const r=proof.stages[i],s=stages[i];
@@ -27,9 +29,10 @@ function matchWrites({plan,round,proof},o,stages){
    r.amountStroops===s.amountStroops&&Number.isSafeInteger(r.ledger)&&r.ledger>=plan.planningLedger&&
    (s.allowed.after===null||r.ledger>s.allowed.after)&&
    (s.allowed.through===null||r.ledger<=s.allowed.through),'RECEIPT_TERMS');
-  if(independent.isIndependent(plan)){
+  if(deadline||independent.isIndependent(plan)){
    const actor=o.accounts.find(a=>a.id===s.actor);
-   must(actor&&actor.modifiedLedger>=r.ledger&&BigInt(actor.sequence)>=BigInt(r.sequence),'SEQUENCE_CHANGED');
+   const sequence=deadline?writes.sequences[s.actor]:r.sequence;
+   must(actor&&actor.modifiedLedger>=r.ledger&&BigInt(actor.sequence)>=BigInt(sequence),'SEQUENCE_CHANGED');
    if(s.destination)must(o.accounts.find(a=>a.id===s.destination)?.modifiedLedger>=r.ledger,'DESTINATION_WRITE');
   }
  }
@@ -48,8 +51,15 @@ function compare(session,o,nowMs,isObservation){
  }else{
   must(proof?.count===n&&proof.stages.length===n&&proof.round===round&&proof.policyDigest===p.policyDigest&&
    proof.reviewSha256===p.reviewSha256&&o.state&&o.instanceHash,'RECEIPTS');
-  const stages=replay?replay.history:p.stages;
-  if(rejection(p)||replay)matchWrites(session,o,stages);
+  const stages=replay?replay.history:recordedSteps(p,proof.stages);
+  const fixed=!replay&&fixedWritesFor(proof);
+  const deadline=!replay&&(shortened(p,proof.stages)||canEnd(p,n)&&o.ledger>p.claimThrough);
+  if(deadline)must(fixed&&issuedObservation(o),'RECEIPT_WRITES');
+  if(fixed){
+   matchWrites(session,o,stages,fixed,deadline);
+   must(JSON.stringify(fixed.state)===JSON.stringify(o.state)&&fixed.remainingStroops===o.remainingStroops,
+    'INSTANCE_WRITE');
+  }else if(rejection(p)||replay)matchWrites(session,o,stages);
   if(replay)must(JSON.stringify(o.state)===JSON.stringify(replay.state)&&
    proof.remainingStroops===o.remainingStroops,'INSTANCE_WRITE');
   const last=proof.stages[n-1],at=Date.parse(last.closedAtUtc);
@@ -69,9 +79,10 @@ function compare(session,o,nowMs,isObservation){
 }
 function available(s,o,feeStroops='0'){
  const v3=independent.isIndependent(s.plan);
- const stage=v3?independent.selected(s,o.ledger).step:s.plan.stages[s.completed];
+ const stage=v3?independent.selected(s,o.ledger).step:currentStep(s);
  must(stage,'CLOSED');
- if(v3||rejection(s.plan))must((v3||isReviewedPlan(s.plan))&&sameSelection(s,o),'OTHER_ROUND');
+ const deadline=!v3&&!!(s.deadlineClose||s.pending?.deadlineClose);
+ if(v3||rejection(s.plan)||deadline)must((v3||isReviewedPlan(s.plan))&&sameSelection(s,o),'OTHER_ROUND');
  const {through,after}=stage.allowed;
  must(o.ledger>=s.plan.planningLedger,'PLAN_AHEAD');
  must(after===null||o.ledger>after,'WAIT_FOR_CLAIM_END');
@@ -83,7 +94,7 @@ function available(s,o,feeStroops='0'){
  const principal=s.completed<2?BigInt(s.plan.poolStroops):0n;
  must(typeof feeStroops==='string'&&/^(0|[1-9][0-9]{0,9})$/.test(feeStroops)&&
   BigInt(a.spendableStroops)>=principal+BigInt(feeStroops),'LOW_BALANCE');
- if(v3){
+ if(v3||deadline){
   // The first read may precede the user's choice. Check the selected account
   // and the receiving account again even for that unselected observation.
   if(stage.destination){
@@ -91,6 +102,7 @@ function available(s,o,feeStroops='0'){
    must(d&&BigInt(d.creditRoom)>=BigInt(stage.amountStroops),'DESTINATION_CAPACITY');
   }
   if(stage.method==='close'){
+   if(deadline)compare(s,o,o.checkedAtMs,issuedObservation);
    must(o.state.funded&&!o.state.closed&&o.remainingStroops===stage.amountStroops&&
     stage.destination===(o.remainingStroops==='0'?null:s.plan.policy.sponsor)&&
     BigInt(o.state.total_paid)+BigInt(o.state.total_refunded)+BigInt(o.remainingStroops)===
@@ -110,8 +122,9 @@ function available(s,o,feeStroops='0'){
 function checkQuote(session,quote,isQuote,nowMs,head){
  const {plan:p,completed:n,round}=session,q=quote;
  const choice=independent.isIndependent(p)?independent.selected(session,head.ledger):null;
- const s=choice?choice.step:p.stages[n];
- must(s&&(choice?isQuote(q,session):isQuote(q))&&Object.isFrozen(q)&&q.round===round&&q.saltHex===session.saltHex&&
+ const s=choice?choice.step:currentStep(session);
+ const deadline=!choice&&!!(session.deadlineClose||session.pending?.deadlineClose);
+ must(s&&(choice||deadline?isQuote(q,session):isQuote(q))&&Object.isFrozen(q)&&q.round===round&&q.saltHex===session.saltHex&&
   q.ordinal===n&&q.stage===s.stage&&q.actor===s.actor&&q.feePayer===s.actor&&q.method===s.method&&
   q.role===s.role&&q.networkPassphrase===p.networkPassphrase&&q.wasmHash===TESTED_WASM&&
   q.transferSource===(n===1?s.actor:s.destination?round:null)&&
@@ -127,7 +140,12 @@ function checkQuote(session,quote,isQuote,nowMs,head){
     session.pending.historySha256===q.historySha256&&session.pending.roundIdentitySha256===q.roundIdentitySha256)),
    'QUOTE_SELECTION');
  }
- if(rejection(p)||choice){
+ if(deadline)must(q.deadlineClose===true&&q.instanceHash===head.instanceHash&&
+   (q.ledger!==head.ledger||q.ledgerHash===head.hash&&q.entrySetSha256===head.entrySetSha256)&&
+   (!session.pending||session.pending.deadlineClose===true&&session.pending.sequence===q.sequence&&
+    session.pending.feeStroops===q.feeStroops),'QUOTE_SELECTION');
+ else must(q.deadlineClose===undefined,'QUOTE_SELECTION');
+ if(rejection(p)||choice||deadline){
   must(q.ledger>=p.planningLedger&&(s.allowed.after===null||q.ledger>s.allowed.after)&&
    (s.allowed.through===null||q.maxLedger<=s.allowed.through+1)&&q.maxLedger<=q.ledger+120,
    'QUOTE_EXPIRED');

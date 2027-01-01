@@ -126,6 +126,17 @@ Recipient 1 can claim through the cutoff. Only a later close can return the uncl
 4. Check the original receipt and resulting state. Download the new round file for the next payer. To recover a missing response, reopen the original saved round in the same browser. Check the displayed hash before taking another action. A dispatched record stays locked to that original hash. If the browser never dispatched it, recovery requires expiry, an unchanged payer sequence and the expected round state.
 5. After settlement in a preset, download the receipt set, statement and state report. In Independent review, download the confirmed round file with its receipts and the separate dated state report. The preset statement and receipt-set exports are unavailable in this mode. Both guides omit original roster labels, wallet permissions and unused signatures. There is no shared server journal. Avoid competing browser sessions and stale files.
 
+### Missed preset steps
+
+If a funded preset stops because a vote or claim was missed, continue from the latest saved round. Resolve a pending hash in the original browser first. A missing response or failed call after dispatch stays locked. Do not send the action again.
+
+1. Choose **Check Testnet state**. A missed vote ends that voting sequence. Recipients can still claim eligible amounts through the last claim ledger.
+2. Once a ledger strictly after the claim cutoff has closed, check the state again. The guide compares the original policy, successful receipts and contract balance. An extra vote, unexpected payment or conflicting record stops the review.
+3. Choose **Review closing this round** and check the amount and original sponsor address. The refund covers the actual unpaid balance. A single vote leaves the held award undecided until close. If 0.4 of a 0.9 test XLM pool was paid, the return is 0.5.
+4. Reviewer A checks the fee, signs and submits the close as a separate action. Verify the original receipt and resulting state, then download the updated round, receipts and statement. The shorter history contains only completed steps. Reopen it with a version that supports closing after missed steps.
+
+This route applies to the fixed approval and rejection presets. Independent review uses its own action selection. A saved report cannot authorize a transaction.
+
 ### Evidence and availability
 
 The round page uses Stellar Testnet RPC and a Horizon header for the same ledger. It checks the pinned contract code, native asset, accounts, policy, balance and previous receipts. Funding requires code and instance lifetimes through the claim cutoff plus 120,960 ledgers. Either lifetime being unknown or short blocks funding. A changed account, unavailable provider or stale observation can stop review. The browser does not extend storage automatically.
@@ -284,7 +295,7 @@ Recheck offline with `node --test qa/matched-settlement.test.cjs`.
 
 The original Rust contract and native harness are in `baseline/`. The SHA256 of `baseline/src/lib.rs` exactly matches the in-window [18 December source commit](https://github.com/dolepee/roundclose/commit/abb0f5488747f52646f6af54350799b599ad575a). Soroban SDK 25.1.0 and the source/dependency locks are pinned.
 
-The exact retained Testnet WASM (SHA256 `23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2`) passed all five unchanged native Soroban tests in an isolated local ledger. The two separate fresh locked Rust builds (1.96.0 and 1.96.1) also passed five tests each; four pure Rust math tests passed. But the fresh WASM hashes **do not match** the recorded deployed code. A bounded exact-compiler path-remapped retry matched the byte count but not the hash or function/code/data bytes; no further rebuild was attempted. The reason is not established; the tested behavior does not prove general equivalence. [Exact reproduction details and commands](CONTRACT-REPRODUCTION.md).
+On 1 January 2027, four clean Linux builds reproduced the retained Testnet contract byte for byte. The 26,671-byte output matched SHA-256 `23d4792c37fa1acb724dade5abbd3bee5fb87073565ab94a69d80144fe9f6dd2`. The first rebuilt module passed all five unchanged native Soroban tests. Four Rust payout math tests also passed. The earlier Rust 1.96.0 and 1.96.1 builds differed, even when a path remapping produced the correct length. The [comparison report](CONTRACT-REPRODUCTION.md) retains those results alongside the [Linux recipe](tools/reproduce-observed/README.md).
 
 ## Check a settlement
 
@@ -421,6 +432,8 @@ The table covers fees charged from contract creation through close in five recor
 The three approvals each used seven transactions. JDBS records 8 and O3E3 records 10. **3GRY was the outlier.** Creation alone cost 1.1633212 test XLM, more than the 0.9 test XLM pool. The receipts record the charge but do not establish why it was higher. These observations establish no general cost advantage or mainnet price. Check a fresh estimate, both storage lifetimes and each account’s budget.
 
 In the limits below, the guide refers to the original fixed sequences. The separate [Independent review mode](#check-a-split-vote) supports a tie for a new round.
+
+The build identity note below records the December comparisons. The [January reproduction](CONTRACT-REPRODUCTION.md) establishes a matching build recipe. The identity of the historical builder remains unverified.
 
 ## What is not claimed
 

@@ -7,6 +7,8 @@ const {createHash} = require('node:crypto');
 const {StrKey} = require('@stellar/stellar-sdk');
 const {reviewPlan} = require('./organizer-round-intake.cjs');
 const {verifyReceiptPrefix} = require('./organizer-round-receipts.cjs');
+const {canEnd,closeAt,currentStep,shortened} = require('./round-deadline.cjs');
+const {compare,available} = require('./round-match.cjs');
 const {canonicalPolicy, createArtifact, NATIVE} = require('./organizer-policy-artifact.cjs');
 const {strictJson} = require('./public-native-round-readonly.cjs');
 const {inspectDraft} = require('./operator-model.cjs');
@@ -18,6 +20,8 @@ const REJECTION = 'roundclose/round-handoff/v2';
 const LOCAL = 'roundclose/browser-recovery/v1';
 const INDEPENDENT_LOCAL = 'roundclose/browser-recovery/v3';
 const LIMIT = 8_000_000;
+// A file can convey a reserved original, never an active close review.
+const deadlineReviews = new WeakSet();
 const J = JSON.stringify;
 const digest = value => createHash('sha256').update(J(value)).digest('hex');
 const hex = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -130,7 +134,10 @@ function samePolicy(a,b) {
     a.plan.planningLedger === b.plan.planningLedger && J(a.plan.claimModes) === J(b.plan.claimModes);
 }
 function checkMarker(p, plan, ordinal) {
-  const step = plan.stages[ordinal];
+  const deadline = p?.deadlineClose === true;
+  intact(!deadline || (canEnd(plan,ordinal) && p.maxLedger - p.ledger > 36 &&
+    p.maxLedger <= p.ledger + 120 && u64(p.feeStroops) && BigInt(p.feeStroops) <= 1000000n));
+  const step = deadline ? closeAt(plan,ordinal) : plan.stages[ordinal];
   intact(step && p && Object.is(p.ordinal, ordinal) && p.actor === step.actor &&
     hex(p.txHash) && u64(p.feeStroops) && BigInt(p.feeStroops) > 0n && BigInt(p.feeStroops) <= 0xffffffffn &&
     u64(p.sequence) && ledger(p.ledger) && p.ledger >= plan.planningLedger &&
@@ -139,11 +146,13 @@ function checkMarker(p, plan, ordinal) {
     (step.allowed.through === null || p.ledger <= step.allowed.through) &&
     hex(p.ledgerHash) && hex(p.stateSha256) && typeof p.sent === 'boolean');
   const {actor, txHash, feeStroops, sequence, ledger:l, ledgerHash, maxLedger, expiresAtMs, stateSha256, sent} = p;
-  intact(J(p) === J({ordinal, actor, txHash, feeStroops, sequence, ledger:l, ledgerHash, maxLedger, expiresAtMs, stateSha256, sent}));
+  intact(J(p) === J({ordinal, actor, txHash, feeStroops, sequence, ledger:l, ledgerHash, maxLedger, expiresAtMs, stateSha256, sent,
+    ...(deadline ? {deadlineClose:true} : {})}));
 }
-function matchReceipt(p, proof) {
+function matchReceipt(p, proof, plan) {
   const r = proof?.stages[p.ordinal];
-  need(r && r.txHash === p.txHash && r.source === p.actor && r.ledger >= p.ledger &&
+  need(r && (p.deadlineClose === true) === (r.method === 'close' && canEnd(plan,p.ordinal)) &&
+    r.txHash === p.txHash && r.source === p.actor && r.ledger >= p.ledger &&
     r.ledger < p.maxLedger && Date.parse(r.closedAtUtc) < p.expiresAtMs &&
     BigInt(r.feeChargedStroops) <= BigInt(p.feeStroops),
     'ORIGINAL', 'The receipt must match the exact original hash, fee payer and approved limits.');
@@ -203,11 +212,13 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
       ? base.proof : prefix(plan, round, rawReceipts);
     const completed = rawReceipts.length;
     if (pending !== null) {
+      intact(proof?.stages.at(-1)?.method !== 'close');
       checkMarker(pending, plan, completed);
       intact(!proof || pending.ledger >= proof.stages.at(-1).ledger);
     }
     const s = {inputs, plan, saltHex, round, rawReceipts, completed, pending, proof, retired,
       ...(plan.path ? {routeSha256:routeId(base)} : {}),
+      ...(pending?.deadlineClose && base.deadlineClose ? {deadlineClose:base.deadlineClose} : {}),
       locallyReserved:local && pending !== null, ...flags};
     validateRetired(retired,s);
     deepFreeze(s);
@@ -299,7 +310,7 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
     }
     if (old.pending) {
       conflict(s.completed > old.completed);
-      matchReceipt(old.pending,s.proof);
+      matchReceipt(old.pending,s.proof,s.plan);
     }
     return persist(make(s,merged,s.pending,old.retired),previous.stored,false);
   }
@@ -317,11 +328,36 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
     observation(matches.length === 1 && u64(matches[0].sequence));
     return matches[0].sequence;
   }
+  // Local choice only. Keep the public handoff unchanged until an exact
+  // original is reserved. Another tab or a reload must select again.
+  function reviewClose(s,o,nowMs) {
+    const m = meta(assertCurrent(s));
+    hold(!s.pending && currentStep(s) && canEnd(s.plan,s.completed));
+    if (o === null) {
+      current(m.previous && deadlineReviews.delete(s));
+      return m.previous;
+    }
+    hold(!s.deadlineClose);
+    compare(s,o,nowMs,isObservation);
+    const session = Object.freeze({...s,deadlineClose:closeAt(s.plan,s.completed)});
+    available(session,o);
+    sessions.set(session,{...m,previous:s});
+    deadlineReviews.add(session);
+    return session;
+  }
   function original(s,q,o) {
     const m = meta(assertCurrent(s));
-    hold(!s.pending && s.completed < s.plan.stages.length);
-    const step = s.plan.stages[s.completed];
+    const step = currentStep(s);
+    hold(!s.pending && step);
     const sequence = checked(s,o,step.actor);
+    if (s.deadlineClose) {
+      hold(deadlineReviews.has(s) && q?.deadlineClose === true && isQuote(q,s) === true &&
+        q.method === 'close' && q.role === step.role && q.index === null && q.amountStroops === step.amountStroops &&
+        q.destination === step.destination && q.instanceHash === o.instanceHash &&
+        q.ledgerHash === o.hash && q.entrySetSha256 === o.entrySetSha256);
+      compare(s,o,o.checkedAtMs,isObservation);
+      available(s,o,q.feeStroops);
+    } else hold(!q?.deadlineClose);
     need(q && isQuote(q) === true && Object.isFrozen(q) && q.round === s.round && Object.is(q.ordinal,s.completed) &&
       q.actor === step.actor && q.policyDigest === s.plan.policyDigest && q.reviewSha256 === s.plan.reviewSha256 &&
       q.saltHex === s.saltHex && q.ledger === o.ledger && q.sequence === sequence &&
@@ -329,8 +365,9 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
       'QUOTE', 'Check the selected round, step, original hash and fee payer against a new review.');
     const pending = {ordinal:s.completed, actor:step.actor, txHash:q.txHash, feeStroops:q.feeStroops,
       sequence, ledger:o.ledger, ledgerHash:o.hash, maxLedger:q.maxLedger, expiresAtMs:q.expiresAtMs,
-      stateSha256:stateIdentity(o), sent:false};
+      stateSha256:stateIdentity(o), sent:false,...(s.deadlineClose ? {deadlineClose:true} : {})};
     const saved = persist(make(s,s.rawReceipts,pending,s.retired,true),m.stored,true);
+    deadlineReviews.delete(s);
     dispatchOnce.add(saved);
     return saved;
   }
@@ -345,7 +382,7 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
     const m = meta(assertCurrent(s));
     hold(s.pending);
     const next = make(s,[...s.rawReceipts,rawReceipt],null,s.retired);
-    matchReceipt(s.pending,next.proof);
+    matchReceipt(s.pending,next.proof,s.plan);
     return persist(next,m.stored,false);
   }
   function expireNeverSent(s,o,nowMs) {
@@ -361,6 +398,8 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
   }
   function guidance(s) {
     const m = meta(s);
+    if (shortened(s.plan,s.proof?.stages))
+      return s.completed + ' receipts replayed through the close after the claim cutoff. Check the final state separately.';
     if (!s.pending) return s.completed === s.plan.stages.length ?
       (s.plan.path ? s.completed : 'Seven') + ' receipts replayed. Check the final state separately.' :
       'Check the current round and fee payer before reviewing another step.';
@@ -368,10 +407,10 @@ function createRecovery({deriveRound, storage, isObservation = () => false, isQu
       return 'Check the original transaction hash. Keep this step locked until its exact successful receipt can be reconciled.';
     return 'Check the original hash first. Only a locally recorded, never-dispatched operation can be retired. Verify a fresh ledger and close time strictly past both limits, with unchanged fee payer sequence and round state.';
   }
-  return Object.freeze({start, reopen, serialize, save, load, assertCurrent, original, markSent,
+  return Object.freeze({start, reopen, serialize, save, load, assertCurrent, reviewClose, original, markSent,
     append, expireNeverSent, guidance});
 }
 // Only pure data helpers and namespace constants are shared across versions.
 const recoveryData = Object.freeze({LOCAL, INDEPENDENT_LOCAL, flags, mergePrefix, publicInputs, stateIdentity,
   digest, deepFreeze, parse, encode, hex, contract, timestamp, ledger, u64});
-module.exports = Object.freeze({createRecovery, LIMIT, recoveryData});
+module.exports = Object.freeze({createRecovery, LIMIT, recoveryData,isDeadlineReview:s=>deadlineReviews.has(s)});
