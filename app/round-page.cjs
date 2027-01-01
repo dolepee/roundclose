@@ -2,10 +2,10 @@
 const {MODE,canOpen,canStart}=require('./round-independent-mode.cjs');
 function page(shell){
  const start=canStart(MODE),open=canOpen(MODE);
- const pilot=start?'<option value="independent">Independent review · A, B and a tie-breaker</option>':'';
+ const pilot=start?'<option value="independent">Independent review · A, B and a tie-breaker</option><option value="committee">Committee review · any reviewer can start</option>':'';
  const recovery=open?'<button class="button secondary" id="rc-independent-last" type="button">Reopen last independent round</button>':'';
- const handoff=open?'<p class="rc-muted">For independent review, ask separately for the contract address, policy digest and round identity. The first file requires a creation receipt and matching state. Share one confirmed file at a time. Pending actions stay on the original device.</p>':'';
- const scope=start?'<p class="rc-muted">Want to decide as you go? Choose <strong>Independent review</strong>. A and B vote in order. If they disagree, C decides. Clear awards can still be paid.</p>':
+ const handoff=open?'<p class="rc-muted">For independent review, ask separately for the contract address, policy digest and round identity. Committee review uses the same three checks. The first file requires a creation receipt and matching state. Share one confirmed file at a time. Pending actions stay on the original device.</p>':'';
+ const scope=start?'<p class="rc-muted">Want to decide as you go? Choose <strong>Independent review</strong>. A and B vote in order. If they disagree, C decides. Clear awards can still be paid. Choose <strong>Committee review</strong> for flexible voting order, another reviewer paying the fee, or a single bonus.</p>':
   open?'<p class="rc-muted">New independent rounds are paused. Open your saved record or confirmed file to check a previous round.</p>':'';
  const lead=`
   <div class="rc-heading">

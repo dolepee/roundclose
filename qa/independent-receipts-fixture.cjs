@@ -115,24 +115,31 @@ function resultData(returnValue,events,sourceEdits,edits,actor){
 // This independent oracle uses explicit example amounts and mask arithmetic.
 // No call to choices(), transition(), wallet code or transaction planning.
 // One scenario() lets tests branch from the exact same two signed records.
-function scenario({alternate=false}={}) {
+function scenario({alternate=false,committee=false,capped=null}={}) {
   const pairs=Array.from({length:7},()=>Keypair.random());
   const [sponsor,reviewer1,reviewer2,reviewer3,...recipients]=pairs.map(k=>k.publicKey());
   const amounts=alternate?['0.2','0.2','0.2']:['0.4','0.3','0.2'];
   const base=alternate?[2000000n,2000000n,2000000n]:[4000000n,3000000n,2000000n];
   const bonus=alternate?[1000000n,0n,1000000n]:[1000000n,0n,2000000n];
-  const pool=alternate?6000000n:9000000n;
+  if(capped!==null){
+    if(alternate||![0,2].includes(capped))throw Error('Unsupported test cap');
+    const other=2-capped;
+    amounts[capped]='0.5';amounts[1]='0.1';amounts[other]='0.2';
+    base[capped]=5000000n;base[1]=1000000n;base[other]=2000000n;
+    bonus[capped]=0n;bonus[other]=1000000n;
+  }
+  const pool=base.reduce((a,b)=>a+b,0n);
   const fields={title:'Fictional independent review',asset:NATIVE,sponsor,reviewer1,reviewer2,reviewer3,
     now:'1200',decision:'2200',claim:'3200',cap:alternate?'0.3':'0.5',
     csv:['name,address,amount,lane',...recipients.map((a,i)=>
       ['Synthetic '+i,a,amounts[i],i===1?'hold':'clear'].join(','))].join('\n')};
   const manifestRaw=JSON.stringify(exportPracticeManifest({fields,policy:inspectDraft(fields).preview.policy}));
   const inputs={manifestRaw,artifactRaw:JSON.stringify(fromManifest(manifestRaw)),
-    path:'independent',claimModes:['reviewer-a-relay','reviewer-a-relay']};
+    path:'independent',claimModes:committee?['committee-relay','committee-relay']:['reviewer-a-relay','reviewer-a-relay']};
   const plan=reviewIndependent(inputs),p=plan.policy,saltHex=salt.toString('hex'),round=deploymentId(sponsor,saltHex);
   const k=keys(round);
   return function branch(votes='YNN',{skipBonus0=false,skipBase0=false,skipBase2=false,
-    exactWire=true,fault=null,order=null,ledgers=null}={}) {
+    exactWire=true,fault=null,order=null,ledgers=null,relays={}}={}) {
     if(!['YY','NN','YNY','NYY','YNN','NYN','YN','NY','Y','N',''].includes(votes))throw Error('Unsupported fictional ballot');
     const actors=new Map(pairs.map(pair=>[pair.publicKey(),{pair,balance:100000000n,sequence:100n}]));
     const steps=[];
@@ -145,6 +152,7 @@ function scenario({alternate=false}={}) {
       ...(votes.length>0?['A']:[]),...(votes.length>1?['B']:[]),
       ...(skipBase2?[]:['base2']),...(skipBase0?[]:['base0']),...(votes.length===3?['C']:[]),
       ...(voted==='Approved'?['held']:voted==='Rejected'?[...(skipBonus0?[]:['bonus0']),'bonus2']:[])];
+    const payer=name=>Object.hasOwn(relays,name)?p.reviewers[relays[name]]:reviewer1;
     let remaining=pool;
     for(const name of schedule){
       const vote='ABC'.indexOf(name);
@@ -155,12 +163,12 @@ function scenario({alternate=false}={}) {
         if(!['base0','base2','held','bonus0','bonus2'].includes(name))throw Error('Unsupported fictional claim');
         const i=name==='held'?1:Number(name.slice(-1));
         const amount=name.startsWith('bonus')?bonus[i]:base[i];
-        add(name.startsWith('base')?'claim_base':'claim_tranche',i,reviewer1,
+        add(name.startsWith('base')?'claim_base':'claim_tranche',i,payer(name),
           fault==='destination'&&name==='base2'?recipients[0]:recipients[i],amount,3200);
         remaining-=amount;
       }
     }
-    add('close',null,reviewer1,remaining?sponsor:null,remaining,null);
+    add('close',null,payer('close'),remaining?sponsor:null,remaining,null);
     let previous=null,balance=null;
     remaining=0n;
     const state={approvals:0,rejections:0,decision:'Pending',funded:false,closed:false,

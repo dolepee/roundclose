@@ -6,11 +6,12 @@
 const {recoveryData, LIMIT} = require('./round-recovery.cjs');
 const {LOCAL:LEGACY, INDEPENDENT_LOCAL:LOCAL, flags, mergePrefix, publicInputs, stateIdentity,
   digest, deepFreeze, parse, encode, hex, contract, timestamp, ledger} = recoveryData;
-const {reviewIndependent, roundIdentitySha256, historySha256} = require('./round-independent.cjs');
+const {reviewIndependent, isCommittee, roundIdentitySha256, historySha256} = require('./round-independent.cjs');
 const {canonicalChoice, marker, matchReceipt, verifyLocal} = require('./independent-files-markers.cjs');
 const {verifyReceiptPrefix} = require('./organizer-round-receipts.cjs');
 const match = require('./round-match.cjs');
 const SCHEMA = 'roundclose/round-handoff/v3';
+const COMMITTEE = 'roundclose/round-handoff/v4';
 const LAST = 'roundclose/last-round/v3';
 const J = JSON.stringify;
 
@@ -26,7 +27,7 @@ const storageError = () => need(false, 'STORAGE', 'This browser could not confir
 
 function packet(s) {
   const {plan,saltHex,round,roundIdentitySha256,historySha256,rawReceipts} = s;
-  const body = {schema:SCHEMA,network:plan.network,path:plan.path,policy:plan.policy,
+  const body = {schema:isCommittee(plan)?COMMITTEE:SCHEMA,network:plan.network,path:plan.path,policy:plan.policy,
     policyDigest:plan.policyDigest,planningLedger:plan.planningLedger,claimModes:plan.claimModes,
     saltHex,round,roundIdentitySha256,historySha256,rawReceipts};
   return {...body,packageSha256:digest(body)};
@@ -94,12 +95,13 @@ function createIndependentRecovery({deriveRound, storage, isObservation = () => 
     return issue({inputs:clean,plan,saltHex,round}, {rawReceipts:[]});
   }
   function unpack(doc, local = false) {
-    need(doc?.schema === SCHEMA, 'SCHEMA', 'This file is not an independent review handoff. Open it in its original mode.');
+    need([SCHEMA,COMMITTEE].includes(doc?.schema), 'SCHEMA', 'This file is not an independent review handoff. Open it in its original mode.');
     let base;
     try {
       intact(doc.network === 'Stellar Testnet' && doc.path === 'independent' && contract(doc.round));
       base = start({...publicInputs(doc),path:doc.path}, doc.saltHex);
-      intact(doc.round === base.round && doc.policyDigest === base.plan.policyDigest &&
+      intact((doc.schema === COMMITTEE) === isCommittee(base.plan) &&
+        doc.round === base.round && doc.policyDigest === base.plan.policyDigest &&
         doc.roundIdentitySha256 === base.roundIdentitySha256);
     } catch { intact(false); }
     const s = issue(base,{rawReceipts:doc.rawReceipts});
@@ -267,4 +269,4 @@ function createIndependentRecovery({deriveRound, storage, isObservation = () => 
   return Object.freeze({start,reopen,save,load,assertSession,assertCurrent,serialize,select,reconcile,
     original,markSent,append,expireNeverSent,guidance});
 }
-module.exports = Object.freeze({createIndependentRecovery,SCHEMA,LOCAL,LAST,LIMIT,roundIdentitySha256});
+module.exports = Object.freeze({createIndependentRecovery,SCHEMA,COMMITTEE,LOCAL,LAST,LIMIT,roundIdentitySha256});

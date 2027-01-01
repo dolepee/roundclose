@@ -1,6 +1,6 @@
 'use strict';
 const {review,proposeDates,salt}=require('./round-start.cjs');
-const {isIndependent}=require('./round-independent.cjs');
+const {isIndependent,pickId}=require('./round-independent.cjs');
 const {MODE,canOpen,canStart}=require('./round-independent-mode.cjs');
 const {LOCAL}=require('./round-independent-files.cjs');
 const {view}=require('./round-views.cjs');
@@ -23,7 +23,7 @@ const hints=Object.freeze({
  ROUND:'Confirm the full matching contract address from a separate record.',
  POLICY:'Confirm the full policy digest from your independently reviewed plan. A planned address cannot establish these terms.',
  ROUTE:'Check the sequence code with your teammate. The same policy can support different votes, claim orders and fee payers.',
- BONUSES:'This rejection sequence requires a positive bonus for each clear recipient. Check the cap and allocations in Workspace.',
+ BONUSES:'This sequence needs two positive bonuses. For one bonus, choose Committee review and check the allocation before funding.',
  EMPTY:'No matching saved round was found. Open your latest round file instead.',
  WALLET_CANCELLED:'The wallet did not complete the request. No new request will open automatically.',
  WALLET_ACCOUNT:'Select the exact fee payer in Varial. Check the full public address.',
@@ -152,10 +152,14 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  }
  function updatePath(){
   const path=$('path').value,reject=path!=='approve';
-  const pilot=canStart(MODE)&&path==='independent';
+  const pilot=canStart(MODE)&&(path==='independent'||path==='committee');
   if($('payers'))$('payers').hidden=pilot;
   $('first').value='';$('held').value='';
   if(pilot){
+   if(path==='committee'){
+    $('path-note').textContent='Any two matching votes decide. Each reviewer may vote once, relay claims and close. A recipient already at the cap keeps their clear award and has no bonus to claim. Use the same round file format throughout.';
+    return;
+   }
    $('path-note').textContent='A votes first, then B. C votes only on a tie. Leaving without voting keeps the same reviewer next. Each voter pays their own fee. Reviewer A relays every claim and closes the round. Both clear awards must qualify for a positive bonus if the held award is rejected.';
    return;
   }
@@ -205,9 +209,10 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
  function selectable(id){
   if(id==='review'){
    const path=$('path').value;
-   if(path==='independent'){
+   if(path==='independent'||path==='committee'){
     must(canStart(MODE),'INDEPENDENT_START_OFF');
-    return [$('plan').files[0],'reviewer-a-relay','reviewer-a-relay',path];
+    const relay=path==='committee'?'committee-relay':'reviewer-a-relay';
+    return [$('plan').files[0],relay,relay,'independent'];
    }
    return [$('plan').files[0],$('first').value,$('held').value,path];
   }
@@ -288,7 +293,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
     message=isIndependent(s.plan)?'Saved here. Check the state against your file before choosing an action or passing the file on.':
      'Saved here. Reopen this round from this browser or download its round file.';
    }else if(id.startsWith('pick-')||id==='reselect'){
-    const pick=v.options?.find(t=>'pick-'+t.method+(t.index===null?'':'-'+t.index)===id);
+    const pick=v.options?.find(t=>pickId(t)===id);
     must(isIndependent(s?.plan)&&(id==='reselect'||pick),'INELIGIBLE_ACTION');
     flow.choose(pick?.actionKey??null);
    }else if(id==='review-close'){

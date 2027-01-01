@@ -22,12 +22,31 @@ test('the generated guide distinguishes setup, handoff and exports before the wa
 test('the selected build mode consistently gates entry and handoff on the real generated page',()=>{
  assert.ok(['enabled','off','recovery','inspect'].includes(MODE));
  assert.equal(doc.includes('value="independent"'),MODE==='enabled');
+ assert.equal(doc.includes('value="committee"'),MODE==='enabled');
  assert.equal(doc.includes('id="rc-independent-last"'),MODE!=='off');
  assert.equal(doc.includes('New independent rounds are paused'),MODE==='inspect'||MODE==='recovery');
  assert.equal(doc.match(/<option value="(approve|reject-all|reject-residual)"/g).length,3);
  assert.ok(doc.indexOf('<option value="approve"')>0);
  assert.ok(script.includes(load('app/round-independent-mode.cjs')));
  assert.ok(script.includes("load('./round-host.cjs').boot(window);"));
+});
+test('committee mode discloses its different order, single bonus and evidence scope on the guide',()=>{
+ const guide=load('cloudflare-dist/guide/index.html');
+ assert.match(guide,/Committee review for new rounds/);
+ assert.match(guide,/A, B or C may vote first/);
+ assert.match(guide,/zero bonus has no bonus claim/);
+ assert.match(guide,/private Testnet preview, B and C decided without A/);
+ assert.match(guide,/C relayed both clear payments and the only bonus/);
+ assert.match(guide,/One operator controlled the reviewer accounts/);
+ assert.match(guide,/In Independent review and Committee review, the round file itself contains the receipts/);
+ assert.doesNotMatch(guide,/This mode has offline test coverage only/);
+ assert.match(guide,/pinned Linux recipe matched the retained Testnet WASM using a path prefix from that module/);
+ assert.match(guide,/original builder remains unverified/);
+ assert.match(doc,/Committee review uses the same three checks/);
+ assert.ok(script.includes('roundclose/round-handoff/v4'));
+ assert.ok(script.includes('roundclose/round-handoff/v3'));
+ assert.ok(!script.includes('committee-review.test.cjs'));
+ assert.ok(!script.includes('independent-workflow-fixture'));
 });
 test('the independent review workflow and journal are local to the round page with no test hooks shipped',()=>{
  const other=load('cloudflare-dist/roundclose-browser.js');

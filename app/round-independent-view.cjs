@@ -2,7 +2,7 @@
 
 const {receiptUrl}=require('./product-evidence.cjs');
 const {expectedRole}=require('./round-start.cjs');
-const {initialState,transition}=require('./round-independent.cjs');
+const {initialState,transition,isCommittee,pickId}=require('./round-independent.cjs');
 const {canAct}=require('./round-independent-mode.cjs');
 const {closedLedgerWindows}=require('./operator-state-reconciliation.cjs');
 
@@ -27,6 +27,7 @@ function independentView({s,p,n,q,o,v,proposal,received,online,can,canSave,canCr
   proposedDates,walletControls,quoteReview,pendingReview}=ui;
  const roster=p.policy,proof=s?.proof,state=proof?.state??initialState(),last=proof?.stages.at(-1);
  const chosen=s?.selection,pending=s?.pending,decision=state.decision[0];
+ const committee=isCommittee(p);
  const split=decision==='Pending'&&count(state.approvals)===1&&count(state.rejections)===1;
  const confirmed=!!(v.saved&&s?.reconciled&&o&&!pending);
  // Receipts may include a transaction at the cutoff. A new action cannot
@@ -54,16 +55,20 @@ function independentView({s,p,n,q,o,v,proposal,received,online,can,canSave,canCr
   last?'From '+n+' supplied receipt'+(n===1?'':'s')+' through ledger '+label(last.ledger)+'. Check Testnet for a current match.':
   'Planned terms · no confirmed deployment';
  root.append(hint(source),stats,columns);columns.append(lead,side);
- lead.append(create('p','Independent review · '+(state.closed?'Closed':!state.funded?'Plan':decision),'eyebrow'),phase);
+ lead.append(create('p',(committee?'Committee review':'Independent review')+' · '+(state.closed?'Closed':!state.funded?'Plan':decision),'eyebrow'),phase);
  const timings=()=>data([['Vote through ledger',label(p.decisionThrough)],['Claim through ledger',label(p.claimThrough)],
   ['First closing ledger',label(p.claimThrough+1)],['Required storage through ledger',label(p.requiredLiveUntil)]]);
+ const rejection=()=>[0,2].map(i=>'Recipient '+(i+1)+(p.bonusStroops[i]==='0'?
+  ' keeps the clear award with no extra claim.':' can claim an extra '+xlm(p.bonusStroops[i])+'.')).join(' ');
  const effects=()=>data([
   ['Two approvals',xlm(roster.baseline[1])+' can go to recipient 2 in a separate claim.'],
-  ['Two rejections','Recipient 2 receives zero. The bonuses are '+xlm(p.bonusStroops[0])+' for recipient 1 and '+xlm(p.bonusStroops[2])+' for recipient 3.'],
+  ['Two rejections','Recipient 2 receives zero. '+(committee?rejection():'The bonuses are '+xlm(p.bonusStroops[0])+' for recipient 1 and '+xlm(p.bonusStroops[2])+' for recipient 3.')],
   ['No majority','Clear awards stay available through the claim cutoff. The held amount returns to the sponsor at close.'],
-  ['At close','Reviewer A calls close after the claim cutoff. Any unclaimed balance goes only to the original sponsor.']
+  ['At close',(committee?'Any reviewer can call close':'Reviewer A calls close')+' after the claim cutoff. Any unclaimed balance goes only to the original sponsor.']
  ]);
- const explanation=()=>hint('Votes are public. A votes first, then B. C votes only if they disagree. Leaving without voting keeps the same reviewer next. Each voter pays their own fee. Reviewer A must relay all claims and close. No recipient signature is needed.');
+ const explanation=()=>hint(committee?
+  'Any reviewer can vote first. Two matching public votes decide. If you leave without voting, another reviewer can continue. Each reviewer may relay a claim or close after the cutoff. The caller pays the fee. Recipients and the refund address stay fixed.':
+  'Votes are public. A votes first, then B. C votes only if they disagree. Leaving without voting keeps the same reviewer next. Each voter pays their own fee. Reviewer A must relay all claims and close. No recipient signature is needed.');
  const contract=()=>data([[n?'Contract':'Planned contract',s.round,true],['Policy digest',p.policyDigest,true],
   ['Round identity',s.roundIdentitySha256,true]]);
  const policies=()=>buttons(button('plan-export','Download plan'),button('policy-export','Download policy'));
@@ -84,18 +89,18 @@ function independentView({s,p,n,q,o,v,proposal,received,online,can,canSave,canCr
   const tally=create('ul',undefined,'rc-ballots');
   for(const [i,name] of ['A','B','C'].entries()){
    const text=bit(state.approvals,i)?'Approved':bit(state.rejections,i)?'Rejected':
-    state.closed||afterVoting?'No vote':decision!=='Pending'?'Not needed':i===2&&!split?'If tied':'No vote yet';
+    state.closed||afterVoting?'No vote':decision!=='Pending'?'Not needed':!committee&&i===2&&!split?'If tied':'No vote yet';
    const item=create('li');item.append(create('span','Reviewer '+name),create('strong',text));tally.append(item);
   }
   lead.append(tally);
   if(split&&!state.closed&&!afterVoting){
    if(!confirmed)lead.append(para('The supplied receipts show a split vote. Check the contract and voting deadline before proceeding.'));
-   else if(options.some(t=>isVote(t)&&hasTime(t)))lead.append(para('One vote each. The award is still held. Reviewer C can decide.'));
+   else if(options.some(t=>isVote(t)&&hasTime(t)))lead.append(para('One vote each. The award is still held. '+role(options.find(isVote))+' can decide.'));
    else lead.append(para('One vote each. The award is still held.'));
   }
   if(!state.closed&&afterVoting&&decision==='Pending')lead.append(para('No majority was reached. The held award will return to the sponsor when the round closes.'));
   if(!state.closed&&windows&&!windows.claimEnded&&options.some(t=>t.method==='claim_base'&&hasTime(t)))
-   lead.append(hint('Unpaid clear awards remain available during review. Reviewer A pays each claim fee.'));
+   lead.append(hint('Unpaid clear awards remain available during review. '+(committee?'The reviewer you select pays the claim fee.':'Reviewer A pays each claim fee.')));
   if(!state.closed&&windows?.claimAtCutoff)
    lead.append(para('The claim cutoff ledger has closed. Check Testnet state at ledger '+label(p.claimThrough+1)+' or later to review closing.'));
   if(state.closed)lead.append(para(state.total_refunded==='0'?'The closing call moved no funds.':
@@ -138,18 +143,32 @@ function independentView({s,p,n,q,o,v,proposal,received,online,can,canSave,canCr
   if(confirmed&&!state.closed&&canAct(v.mode,s,'access')){
    const ballots=options.filter(isVote),money=options.filter(t=>!isVote(t));
    const buttonFor=t=>{
-    const id='pick-'+t.method+(t.index===null?'':'-'+t.index);
+    const id=pickId(t);
     const ok=hasTime(t);
     const amount=t.amountStroops==='0'?'':' · '+xlm(t.amountStroops);
-    return button(id,actionName(t)+amount,!ballots.length&&money.length===1,ok);
+    const b=button(id,actionName(t)+amount,!ballots.length&&money.length===1,ok);
+    if(committee&&n>=2)b.setAttribute('aria-label',actionName(t)+amount+' · '+role(t));
+    return b;
    };
-   if(ballots.length){
+   if(committee&&n>=2&&options.length){
+    lead.append(h('Who is taking this step?'),hint('Open your reviewer account to see its actions. Each choice needs its own fee review and signature.'));
+    for(const [i,id] of roster.reviewers.entries()){
+     const actions=options.filter(t=>t.actor===id);
+     if(!actions.length)continue;
+     const votes=actions.filter(isVote),payouts=actions.filter(t=>!isVote(t));
+     const section=detail('Reviewer '+'ABC'[i]+' · '+id.slice(0,5)+'…'+id.slice(-5),data([['Fee payer',id,true]]));
+     if(votes.length)section.append(hint('Vote on the held award. The vote moves no funds.'),buttons(...votes.map(buttonFor)));
+     if(payouts.length)section.append(hint(payouts[0].method==='close'?'Close the round after the cutoff.':'Relay one claim to its fixed recipient.'),buttons(...payouts.map(buttonFor)));
+     lead.append(section);
+    }
+    if(ballots.length)lead.append(button('leave','Leave without voting'));
+   }else if(ballots.length){
     lead.append(h(role(ballots[0])+' · '+xlm(roster.baseline[1])+' held'),data([['Voter and fee payer',ballots[0].actor,true]]),
      hint(hasTime(ballots[0])?'The vote is public and moves no funds. Choose a ballot to review it.':
       'There is too little time to start a new vote in the guide.'),
      buttons(...ballots.map(buttonFor)),button('leave','Leave without voting'));
    }
-   if(money.length)lead.append(h(n<2?'Sponsor action':money[0].method==='close'?'Reviewer A · close':'Reviewer A · separate claims'),
+   if(money.length&&(!committee||n<2))lead.append(h(n<2?'Sponsor action':money[0].method==='close'?'Reviewer A · close':'Reviewer A · separate claims'),
     buttons(...money.map(buttonFor)));
    if(!options.length&&!(state.funded&&windows.claimAtCutoff))lead.append(hint(o.ledger<p.planningLedger?'The plan starts after this ledger.':
     n<2?'The creation or funding window has ended.':'No further claims are open. Check again after ledger '+label(p.claimThrough)+' to close.'));
