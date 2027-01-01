@@ -8,6 +8,17 @@ const load=f=>fs.readFileSync(path.resolve(__dirname,'..',f),'utf8');
 const script=load('cloudflare-dist/round/flow.js');
 const doc=load('cloudflare-dist/round/index.html');
 
+test('the generated guide distinguishes setup, handoff and exports before the wallet step',()=>{
+ const guide=load('cloudflare-dist/guide/index.html');
+ assert.match(doc,/default 0\.1 test XLM fee limit.*up to 1\.5 test XLM/);
+ assert.match(guide,/For a preset choose.*Make a round file.*Download round file/);
+ assert.match(guide,/In Independent review.*Assign a contract address.*Check Testnet state/);
+ assert.match(guide,/first round file.*creation receipt and state match/);
+ assert.match(guide,/Presets also offer a receipt set and printable statement/);
+ assert.match(guide,/Leaving without voting keeps the same reviewer next/);
+ for(const text of [guide,doc])assert.ok(text.includes('contract address, policy digest and round identity'));
+});
+
 test('the selected build mode consistently gates entry and handoff on the real generated page',()=>{
  assert.ok(['enabled','off','recovery','inspect'].includes(MODE));
  assert.equal(doc.includes('value="independent"'),MODE==='enabled');

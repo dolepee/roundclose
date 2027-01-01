@@ -70,7 +70,7 @@ function view({doc,snapshot:v,draft,proposal,received,online,can,canSave,canCrea
    else if(v.identity==='match'){
     lead.append(para('The current public address matches this step. You still review and sign the specific transaction.'),
      field('cap','Maximum fee to consider in test XLM','0.1'),
-     hint(n===0?'The default limit is 0.1. Creation may cost more than the pool. For this contract only, you can enter a limit up to 1.5. You still review the exact maximum before signing.':'Maximum 0.1 test XLM. The amount comes from the contract policy.'),
+     hint(n===0?'The default limit is 0.1 test XLM. SBWD, JDBS and O3E3 each cost more to create. Creation may cost more than the pool. Only creation lets you set a higher limit, up to 1.5 test XLM. Review the exact maximum before signing.':'Maximum fee limit of 0.1 test XLM. Review the estimate for this action.'),
      check('approve-estimate','Check the current ledger and estimate the fee for this action only.'),
      button('quote','Get unsigned estimate',true,can('quote')));
    }else lead.append(button('access','Check Varial access',true,can('access')));
