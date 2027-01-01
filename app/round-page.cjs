@@ -4,7 +4,7 @@ function page(shell){
  const start=canStart(MODE),open=canOpen(MODE);
  const pilot=start?'<option value="independent">Independent review · A, B and a tie-breaker</option>':'';
  const recovery=open?'<button class="button secondary" id="rc-independent-last" type="button">Reopen last independent round</button>':'';
- const handoff=open?'<p class="rc-muted">For independent review, ask separately for the contract address, policy digest and round identity. Share one confirmed file at a time. Pending actions stay on the original device.</p>':'';
+ const handoff=open?'<p class="rc-muted">For independent review, ask separately for the contract address, policy digest and round identity. The first file requires a creation receipt and matching state. Share one confirmed file at a time. Pending actions stay on the original device.</p>':'';
  const scope=start?'<p class="rc-muted">Want to decide as you go? Choose <strong>Independent review</strong>. A and B vote in order. If they disagree, C decides. Clear awards can still be paid.</p>':
   open?'<p class="rc-muted">New independent rounds are paused. Open your saved record or confirmed file to check a previous round.</p>':'';
  const lead=`
@@ -28,6 +28,7 @@ function page(shell){
      <input id="rc-plan" type="file" accept=".json,application/json" aria-describedby="rc-plan-help">
      <small id="rc-plan-help">Up to 32 KB. Use seven distinct Testnet accounts, including the sponsor. Each fee payer needs spendable test XLM.</small>
      <p class="rc-muted">All seven accounts must already exist. New to Testnet? Use <a href="https://developers.stellar.org/docs/build/guides/freighter/connect-testnet">Stellar’s official Varial and test XLM setup guide</a>. File review works without a wallet; signing needs a compatible browser.</p>
+     <p class="rc-muted">Creation can cost more than the default 0.1 test XLM fee limit. Only creation allows a higher limit, up to 1.5 test XLM. Review the estimate before signing.</p>
      <label class="rc-field" for="rc-path">${start?'Review method':'Planned sequence'}</label>${scope}
      <select id="rc-path" aria-describedby="rc-path-note">
       <option value="approve">Approval</option>

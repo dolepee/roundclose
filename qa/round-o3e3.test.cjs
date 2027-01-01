@@ -121,6 +121,13 @@ test('O3E3 matches all seven roles and keeps state-only notices separate from tr
 
 test('O3E3 is accessible from the main product and links all exact public records without an active wallet',()=>{
   const html=site('evidence/o3e3/index.html');
+  const finalClaim=doc.receipts.findLast(t=>t.method==='claim_tranche');
+  const cutoff=reports.at(-1).policy.claim_end,close=doc.receipts.at(-1);
+  a.ok(finalClaim.ledger<cutoff&&cutoff<close.ledger);
+  a.ok(html.includes('final claim was at ledger '+finalClaim.ledger.toLocaleString('en-US')));
+  a.ok(html.includes('claim cutoff at ledger '+cutoff.toLocaleString('en-US')));
+  a.ok(html.includes('closed the round at ledger '+close.ledger.toLocaleString('en-US')));
+  a.doesNotMatch(html,/last claim ledger/i);
   a.doesNotMatch(html,/<script\b|<form\b|<iframe\b|<input\b|external reviewer|independent people/i);
   a.match(html,/One operator/);
   for(const route of ['','evidence/','round/','guide/'])a.ok(site(route+'index.html').includes('href="/evidence/o3e3/"'));

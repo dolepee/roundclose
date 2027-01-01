@@ -155,7 +155,7 @@ function mount({w,doc,records,flow,statements,remember,last,enabled,limit}){
   if($('payers'))$('payers').hidden=pilot;
   $('first').value='';$('held').value='';
   if(pilot){
-   $('path-note').textContent='A and B each choose Approve or Reject. C votes only on a tie. Each voter pays their own fee. Reviewer A pays the claim and close fees. Both clear awards must qualify for a positive bonus if the held award is rejected.';
+   $('path-note').textContent='A votes first, then B. C votes only on a tie. Leaving without voting keeps the same reviewer next. Each voter pays their own fee. Reviewer A relays every claim and closes the round. Both clear awards must qualify for a positive bonus if the held award is rejected.';
    return;
   }
   $('payer-label').textContent=reject?'Third award · clear':'Second award · held';

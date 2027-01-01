@@ -83,9 +83,13 @@ For new participants, follow [Stellar's official Varial Testnet setup guide](htt
 
 The sponsor enters three distinct reviewers and three recipients in [Workspace](https://roundclose.dolepee.com/workspace/). Expand **Role addresses, asset and ledger cutoffs**, select **Use native test XLM** and hold the second award. Use a different existing Testnet account for each of the seven roles. Select **Validate and update draft**, then expand **Save or reopen a practice plan** and choose **Download plan JSON**. Keep it private if it includes personal names.
 
-On the round page, open the validated plan. Select the planned sequence and the two fee payers, then choose **Review plan**. The recipient can submit their own claim, or reviewer A can relay it. The destination and amount stay fixed. Use **Check Testnet deadlines** before creating a contract. Review **Apply new dates** only if the proposed deadlines suit your plan. The offered decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
+On the round page, open the validated plan. Choose a review method. Only the approval and rejection presets ask you to select two claim fee payers. Select **Review plan**, then **Check Testnet deadlines**. Choose **Apply new dates** only if the deadlines suit your plan. The decision and claim windows begin at the same observed ledger and extend 2,400 and 3,600 ledgers. Five seconds per ledger gives about 3 hours 20 minutes and 5 hours respectively. Exact ledger numbers govern the contract.
 
-Applying new dates changes the policy digest. Share the revised policy for review. Select **Make a round file** once, **Save in this browser**, and **Download round file** before taking a wallet action. A planned contract address proves neither deployment nor the terms. Compare the full address separately and, before creation, the reviewed policy digest as well.
+Applying new dates changes the policy digest. Share the revised policy before continuing. A planned contract address proves neither deployment nor the terms.
+
+**Approval or rejection preset.** The recipient can submit their own claim or reviewer A can relay it. The destination and amount stay fixed. Select **Make a round file** once, **Save in this browser**, and **Download round file** before taking a wallet action. Compare the full address separately and, before creation, the policy digest as well. For rejection also compare the sequence code.
+
+**Independent review.** Confirm A will be available for every claim and close. A votes before B. Leaving without voting never passes a turn to someone else. C votes only on a tie. Save the plan and policy, select **Assign a contract address** and **Save in this browser**. Select **Check Testnet state**, then choose the action. The first round file requires a creation receipt and matching state. At each handoff send one confirmed file and share the **full contract address**, **policy digest** and **round identity** separately. Follow the [independent handoff guide](docs/independent-review.md).
 
 ### Approval sequence
 
@@ -116,11 +120,11 @@ Recipient 1 can claim through the cutoff. Only a later close can return the uncl
 
 ### Take one action
 
-1. Open the latest round file and check the addresses and policy independently. Save it locally. Use the named fee payer in Varial on Testnet. **Check Varial access** reads the selected public address. Connect only if you agree to share that address. Sharing an address does not prove ownership.
-2. Request an unsigned estimate for one step. The default limit is 0.1 test XLM. For creation only, the user can explicitly review a fee up to 1.5 test XLM. Creation may cost more than the pool and cannot guarantee subsequent funding. Never reuse a past fee approval.
+1. Continue the saved setup or open the latest confirmed round file. Independently check the identifiers for your mode. Save locally. In Independent review, check Testnet state and select one action. Use the named fee payer in Varial on Testnet. **Check Varial access** reads the selected public address. Connect only if you agree to share that address. Sharing an address does not prove ownership.
+2. Request an unsigned estimate for one step. The default limit is 0.1 test XLM. Creation alone exceeded that limit in [SBWD, JDBS and O3E3](#recorded-network-fees). Only creation lets you set a higher review limit, up to 1.5 test XLM. Creation may cost more than the pool and cannot guarantee subsequent funding. Never reuse a past fee approval.
 3. Compare source, beneficiary, amount, maximum debit, hash and deadline. Check the prompt personally. Signing and **Send once** are separate choices. A signed transaction is held in memory while the review remains valid. A page change can end the review. There is no automated retry.
 4. Check the original receipt and resulting state. Download the new round file for the next payer. To recover a missing response, reopen the original saved round in the same browser. Check the displayed hash before taking another action. A dispatched record stays locked to that original hash. If the browser never dispatched it, recovery requires expiry, an unchanged payer sequence and the expected round state.
-5. After settlement, download the receipt set, statement and state report. The round file includes public accounts, terms and completed public transaction records. It removes the original roster labels. It cannot convey wallet permissions or an unused signature. There is no shared server journal. Avoid competing browser sessions and stale files.
+5. After settlement in a preset, download the receipt set, statement and state report. In Independent review, download the confirmed round file with its receipts and the separate dated state report. The preset statement and receipt-set exports are unavailable in this mode. Both guides omit original roster labels, wallet permissions and unused signatures. There is no shared server journal. Avoid competing browser sessions and stale files.
 
 ### Evidence and availability
 

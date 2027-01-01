@@ -50,7 +50,7 @@ function render({doc,reports,names}) {
       download('notice-'+(i+1)+'.json',r.recipient.slice(-4)+' notice')+'</div></li>';
   }).join('');
   const close = doc.closed ?
-    'After the last claim ledger '+ledger(q.policy.claim_end)+', A closed the round at ledger '+ledger(tx[9].ledger)+'. The closing call moved no funds.' :
+    'The final claim was at ledger '+ledger(tx[8].ledger)+'. After the claim cutoff at ledger '+ledger(q.policy.claim_end)+', A closed the round at ledger '+ledger(tx[9].ledger)+'. The closing call moved no funds.' :
     'The pool was empty at this check. The round is still open. Closing requires a separate call after ledger '+ledger(q.policy.claim_end)+'.';
   return shell('/evidence','O3E3 · Payments during a split vote',
     '<section class="pagehead"><div><a href="/evidence/">← All evidence</a>'+
